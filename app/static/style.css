@@ -1,0 +1,538 @@
+/* 따뜻한 미색 바탕 위에 흰 둥근 카드를 올리는 스타일.
+   주 버튼은 검정, 개수 배지는 라임, 작성자와 태그는 파스텔 색으로 구분한다.
+   색과 간격은 변수로 모아두고 모든 화면(이후 AI 도우미 화면 포함)이 같이 쓴다. */
+:root {
+  --bg: #f5f5f0;
+  --surface: #ffffff;
+  --field: #f3f3ee;
+  --line: #e8e8e2;
+  --ink: #18181b;
+  --ink-2: #52525b;
+  --muted: #8a8a93;
+  --accent: #d9f85b;
+  --danger: #d92d20;
+  --danger-soft: #fef3f2;
+  --radius: 20px;
+  --content-width: 760px;
+}
+
+* {
+  box-sizing: border-box;
+  min-width: 0;
+}
+
+/* display를 지정한 class가 있어도 hidden 속성이 이기도록 한다. */
+[hidden] {
+  display: none !important;
+}
+
+body {
+  margin: 0;
+  font-family:
+    "Pretendard Variable", Pretendard, system-ui, -apple-system, "Apple SD Gothic Neo",
+    "Malgun Gothic", sans-serif;
+  font-size: 15px;
+  line-height: 1.6;
+  letter-spacing: -0.01em;
+  color: var(--ink);
+  background: var(--bg);
+  -webkit-font-smoothing: antialiased;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+h1 {
+  margin: 0;
+  font-size: clamp(28px, 5vw, 38px);
+  font-weight: 800;
+  line-height: 1.2;
+  letter-spacing: -0.03em;
+}
+
+.lead {
+  margin: 8px 0 0;
+  color: var(--ink-2);
+}
+
+/* 헤더: 화면 위에 떠 있는 둥근 막대 */
+
+header {
+  position: sticky;
+  top: 12px;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  max-width: calc(var(--content-width) + 32px);
+  margin: 12px auto 0;
+  padding: 10px 12px 10px 16px;
+  background: rgba(255, 255, 255, 0.9);
+  backdrop-filter: blur(12px);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+}
+
+.logo {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 16px;
+  font-weight: 800;
+}
+
+.logo-mark {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  font-size: 13px;
+  color: #fff;
+  background: var(--ink);
+  border-radius: 8px;
+}
+
+header nav {
+  display: flex;
+  gap: 4px;
+}
+
+header nav a {
+  padding: 7px 14px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink-2);
+  border-radius: 999px;
+}
+
+header nav a:hover,
+header nav a.active {
+  color: var(--ink);
+  background: var(--field);
+}
+
+main {
+  max-width: var(--content-width);
+  margin: 40px auto 80px;
+  padding: 0 16px;
+}
+
+/* 공통 요소 */
+
+.card {
+  padding: 28px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.button,
+.form button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 44px;
+  padding: 0 22px;
+  font: inherit;
+  font-weight: 700;
+  color: #fff;
+  white-space: nowrap;
+  background: var(--ink);
+  border: 1px solid var(--ink);
+  border-radius: 999px;
+  cursor: pointer;
+  transition: opacity 0.15s;
+}
+
+.button:hover,
+.form button:hover {
+  opacity: 0.85;
+}
+
+.button.secondary {
+  color: var(--ink);
+  background: var(--surface);
+  border-color: var(--line);
+}
+
+.form button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.back {
+  display: inline-flex;
+  align-items: center;
+  height: 38px;
+  margin-bottom: 24px;
+  padding: 0 16px;
+  font-size: 14px;
+  font-weight: 600;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+}
+
+.back:hover {
+  border-color: var(--ink-2);
+}
+
+.section-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 40px 0 14px;
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.badge {
+  padding: 1px 10px;
+  font-size: 13px;
+  font-weight: 800;
+  background: var(--accent);
+  border-radius: 999px;
+}
+
+.badge:empty {
+  display: none;
+}
+
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.meta span + span::before {
+  content: "·";
+  margin: 0 7px;
+}
+
+.name {
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.post-meta {
+  font-size: 14px;
+}
+
+/* 태그에 쓰는 파스텔 색 6가지 */
+.tone-0 { color: #3730a3; background: #e6e8ff; }
+.tone-1 { color: #0f766e; background: #dcf5ef; }
+.tone-2 { color: #92400e; background: #fdf0d5; }
+.tone-3 { color: #6b21a8; background: #f1e6ff; }
+.tone-4 { color: #9f1239; background: #ffe4e8; }
+.tone-5 { color: #3f3f46; background: #eeeeea; }
+
+.tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.tags:empty {
+  display: none;
+}
+
+.tag {
+  padding: 3px 11px;
+  font-size: 13px;
+  font-weight: 500;
+  border-radius: 999px;
+}
+
+.tag:hover {
+  filter: brightness(0.95);
+}
+
+/* 목록 카드 전체를 덮는 상세 링크(.post-title::after)보다 위에 놓아 태그만 따로 눌리게 한다. */
+.post-card .tags {
+  position: relative;
+  z-index: 1;
+  align-self: flex-start;
+}
+
+.list-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 40px 0 14px;
+}
+
+.list-head .section-label {
+  margin: 0;
+}
+
+.clear-filter {
+  padding: 5px 12px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink-2);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+}
+
+.clear-filter:hover {
+  border-color: var(--ink-2);
+}
+
+/* 본문과 댓글의 줄바꿈을 유지한다. */
+.body {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.error {
+  margin: 0 0 16px;
+  padding: 12px 16px;
+  font-size: 14px;
+  color: var(--danger);
+  background: var(--danger-soft);
+  border-radius: 12px;
+  white-space: pre-wrap;
+}
+
+/* 목록 화면 */
+
+.hero {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.post-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.post-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 22px 24px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  transition:
+    border-color 0.15s,
+    transform 0.15s;
+}
+
+.post-card:hover {
+  border-color: #cfcfc7;
+  transform: translateY(-1px);
+}
+
+.post-card-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.post-title {
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1.45;
+}
+
+/* 제목 링크가 카드 전체를 덮어서 어디를 눌러도 상세로 이동한다. */
+.post-title::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: var(--radius);
+}
+
+.pill {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 10px;
+  font-size: 13px;
+  color: var(--ink-2);
+  background: var(--field);
+  border-radius: 999px;
+}
+
+.pill svg {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.4;
+  stroke-linejoin: round;
+}
+
+.empty {
+  padding: 56px 0;
+  text-align: center;
+  color: var(--muted);
+}
+
+/* 상세 화면 */
+
+.post-heading {
+  margin-bottom: 20px;
+}
+
+#post .tags {
+  margin-top: 20px;
+}
+
+.post-body {
+  margin-top: 28px;
+  padding-top: 28px;
+  font-size: 16px;
+  line-height: 1.85;
+  border-top: 1px solid var(--line);
+}
+
+.comment-list {
+  margin: 0 0 16px;
+  padding: 4px 28px;
+  list-style: none;
+}
+
+/* 댓글이 없으면 빈 카드를 숨긴다. */
+.comment-list:empty {
+  display: none;
+}
+
+.comment {
+  padding: 22px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.comment:last-child {
+  border-bottom: none;
+}
+
+.comment .meta {
+  margin: 2px 0 4px;
+}
+
+.comment .meta span + span::before {
+  content: "";
+  margin: 0 4px;
+}
+
+.comment .name {
+  font-size: 15px;
+}
+
+/* 폼 */
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.form label {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink-2);
+}
+
+.hint {
+  margin-top: -6px;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.form input,
+.form textarea {
+  padding: 13px 16px;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 400;
+  color: var(--ink);
+  background: var(--field);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  transition:
+    border-color 0.15s,
+    background 0.15s;
+}
+
+.form input::placeholder,
+.form textarea::placeholder {
+  color: var(--muted);
+}
+
+.form input:focus,
+.form textarea:focus {
+  outline: none;
+  background: var(--surface);
+  border-color: var(--ink);
+}
+
+.form textarea {
+  resize: vertical;
+}
+
+.form button {
+  align-self: flex-start;
+}
+
+.form .error {
+  margin: 0;
+}
+
+main > .lead {
+  margin: -12px 0 24px;
+}
+
+.actions {
+  display: flex;
+  gap: 8px;
+}
+
+@media (max-width: 600px) {
+  header {
+    margin: 8px 8px 0;
+  }
+
+  main {
+    margin-top: 28px;
+  }
+
+  .hero {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .card {
+    padding: 20px;
+  }
+
+  .comment-list {
+    padding: 4px 20px;
+  }
+
+  .post-card {
+    padding: 18px;
+  }
+}

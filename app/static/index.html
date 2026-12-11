@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>목록 - AI 게시판</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <a class="logo" href="index.html"><span class="logo-mark">✦</span>AI 게시판</a>
+    <nav>
+      <a href="index.html" class="active">목록</a>
+      <a href="new.html">글쓰기</a>
+    </nav>
+  </header>
+
+  <main>
+    <div class="hero">
+      <div>
+        <h1>AI 게시판</h1>
+        <p class="lead">궁금한 것을 묻고, 배운 것을 함께 나누는 공간이에요.</p>
+      </div>
+      <a class="button" href="new.html">+ 글쓰기</a>
+    </div>
+
+    <div class="list-head">
+      <h2 class="section-label"><span id="list-label">전체 게시글</span> <span id="post-count" class="badge"></span></h2>
+      <a id="clear-filter" class="clear-filter" href="index.html" hidden>필터 해제 ✕</a>
+    </div>
+    <p id="error" class="error" hidden></p>
+    <ul id="post-list" class="post-list"></ul>
+  </main>
+
+  <script src="common.js"></script>
+  <script src="index.js"></script>
+</body>
+</html>

@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>글쓰기 - AI 게시판</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <a class="logo" href="index.html"><span class="logo-mark">✦</span>AI 게시판</a>
+    <nav>
+      <a href="index.html">목록</a>
+      <a href="new.html" class="active">글쓰기</a>
+    </nav>
+  </header>
+
+  <main>
+    <a class="back" href="index.html">← 목록으로</a>
+    <h1 class="post-heading">새 글 쓰기</h1>
+    <p class="lead">질문이나 배운 내용을 자유롭게 남겨주세요.</p>
+
+    <form id="post-form" class="card form">
+      <p id="error" class="error" hidden></p>
+      <label>작성자
+        <input name="author" required maxlength="30" placeholder="이름을 입력하세요">
+      </label>
+      <label>제목
+        <input name="title" required maxlength="100" placeholder="제목을 입력하세요">
+      </label>
+      <label>본문
+        <textarea name="body" rows="12" required maxlength="5000" placeholder="내용을 입력하세요"></textarea>
+      </label>
+      <label>태그 <span class="hint">쉼표로 구분, 최대 5개</span>
+        <input name="tags" placeholder="rag, embedding">
+      </label>
+      <div class="actions">
+        <button type="submit">저장</button>
+        <a class="button secondary" href="index.html">취소</a>
+      </div>
+    </form>
+  </main>
+
+  <script src="common.js"></script>
+  <script src="new.js"></script>
+</body>
+</html>
