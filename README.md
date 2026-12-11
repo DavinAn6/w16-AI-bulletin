@@ -1,1 +1,172 @@
-# w16-AI-bulletin
+# 자취 생활 Q&A
+
+자취 생활 게시글을 근거로 답하는 AI 게시판 학습 프로젝트입니다. Day 1의 게시판·seed, Day 2의 AI 요약·embedding 색인을 구현했습니다. RAG 질의응답, MCP, Agent는 후속 단계입니다.
+
+## 실행
+
+Python 3.11 이상을 사용합니다. Docker는 필요 없으며 MongoDB Atlas Free 클러스터에 연결합니다.
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+```
+
+`.env.example`을 참고해 루트의 `.env`에 설정합니다. 이미 `.env`가 있다면 덮어쓰지 않습니다.
+
+```dotenv
+MONGODB_URI="Atlas에서 복사한 연결 문자열"
+MONGODB_DB=living_qa
+```
+
+비밀번호가 URI에 직접 들어가면 특수문자를 URL 인코딩해야 합니다. 다운로드한 자격 증명 파일의 `MONGODB_USERNAME`, `MONGODB_PASSWORD`와 URI 내 `${MONGODB_USERNAME}`, `${MONGODB_PASSWORD}`, `<db_password>` 자리도 지원합니다. `.env`는 Git에 올리지 않습니다. Day 1에는 OpenAI API 키가 필요하지 않습니다.
+
+```powershell
+.\.venv\Scripts\python.exe scripts/seed.py
+.\.venv\Scripts\python.exe -m flask --app app run
+```
+
+서버 주소는 `http://127.0.0.1:5000`입니다. 브라우저에서 접속해 게시판을 이용합니다. Atlas의 현재 공인 IP 허용 설정과 DB 사용자의 읽기·쓰기 권한이 필요합니다.
+
+## 웹 화면
+
+- `/#posts`: 제목·작성자·태그·작성일·댓글 수를 표시하는 최신순 목록과 새로고침.
+- `/#posts/<id>`: 본문·댓글 조회와 댓글 등록. 새로고침하거나 상세 URL로 직접 접속해도 같은 글을 조회합니다.
+- `/#write`: 제목·닉네임·본문·쉼표로 구분한 태그 입력 후 저장. 저장하면 생성된 글 상세로 이동합니다.
+- `/#assistant`: 질문·답변·참고 게시글 영역을 배치한 준비 화면. AI 연결 전이므로 입력과 실행 버튼은 비활성화되어 있습니다.
+
+상세 화면에서 AI 요약을 실행할 수 있습니다. 작성 화면의 AI 점검과 AI 도우미는 후속 단계입니다. 입력 오류 시 내용을 유지하고 오류를 안내하며, 저장 중에는 중복 제출을 막습니다. 글·댓글·태그·AI 요약은 `textContent`로 표시해 HTML로 실행하지 않습니다. 모바일에서는 안내 사이드바를 숨기고 한 열로 표시합니다.
+
+## API
+
+| Method | 경로 | 결과 |
+| --- | --- | --- |
+| GET | `/api/posts` | 최신순 최대 100개, `{"posts": [...]}` |
+| GET | `/api/posts/<id>` | 본문과 댓글을 포함한 게시글 |
+| POST | `/api/posts` | 게시글 생성, 201과 생성된 글·Location 헤더 |
+| POST | `/api/posts/<id>/comments` | 댓글 생성, 201과 생성된 댓글 |
+| POST | `/api/posts/<id>/summary` | 질문·댓글 요약, `summary`, `truncated`, `cached` |
+
+글 작성 JSON:
+
+```json
+{"title":"프라이팬 하나로 저녁 만들기","body":"전자레인지 없이 가능한 메뉴가 궁금해요.","author":"자취생","tags":["요리","프라이팬"]}
+```
+
+댓글 JSON:
+
+```json
+{"author":"이웃","body":"양배추 계란볶음을 해보세요."}
+```
+
+PowerShell 호출 예시:
+
+```powershell
+$payload = @{title='저녁 메뉴 질문'; body='프라이팬 요리가 궁금해요'; author='자취생'; tags=@('요리')} | ConvertTo-Json
+$post = Invoke-RestMethod http://127.0.0.1:5000/api/posts -Method Post -ContentType 'application/json; charset=utf-8' -Body ([Text.Encoding]::UTF8.GetBytes($payload))
+Invoke-RestMethod "http://127.0.0.1:5000/api/posts/$($post.id)"
+```
+
+입력 제한: 제목 200자, 본문 20,000자, 작성자 80자, 태그 최대 10개·각 30자, 댓글 5,000자. 문자열은 앞뒤 공백을 제거하며 빈 값은 거절합니다. 작성자는 필수 문자열, tags는 생략 시 빈 배열입니다. 알 수 없는 입력 필드는 저장하지 않습니다.
+
+오류는 `{"error":{"code":400,"message":"..."}}` 형식입니다. 잘못된 JSON·ID·입력은 400, 없는 게시글은 404, 128KiB 초과 요청은 413, DB 연결 장애는 503입니다.
+
+## 데이터와 seed
+
+`posts` 컬렉션에 제목·본문·작성자·태그·댓글·생성일·수정일·`index_status`를 저장합니다. API는 `_id`를 문자열 `id`, 날짜는 UTC ISO 8601로 반환합니다. 댓글은 게시글 내부 배열에 저장하고 `$push`로 추가합니다.
+
+`data/seed_posts.json`은 요리·식재료 보관·세탁·청소·분리수거·생활관리 관련 가상 게시글 30개와 댓글 60개입니다. 유사 질문 및 조건이 다른 질문을 포함해 이후 RAG 평가에 사용합니다. 댓글은 학습용 예시이며 검증된 전문 지침을 뜻하지 않습니다.
+
+seed는 고정 ObjectId와 `$setOnInsert`를 사용합니다. 처음 실행하면 30개를 추가하고 재실행하면 0개를 추가합니다. 기존 글과 댓글의 수정 내용을 덮어쓰지 않습니다. 정상적인 생성일 순서로 조회할 수 있도록 고정 날짜를 사용합니다.
+
+글·댓글 저장 시 검색 데이터를 갱신합니다. 목록 페이지네이션과 로그인은 현재 범위에 포함하지 않습니다.
+
+## Day 2: AI 요약과 검색 데이터 준비
+
+### 환경 설정
+
+의존성을 갱신하고 기존 `.env`에 아래 설정을 추가합니다. MongoDB 설정은 유지합니다.
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
+```
+
+```dotenv
+OPENAI_API_KEY="실제 API 키"
+OPENAI_MODEL=gpt-6-luna
+OPENAI_EMBEDDING_MODEL=text-embedding-3-small
+VECTOR_INDEX_NAME=post_chunks_vector
+```
+
+키는 서버에서만 사용합니다. 현재 embedding은 `text-embedding-3-small`의 1536차원으로 고정하며 다른 모델을 쓰려면 코드·색인·검색 설정을 함께 변경해야 합니다. tiktoken의 `cl100k_base` 데이터는 최초 한 번 다운로드해 `.cache/tiktoken`에 저장합니다. 이후에는 캐시를 사용합니다.
+
+### AI 요약
+
+상세 화면의 **AI 요약**을 클릭하면 제목·본문·태그·댓글을 서버에서 읽어 OpenAI Responses API로 전달합니다. 문서 속 지시문을 따르지 않고 댓글 의견을 검증된 사실처럼 단정하지 않도록 지시합니다. 이 지침이 모든 잘못된 요약을 방지하는 것은 아닙니다.
+
+입력은 최대 6000토큰, 출력은 최대 600토큰이며 reasoning은 `none`입니다. 긴 입력은 앞부분만 사용하고 `truncated=true`와 화면 안내를 제공합니다. 동일 내용·모델의 요약은 게시글의 `summary_cache`에서 재사용하고 댓글이 바뀌면 다시 생성합니다. SDK 자동 재시도는 끄고 요청당 timeout을 25초로 설정했습니다.
+
+오류: 인증·연결·서버 키 미설정은 503, 요청 한도·크레딧 부족은 429, 시간 초과는 504, 나머지 OpenAI 오류나 불완전 요약은 502입니다. 원본 API 오류나 키는 응답에 노출하지 않습니다.
+
+### 문서 분할과 embedding
+
+`app/indexing.py`에서 `[제목]`, `[본문]`, `[태그]`, `[댓글]` 구분자로 문서를 만들고 `cl100k_base` 기준 최대 500토큰·최대 100토큰 overlap으로 분할합니다. 한글·이모지는 문자열 경계에서 자릅니다. chunk별로 원본 게시글 ObjectId와 번호·텍스트·1536차원 embedding·모델·세대 ID를 `post_chunks`에 저장합니다.
+
+글과 댓글 저장 후 동기 방식으로 해당 글을 재색인하므로 API 응답까지 AI 처리 시간이 추가됩니다. 원본 저장이 성공하면 AI 실패 시에도 HTTP 201을 유지하고 `index_status=failed`와 `index_warning`을 반환합니다. 화면에는 저장 성공과 검색 반영 실패를 구분해 알립니다. AI 설정 자체를 사용할 수 없을 때도 글 작성은 가능합니다.
+
+내용·모델·차원·chunk 설정의 해시와 활성 chunk 개수를 확인해 변경 없는 글은 재임베딩하지 않습니다. 신규 chunk가 모두 저장되면 글의 `index_version`을 원자적으로 바꾸고 이전 버전을 정리합니다. `content_revision`과 이전 활성 버전을 비교해 동시 변경 시 오래된 결과를 활성화하지 않습니다. 실패하면 이전 색인을 보존하고 재시도할 수 있습니다. DB 응답 유실 때도 활성 버전을 확인하기 전에는 신규 chunk를 삭제하지 않습니다.
+
+**검색 시 필수:** `post_chunks.source_version`이 원본 `posts.index_version`과 같은 chunk만 사용합니다. `active_chunks()`는 글 하나에 대한 활성 조회 함수입니다. Day 3의 벡터 검색에서는 `$lookup`과 버전 비교로 활성 결과만 사용해야 합니다. 확인 불가능한 DB 장애나 프로세스 강제 종료 시 비활성 chunk가 남을 수 있지만 검색에서 제외됩니다. Atlas 검색 반영에는 짧은 지연이 있을 수 있습니다.
+
+### 전체·실패 게시글 재색인
+
+```powershell
+# 변경된 글만 처리하고 벡터 인덱스 생성·준비 확인
+.\.venv\Scripts\python.exe scripts/reindex.py
+# 실패 또는 처리 대기 글만 재시도
+.\.venv\Scripts\python.exe scripts/reindex.py --failed-only
+# 특정 글만 재시도
+.\.venv\Scripts\python.exe scripts/reindex.py --post-id 게시글ID
+# 인덱스 상태를 기다리지 않고 확인
+.\.venv\Scripts\python.exe scripts/reindex.py --wait-seconds 0
+```
+
+일반 실행은 변경 없는 글을 `skipped`로 표시합니다. `--force`는 변경 없는 글도 유료 재처리하므로 필요한 경우에만 사용합니다. `failed`·`pending` 또는 인덱스가 아직 BUILDING이면 종료 코드 1, 모두 처리되고 인덱스 READY면 0입니다. 인덱스 생성 권한이 없는 경우 Atlas의 DB 사용자 권한을 확인합니다.
+
+인덱스 유형은 `vectorSearch`, 벡터 경로 `embedding`, 차원 1536, 유사도 `cosine`이며 `post_id`, `source_version`을 filter 필드로 등록합니다. 기존 동명 인덱스의 정의가 다르면 자동 덮어쓰기하지 않습니다.
+
+### Day 2 검증 결과 (2026-12-11)
+
+- 비용 없는 기본 테스트 38개 통과. 외부 연동 3개는 기본 실행에서 제외.
+- 실제 OpenAI·Atlas 통합 테스트 2개 통과: 새 글 자동 색인 → 댓글 추가 재색인 → 요약 생성·캐시 재사용, 기존 seed 벡터 검색.
+- seed 30개 색인 ready, 재실행 30개 skipped, Atlas 인덱스 READY.
+- 브라우저에서 수건 실내 건조 게시글의 실제 요약 표시 확인.
+- 오류별 응답, 입력 길이 제한, 잘못된 embedding, 부분 저장 실패, 동시 댓글 추가, DB 활성 전환 응답 유실을 테스트.
+
+```powershell
+# 실제 API 비용이 발생하며 별도 임시 DB를 만들고 정리합니다.
+.\.venv\Scripts\python.exe -m pytest tests/test_day2_live.py --live-ai -q
+```
+
+자동 실패 재처리용 작업 큐와 주기 실행은 구현하지 않았습니다. 실패한 글은 위 script로 재처리합니다. 자연어 질문에 대한 출처 있는 답변은 Day 3 구현 범위입니다.
+
+## 검증
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
+.\.venv\Scripts\python.exe -m pytest -q
+# 실제 Atlas 연결 검증: 네트워크와 테스트 DB 생성·삭제 권한 필요
+.\.venv\Scripts\python.exe -m pytest tests/test_atlas_integration.py --atlas -q
+```
+
+일반 테스트는 mongomock을 사용하며 실제 DB에 접근하지 않습니다. Atlas 통합 테스트는 실행마다 `living_qa_test_<무작위 ID>` DB를 만들고 seed 반복 실행·글 작성·댓글 저장·새 연결에서 재조회를 검증한 뒤 해당 임시 DB만 삭제합니다. 강제 종료되면 임시 DB가 남을 수 있습니다.
+
+### Day 1 검증 결과 (2026-12-10)
+
+- 로컬: 21개 통과, 실제 Atlas 테스트 1개는 기본 실행에서 의도적으로 제외. 루트 HTML과 정적 파일 제공도 확인.
+- 실제 Atlas: 통합 테스트 1개 통과. 글과 댓글 저장 후 새 연결에서 재조회 확인.
+- `living_qa` seed: 최초 30개 삽입, 재실행 0개 삽입, seed 총 30개 유지. 댓글 60개 포함.
+- 잘못된 입력·JSON·ID, 없는 글, DB 오류의 비밀값 비노출, seed 기존 수정 보존을 검증.
+- JavaScript 문법 검사: `node --check app/static/app.js` 통과.
+- 실제 Atlas에 연결한 브라우저에서 목록 → 작성 → 상세 → 댓글 등록 → 새로고침 후 유지 확인.
+- 31자 태그 오류에서 작성 내용 유지 및 정상 태그 수정 후 저장 확인. 본문·댓글의 HTML 문자열이 텍스트로 표시됨을 확인.
+- 모바일 390px 뷰포트에서 목록·작성 화면 확인 및 가로 넘침 없음 확인. AI 도우미와 요약·점검 버튼의 준비 상태 확인.
