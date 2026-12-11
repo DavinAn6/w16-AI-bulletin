@@ -1,0 +1,2 @@
+flask>=3.1
+# AI 단계에서 추가: openai, chromadb, mcp

@@ -1,0 +1,23 @@
+* { box-sizing: border-box; }
+body { margin: 0; font-family: system-ui, -apple-system, "Apple SD Gothic Neo", sans-serif; color: #222; background: #f6f7f9; }
+header { display: flex; justify-content: space-between; align-items: center; padding: 12px 24px; background: #fff; border-bottom: 1px solid #ddd; }
+header a { color: inherit; text-decoration: none; }
+.logo { font-weight: 700; }
+nav a { margin-left: 16px; }
+main { max-width: 860px; margin: 24px auto; padding: 0 16px; }
+.card { background: #fff; border: 1px solid #e2e4e8; border-radius: 8px; padding: 16px; margin-bottom: 12px; }
+table { width: 100%; border-collapse: collapse; background: #fff; }
+th, td { padding: 8px 10px; border-bottom: 1px solid #eee; text-align: left; font-size: 14px; }
+td a { color: #1a56db; text-decoration: none; }
+.tag { display: inline-block; background: #eef2ff; color: #3730a3; border-radius: 4px; padding: 1px 6px; margin: 1px; font-size: 12px; }
+.meta { color: #666; font-size: 13px; }
+.body { white-space: pre-wrap; line-height: 1.6; }
+input, textarea { width: 100%; padding: 8px; border: 1px solid #ccc; border-radius: 6px; font: inherit; margin-bottom: 8px; }
+textarea { min-height: 160px; }
+button { padding: 8px 14px; border: 0; border-radius: 6px; background: #1a56db; color: #fff; cursor: pointer; font: inherit; }
+button.secondary { background: #6b7280; }
+button:disabled { opacity: .5; cursor: wait; }
+.row { display: flex; gap: 8px; }
+.ai-box { background: #f8fafc; border: 1px dashed #94a3b8; border-radius: 8px; padding: 12px; margin-top: 12px; white-space: pre-wrap; }
+.error { color: #b91c1c; }
+.comment { border-top: 1px solid #eee; padding: 8px 0; }
