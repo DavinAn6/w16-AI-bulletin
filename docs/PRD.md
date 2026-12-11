@@ -93,7 +93,7 @@
 
 현재 확정된 게시판 Architecture는 다음과 같다.
 
-![브라우저의 목록·상세·작성 화면이 FastAPI에 HTTP 요청을 보낸다. FastAPI는 app/db.py의 함수를 호출하고 app/db.py는 SQLite의 posts, comments, post_tags에 접근한다.](./assets/architecture.png)
+<a href="./assets/architecture.png"><img src="./assets/architecture.png" alt="브라우저의 목록·상세·작성 화면이 FastAPI에 HTTP 요청을 보낸다. FastAPI는 app/db.py의 함수를 호출하고 app/db.py는 SQLite의 posts, comments, post_tags에 접근한다." width="560"></a>
 
 ### 3.2 Module Responsibilities
 
@@ -108,7 +108,7 @@
 
 ### 3.3 데이터 접근 및 확장 구조
 
-![Web API, RAG, MCP Server, Seed Script가 app/db.py 데이터 접근 함수를 공유한다. app/db.py가 SQLite에 접근한다.](./assets/data-access.png)
+<a href="./assets/data-access.png"><img src="./assets/data-access.png" alt="Web API, RAG, MCP Server, Seed Script가 app/db.py 데이터 접근 함수를 공유한다. app/db.py가 SQLite에 접근한다." width="560"></a>
 
 `db.py`는 FastAPI에 의존하지 않는다.
 
@@ -120,7 +120,7 @@ MCP Server는 별도 프로세스에서 stdio Transport를 통해 실행한다.
 
 Post 작성 요청을 기준으로 한다.
 
-![new.js의 POST /api/posts 요청을 FastAPI가 검증한다. db.create_post()가 게시글과 태그를 저장하고 커밋하면 FastAPI가 201과 저장된 게시글을 반환한다. new.js가 새 상세 화면으로 이동한다.](./assets/post-request.png)
+<a href="./assets/post-request.png"><img src="./assets/post-request.png" alt="new.js의 POST /api/posts 요청을 FastAPI가 검증한다. db.create_post()가 게시글과 태그를 저장하고 커밋하면 FastAPI가 201과 저장된 게시글을 반환한다. new.js가 새 상세 화면으로 이동한다." width="560"></a>
 
 ### 3.5 Database Connection
 
@@ -142,7 +142,7 @@ Schema는 `CREATE TABLE IF NOT EXISTS`를 사용하여 서버 시작 시 반복 
 
 ### 3.6 Project Structure
 
-![프로젝트 루트 아래 app, data, scripts, tests, docs 디렉터리와 GLOSSARY.md, README.md, requirements.txt, pyproject.toml, .gitignore가 있는 파일 트리.](./assets/project-structure.png)
+<a href="./assets/project-structure.png"><img src="./assets/project-structure.png" alt="프로젝트 루트 아래 app, data, scripts, tests, docs 디렉터리와 GLOSSARY.md, README.md, requirements.txt, pyproject.toml, .gitignore가 있는 파일 트리." width="560"></a>
 
 `bulletin.db`는 실행 시 생성하며 Git에서 제외한다.
 
@@ -152,7 +152,7 @@ Schema는 `CREATE TABLE IF NOT EXISTS`를 사용하여 서버 시작 시 반복 
 
 ### 4.1 Entity Relationship
 
-![posts는 comments, post_tags와 각각 1:N 관계다. 두 테이블의 post_id가 posts.id를 참조하고, post_tags의 기본 키는 post_id와 name 조합이다.](./assets/entity-relationship.png)
+<a href="./assets/entity-relationship.png"><img src="./assets/entity-relationship.png" alt="posts는 comments, post_tags와 각각 1:N 관계다. 두 테이블의 post_id가 posts.id를 참조하고, post_tags의 기본 키는 post_id와 name 조합이다." width="560"></a>
 
 ### 4.2 Database Schema
 
@@ -414,34 +414,34 @@ AI 요약 및 AI로 점검의 세부 UI와 동작 방식은 미확정이다.
 
 #### 목록 화면
 
-![게시판 목록 화면. 전체 게시글 개수, 글쓰기 버튼, 게시글 제목과 태그, 작성자, 작성일, 댓글 개수가 보인다.](./assets/screen-list.png)
+<a href="./assets/screen-list.png"><img src="./assets/screen-list.png" alt="게시판 목록 화면. 전체 게시글 개수, 글쓰기 버튼, 게시글 제목과 태그, 작성자, 작성일, 댓글 개수가 보인다." width="480"></a>
 
 - Tag 클릭 시 해당 Tag가 붙은 Post만 조회한다.
 - 빈 목록 및 API 오류에 대한 안내를 표시한다.
 
 #### 상세 화면
 
-![게시글 상세 화면. 목록으로 돌아가는 링크, 제목과 본문, 태그, 댓글 목록과 작성 폼이 보인다.](./assets/screen-detail.png)
+<a href="./assets/screen-detail.png"><img src="./assets/screen-detail.png" alt="게시글 상세 화면. 목록으로 돌아가는 링크, 제목과 본문, 태그, 댓글 목록과 작성 폼이 보인다." width="480"></a>
 
 - Comment가 없으면 빈 목록을 숨긴다.
 - AI 요약 결과 표시 방식은 미확정이다.
 
 #### 작성 화면
 
-![글쓰기 화면. 작성자, 제목, 본문과 쉼표로 구분하는 태그 입력란, 저장과 취소 버튼이 보인다.](./assets/screen-new.png)
+<a href="./assets/screen-new.png"><img src="./assets/screen-new.png" alt="글쓰기 화면. 작성자, 제목, 본문과 쉼표로 구분하는 태그 입력란, 저장과 취소 버튼이 보인다." width="480"></a>
 
 - Tag는 쉼표로 구분하여 입력한다.
 - AI로 점검의 결과 표시 방식은 미확정이다.
 
 #### AI 도우미 화면
 
-![AI 도우미 화면 구성 예시. 질문 입력란, 질문하기 버튼, 답변, 참고 게시글 번호와 제목이 보인다.](./assets/ai-assistant.png)
+<a href="./assets/ai-assistant.png"><img src="./assets/ai-assistant.png" alt="AI 도우미 화면 구성 예시. 질문 입력란, 질문하기 버튼, 답변, 참고 게시글 번호와 제목이 보인다." width="480"></a>
 
 AI 도우미 화면은 필수 구성 요소만 정의하며 세부 UI는 미확정이다.
 
 ### 6.3 User Flow
 
-![목록에서 제목을 누르면 상세로 이동하고 댓글을 작성하면 상세가 갱신된다. 글쓰기로 이동해 저장하면 새 게시글 상세가 열리며 목록으로 돌아갈 수 있다.](./assets/user-flow.png)
+<a href="./assets/user-flow.png"><img src="./assets/user-flow.png" alt="목록에서 제목을 누르면 상세로 이동하고 댓글을 작성하면 상세가 갱신된다. 글쓰기로 이동해 저장하면 새 게시글 상세가 열리며 목록으로 돌아갈 수 있다." width="560"></a>
 
 ### 6.4 Common Behavior
 
@@ -527,7 +527,7 @@ ID는 Database 적재 시 자동으로 부여한다.
 
 ### 7.4 Seeding Policy
 
-![Seed Script가 JSON을 읽고 게시글을 작성일 순으로 정렬한다. 기존 테이블을 삭제하고 스키마를 재생성한 뒤 게시글과 댓글을 저장하고 개수를 출력한다.](./assets/seed-flow.png)
+<a href="./assets/seed-flow.png"><img src="./assets/seed-flow.png" alt="Seed Script가 JSON을 읽고 게시글을 작성일 순으로 정렬한다. 기존 테이블을 삭제하고 스키마를 재생성한 뒤 게시글과 댓글을 저장하고 개수를 출력한다." width="560"></a>
 
 - Seed Script도 `db.py`의 기존 함수를 재사용한다.
 - 서버 시작 시 자동으로 Seed Data를 적재하지 않는다.
@@ -548,7 +548,7 @@ ID는 Database 적재 시 자동으로 부여한다.
 
 ### 8.2 Processing Flow
 
-![게시판 데이터를 Document와 Chunk로 변환하고 임베딩해 RAG Index를 만든다. 질문 임베딩을 인덱스와 비교해 Top-k Chunk를 검색한 뒤 질문과 Context를 LLM에 전달해 답변과 참고 Post를 생성한다.](./assets/rag-flow.png)
+<a href="./assets/rag-flow.png"><img src="./assets/rag-flow.png" alt="게시판 데이터를 Document와 Chunk로 변환하고 임베딩해 RAG Index를 만든다. 질문 임베딩을 인덱스와 비교해 Top-k Chunk를 검색한 뒤 질문과 Context를 LLM에 전달해 답변과 참고 Post를 생성한다." width="560"></a>
 
 ### 8.3 Functional Requirements
 
@@ -595,7 +595,7 @@ ID는 Database 적재 시 자동으로 부여한다.
 
 ### 9.2 Architecture
 
-![MCP Client와 별도 프로세스의 MCP Server가 stdio로 통신한다. 서버가 Tool을 선택하고 입력을 검증한 뒤 게시판 기능을 실행해 결과 또는 오류를 반환한다.](./assets/mcp-architecture.png)
+<a href="./assets/mcp-architecture.png"><img src="./assets/mcp-architecture.png" alt="MCP Client와 별도 프로세스의 MCP Server가 stdio로 통신한다. 서버가 Tool을 선택하고 입력을 검증한 뒤 게시판 기능을 실행해 결과 또는 오류를 반환한다." width="560"></a>
 
 ### 9.3 Tool Candidates
 
@@ -643,7 +643,7 @@ ID는 Database 적재 시 자동으로 부여한다.
 
 ### 10.2 Processing Flow
 
-![Agent가 요청을 분류하고 필요한 작업을 판단한다. Tool을 실행해 결과를 확인하고 추가 작업이 필요하면 반복한다. 완료 또는 종료 조건 충족 시 최종 답변을 반환한다.](./assets/agent-flow.png)
+<a href="./assets/agent-flow.png"><img src="./assets/agent-flow.png" alt="Agent가 요청을 분류하고 필요한 작업을 판단한다. Tool을 실행해 결과를 확인하고 추가 작업이 필요하면 반복한다. 완료 또는 종료 조건 충족 시 최종 답변을 반환한다." width="560"></a>
 
 ### 10.3 Request Types
 
@@ -689,7 +689,7 @@ ID는 Database 적재 시 자동으로 부여한다.
 
 사용자가 작성하려는 Post를 AI로 점검하고, 관련 정보를 바탕으로 작성 여부를 판단할 수 있어야 한다.
 
-![작성 중 AI로 점검을 누르면 Agent가 유사 게시글을 검색하고 MCP Tool로 상세 내용을 조회한다. 사용자는 중복 판단과 AI 제안을 확인한 뒤 게시글을 저장할 수 있다.](./assets/integration-flow.png)
+<a href="./assets/integration-flow.png"><img src="./assets/integration-flow.png" alt="작성 중 AI로 점검을 누르면 Agent가 유사 게시글을 검색하고 MCP Tool로 상세 내용을 조회한다. 사용자는 중복 판단과 AI 제안을 확인한 뒤 게시글을 저장할 수 있다." width="560"></a>
 
 **Example Input**
 
