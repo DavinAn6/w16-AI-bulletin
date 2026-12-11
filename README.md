@@ -1,6 +1,6 @@
 # 자취 생활 Q&A
 
-자취 생활 게시글을 근거로 답하는 AI 게시판 학습 프로젝트입니다. Day 1의 게시판·seed, Day 2의 AI 요약·embedding 색인을 구현했습니다. RAG 질의응답, MCP, Agent는 후속 단계입니다.
+자취 생활 게시글을 근거로 답하는 AI 게시판 학습 프로젝트입니다. 게시판·웹 화면·seed 데이터와 AI 요약·embedding 색인을 구현했습니다. RAG 질의응답, MCP, Agent는 후속 단계입니다.
 
 ## 실행
 
@@ -18,7 +18,7 @@ MONGODB_URI="Atlas에서 복사한 연결 문자열"
 MONGODB_DB=living_qa
 ```
 
-비밀번호가 URI에 직접 들어가면 특수문자를 URL 인코딩해야 합니다. 다운로드한 자격 증명 파일의 `MONGODB_USERNAME`, `MONGODB_PASSWORD`와 URI 내 `${MONGODB_USERNAME}`, `${MONGODB_PASSWORD}`, `<db_password>` 자리도 지원합니다. `.env`는 Git에 올리지 않습니다. Day 1에는 OpenAI API 키가 필요하지 않습니다.
+비밀번호가 URI에 직접 들어가면 특수문자를 URL 인코딩해야 합니다. 다운로드한 자격 증명 파일의 `MONGODB_USERNAME`, `MONGODB_PASSWORD`와 URI 내 `${MONGODB_USERNAME}`, `${MONGODB_PASSWORD}`, `<db_password>` 자리도 지원합니다. `.env`는 Git에 올리지 않습니다. 게시판 기본 기능만 사용할 때는 OpenAI API 키가 필요하지 않습니다.
 
 ```powershell
 .\.venv\Scripts\python.exe scripts/seed.py
@@ -80,7 +80,7 @@ seed는 고정 ObjectId와 `$setOnInsert`를 사용합니다. 처음 실행하�
 
 글·댓글 저장 시 검색 데이터를 갱신합니다. 목록 페이지네이션과 로그인은 현재 범위에 포함하지 않습니다.
 
-## Day 2: AI 요약과 검색 데이터 준비
+## AI 요약과 검색 데이터 준비
 
 ### 환경 설정
 
@@ -115,7 +115,7 @@ VECTOR_INDEX_NAME=post_chunks_vector
 
 내용·모델·차원·chunk 설정의 해시와 활성 chunk 개수를 확인해 변경 없는 글은 재임베딩하지 않습니다. 신규 chunk가 모두 저장되면 글의 `index_version`을 원자적으로 바꾸고 이전 버전을 정리합니다. `content_revision`과 이전 활성 버전을 비교해 동시 변경 시 오래된 결과를 활성화하지 않습니다. 실패하면 이전 색인을 보존하고 재시도할 수 있습니다. DB 응답 유실 때도 활성 버전을 확인하기 전에는 신규 chunk를 삭제하지 않습니다.
 
-**검색 시 필수:** `post_chunks.source_version`이 원본 `posts.index_version`과 같은 chunk만 사용합니다. `active_chunks()`는 글 하나에 대한 활성 조회 함수입니다. Day 3의 벡터 검색에서는 `$lookup`과 버전 비교로 활성 결과만 사용해야 합니다. 확인 불가능한 DB 장애나 프로세스 강제 종료 시 비활성 chunk가 남을 수 있지만 검색에서 제외됩니다. Atlas 검색 반영에는 짧은 지연이 있을 수 있습니다.
+**검색 시 필수:** `post_chunks.source_version`이 원본 `posts.index_version`과 같은 chunk만 사용합니다. `active_chunks()`는 글 하나에 대한 활성 조회 함수입니다. 후속 RAG 벡터 검색에서는 `$lookup`과 버전 비교로 활성 결과만 사용해야 합니다. 확인 불가능한 DB 장애나 프로세스 강제 종료 시 비활성 chunk가 남을 수 있지만 검색에서 제외됩니다. Atlas 검색 반영에는 짧은 지연이 있을 수 있습니다.
 
 ### 전체·실패 게시글 재색인
 
@@ -134,20 +134,7 @@ VECTOR_INDEX_NAME=post_chunks_vector
 
 인덱스 유형은 `vectorSearch`, 벡터 경로 `embedding`, 차원 1536, 유사도 `cosine`이며 `post_id`, `source_version`을 filter 필드로 등록합니다. 기존 동명 인덱스의 정의가 다르면 자동 덮어쓰기하지 않습니다.
 
-### Day 2 검증 결과 (2026-12-11)
-
-- 비용 없는 기본 테스트 38개 통과. 외부 연동 3개는 기본 실행에서 제외.
-- 실제 OpenAI·Atlas 통합 테스트 2개 통과: 새 글 자동 색인 → 댓글 추가 재색인 → 요약 생성·캐시 재사용, 기존 seed 벡터 검색.
-- seed 30개 색인 ready, 재실행 30개 skipped, Atlas 인덱스 READY.
-- 브라우저에서 수건 실내 건조 게시글의 실제 요약 표시 확인.
-- 오류별 응답, 입력 길이 제한, 잘못된 embedding, 부분 저장 실패, 동시 댓글 추가, DB 활성 전환 응답 유실을 테스트.
-
-```powershell
-# 실제 API 비용이 발생하며 별도 임시 DB를 만들고 정리합니다.
-.\.venv\Scripts\python.exe -m pytest tests/test_day2_live.py --live-ai -q
-```
-
-자동 실패 재처리용 작업 큐와 주기 실행은 구현하지 않았습니다. 실패한 글은 위 script로 재처리합니다. 자연어 질문에 대한 출처 있는 답변은 Day 3 구현 범위입니다.
+자동 실패 재처리용 작업 큐와 주기 실행은 구현하지 않았습니다. 실패한 글은 위 script로 재처리합니다. 자연어 질문에 대한 출처 있는 답변은 후속 RAG 구현 범위입니다.
 
 ## 검증
 
@@ -158,9 +145,14 @@ VECTOR_INDEX_NAME=post_chunks_vector
 .\.venv\Scripts\python.exe -m pytest tests/test_atlas_integration.py --atlas -q
 ```
 
+```powershell
+# 실제 API 비용이 발생하며 별도 임시 DB를 만들고 정리합니다.
+.\.venv\Scripts\python.exe -m pytest tests/test_day2_live.py --live-ai -q
+```
+
 일반 테스트는 mongomock을 사용하며 실제 DB에 접근하지 않습니다. Atlas 통합 테스트는 실행마다 `living_qa_test_<무작위 ID>` DB를 만들고 seed 반복 실행·글 작성·댓글 저장·새 연결에서 재조회를 검증한 뒤 해당 임시 DB만 삭제합니다. 강제 종료되면 임시 DB가 남을 수 있습니다.
 
-### Day 1 검증 결과 (2026-12-10)
+### 게시판·웹 화면·seed 데이터 검증 결과 (2026-12-10)
 
 - 로컬: 21개 통과, 실제 Atlas 테스트 1개는 기본 실행에서 의도적으로 제외. 루트 HTML과 정적 파일 제공도 확인.
 - 실제 Atlas: 통합 테스트 1개 통과. 글과 댓글 저장 후 새 연결에서 재조회 확인.
@@ -170,3 +162,11 @@ VECTOR_INDEX_NAME=post_chunks_vector
 - 실제 Atlas에 연결한 브라우저에서 목록 → 작성 → 상세 → 댓글 등록 → 새로고침 후 유지 확인.
 - 31자 태그 오류에서 작성 내용 유지 및 정상 태그 수정 후 저장 확인. 본문·댓글의 HTML 문자열이 텍스트로 표시됨을 확인.
 - 모바일 390px 뷰포트에서 목록·작성 화면 확인 및 가로 넘침 없음 확인. AI 도우미와 요약·점검 버튼의 준비 상태 확인.
+
+### AI 요약·검색 색인 검증 결과 (2026-12-11)
+
+- 비용 없는 기본 테스트 38개 통과. 외부 연동 3개는 기본 실행에서 제외.
+- 실제 OpenAI·Atlas 통합 테스트 2개 통과: 새 글 자동 색인 → 댓글 추가 재색인 → 요약 생성·캐시 재사용, 기존 seed 벡터 검색.
+- seed 30개 색인 ready, 재실행 30개 skipped, Atlas 인덱스 READY.
+- 브라우저에서 수건 실내 건조 게시글의 실제 요약 표시 확인.
+- 오류별 응답, 입력 길이 제한, 잘못된 embedding, 부분 저장 실패, 동시 댓글 추가, DB 활성 전환 응답 유실을 테스트.
