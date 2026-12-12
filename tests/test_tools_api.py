@@ -5,7 +5,13 @@ def test_list_tools_api(client):
     data = client.get("/api/tools").get_json()
 
     names = {tool["name"] for tool in data["tools"]}
-    assert names == {"search_posts", "get_post", "detect_duplicate", "suggest_tags"}
+    assert names == {
+        "search_posts",
+        "get_post",
+        "detect_duplicate",
+        "suggest_title",
+        "suggest_tags",
+    }
 
 
 def test_tool_api_runs_get_post(client):

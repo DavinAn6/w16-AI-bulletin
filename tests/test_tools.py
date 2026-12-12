@@ -3,6 +3,7 @@
 import pytest
 
 import config
+import llm
 import repo
 from tools import handlers, registry
 
@@ -12,6 +13,22 @@ def clear_tool_log():
     registry.clear_call_log()
 
 
+def add_post(title, tags, vec):
+    post = repo.create_post(title=title, body="본문", author="a", tags=tags)
+    repo.replace_chunks(
+        post["id"],
+        [
+            {
+                "text": f"{title} 본문",
+                "embedding": vec,
+                "model": "test",
+                "source_type": "post",
+            }
+        ],
+    )
+    return post
+
+
 def test_list_tools_exposes_schema():
     tools = {tool["name"]: tool for tool in registry.list_tools()}
 
@@ -19,9 +36,11 @@ def test_list_tools_exposes_schema():
         "search_posts",
         "get_post",
         "detect_duplicate",
+        "suggest_title",
         "suggest_tags",
     }
     assert tools["search_posts"]["inputSchema"]["required"] == ["query"]
+    assert "tag" in tools["search_posts"]["inputSchema"]["properties"]
     assert "handler" not in tools["search_posts"]
 
 
@@ -101,7 +120,7 @@ def test_search_posts_returns_candidates(monkeypatch):
     monkeypatch.setattr(
         handlers.retriever,
         "search",
-        lambda query, k: [
+        lambda query, k, tag=None: [
             {
                 "post_id": "p1",
                 "title": "문맥 교환",
@@ -118,6 +137,44 @@ def test_search_posts_returns_candidates(monkeypatch):
     item = result["result"]["results"][0]
     assert item["post_id"] == "p1"
     assert len(item["snippet"]) <= 160
+
+
+def test_search_posts_filters_by_tag(db, monkeypatch):
+    monkeypatch.setattr(llm, "embed", lambda texts: [[1.0, 0.0] for _ in texts])
+    add_post("os 글", ["os"], [1.0, 0.0])
+    add_post("network 글", ["network"], [1.0, 0.0])
+
+    result = registry.run("search_posts", {"query": "q", "tag": "os", "limit": 5})
+
+    assert result["ok"] is True
+    assert [r["title"] for r in result["result"]["results"]] == ["os 글"]
+
+
+def test_search_posts_normalizes_tag(db, monkeypatch):
+    monkeypatch.setattr(llm, "embed", lambda texts: [[1.0, 0.0] for _ in texts])
+    add_post("os 글", ["OS"], [1.0, 0.0])
+
+    result = registry.run("search_posts", {"query": "q", "tag": "#OS", "limit": 5})
+
+    assert [r["title"] for r in result["result"]["results"]] == ["os 글"]
+
+
+def test_search_posts_tag_without_match_is_empty(db, monkeypatch):
+    monkeypatch.setattr(llm, "embed", lambda texts: [[1.0, 0.0] for _ in texts])
+    add_post("os 글", ["os"], [1.0, 0.0])
+
+    result = registry.run("search_posts", {"query": "q", "tag": "none"})
+
+    assert result["ok"] is True
+    assert result["result"] == {"count": 0, "results": []}
+
+
+def test_search_posts_rejects_empty_normalized_tag():
+    result = registry.run("search_posts", {"query": "q", "tag": "#"})
+
+    assert result["ok"] is False
+    assert result["error"]["code"] == "INVALID_ARGUMENTS"
+    assert result["error"]["details"] == {"field": "tag", "reason": "empty"}
 
 
 def test_get_post_missing_returns_error(db):
@@ -176,6 +233,35 @@ def test_suggest_tags_bad_output_is_error(monkeypatch):
     )
 
     result = registry.run("suggest_tags", {"title": "t", "body": "b"})
+
+    assert result["ok"] is False
+    assert result["error"]["code"] == "LLM_BAD_OUTPUT"
+
+
+def test_suggest_title_parses_and_dedupes(monkeypatch):
+    monkeypatch.setattr(
+        handlers.llm,
+        "chat",
+        lambda messages, **kw: (
+            '{"titles": ["문맥 교환 비용 이해하기", "문맥 교환은 왜 비쌀까", '
+            '"문맥 교환 비용 이해하기"]}'
+        ),
+    )
+
+    result = registry.run("suggest_title", {"body": "문맥 교환 비용이 궁금합니다."})
+
+    assert result["result"]["titles"] == [
+        "문맥 교환 비용 이해하기",
+        "문맥 교환은 왜 비쌀까",
+    ]
+
+
+def test_suggest_title_bad_output_is_error(monkeypatch):
+    monkeypatch.setattr(
+        handlers.llm, "chat", lambda messages, **kw: "제목은 문맥 교환입니다"
+    )
+
+    result = registry.run("suggest_title", {"body": "문맥 교환"})
 
     assert result["ok"] is False
     assert result["error"]["code"] == "LLM_BAD_OUTPUT"

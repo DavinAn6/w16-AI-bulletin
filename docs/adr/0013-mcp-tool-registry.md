@@ -16,7 +16,7 @@
 ## Decision
 
 - `tools/registry.py`가 tool 정의·검증·실행·로그를 맡는다.
-- Tool 4개: `search_posts`, `get_post`, `detect_duplicate`, `suggest_tags`.
+- Tool 5개: `search_posts`, `get_post`, `detect_duplicate`, `suggest_title`, `suggest_tags`.
 - 정의는 MCP 스타일로 `name`, `description`, `inputSchema`를 노출한다.
   - `inputSchema`는 JSON Schema 부분집합: `type`, `properties`, `required`, `minLength`, `maxLength`, `minimum`, `maximum`, `default`, `additionalProperties`.
 - 검증은 registry에서 직접 한다: 필수, 타입, 문자열 길이, 정수 범위, 알 수 없는 인자.
@@ -39,5 +39,5 @@
 - Tool 계층을 LLM 없이 테스트할 수 있다 (handler mock).
 - 로그는 재시작하면 사라진다. 감사 로그가 필요해지면 DB/파일로 옮긴다.
 - 실제 MCP 서버는 아니다. 외부 클라이언트가 필요해지면 registry를 MCP SDK에 연결한다.
-- `suggest_tags`는 LLM 출력 품질에 의존한다. JSON이 깨지면 `LLM_BAD_OUTPUT`으로 실패한다.
+- `suggest_title`·`suggest_tags`는 LLM 출력 품질에 의존한다. JSON이 깨지면 `LLM_BAD_OUTPUT`으로 실패한다.
 - `detect_duplicate`의 0.80은 **경고** 기준이다. 자동 차단이 아니라 후보를 보여주고 Agent가 판단한다.

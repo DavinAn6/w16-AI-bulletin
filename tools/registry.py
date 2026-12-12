@@ -32,6 +32,7 @@ TOOLS = {
             "type": "object",
             "properties": {
                 "query": {"type": "string", "minLength": 1, "maxLength": 200},
+                "tag": {"type": "string", "minLength": 1, "maxLength": 30},
                 "limit": {
                     "type": "integer",
                     "minimum": 1,
@@ -74,6 +75,25 @@ TOOLS = {
             "additionalProperties": False,
         },
         "handler": handlers.detect_duplicate,
+    },
+    "suggest_title": {
+        "description": "글 본문으로 제목 후보를 제안한다.",
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "body": {"type": "string", "minLength": 1, "maxLength": 5000},
+                "title": {"type": "string", "maxLength": 200, "default": ""},
+                "limit": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 5,
+                    "default": 3,
+                },
+            },
+            "required": ["body"],
+            "additionalProperties": False,
+        },
+        "handler": handlers.suggest_title,
     },
     "suggest_tags": {
         "description": "새 글 제목·본문으로 태그 후보를 제안한다.",

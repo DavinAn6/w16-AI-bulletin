@@ -16,6 +16,12 @@ TAG_SYSTEM = """너는 학습 게시판의 태그 추천기다.
 - 본문에 실제로 등장하는 주제만
 - JSON만 출력: {"tags": ["rag", "embedding"]}"""
 
+TITLE_SYSTEM = """너는 학습 게시판의 제목 추천기다.
+본문을 읽고 제목 후보를 1~3개 제안한다.
+- 한국어, 40자 이내
+- 본문에 없는 내용을 지어내지 않는다
+- JSON만 출력: {"titles": ["...", "..."]}"""
+
 
 def _candidate(result, snippet_len=160):
     return {
@@ -28,7 +34,18 @@ def _candidate(result, snippet_len=160):
 
 
 def search_posts(args):
-    results = retriever.search(args["query"], k=args["limit"])
+    tag = args.get("tag")
+    if tag is not None:
+        normalized = normalize_tags([tag])
+        if not normalized:
+            raise ToolError(
+                "INVALID_ARGUMENTS",
+                "tag 값이 비어 있습니다.",
+                {"field": "tag", "reason": "empty"},
+            )
+        tag = normalized[0]
+
+    results = retriever.search(args["query"], k=args["limit"], tag=tag)
     return {"count": len(results), "results": [_candidate(r) for r in results]}
 
 
@@ -85,3 +102,51 @@ def suggest_tags(args):
     )
     tags = _parse_tags(raw)
     return {"tags": tags[: args["limit"]]}
+
+
+def _parse_titles(raw):
+    text = strip_fences(raw)
+    try:
+        data = json.loads(text, strict=False)
+    except (json.JSONDecodeError, TypeError):
+        raise ToolError("LLM_BAD_OUTPUT", "제목 제안 응답을 해석하지 못했습니다.")
+
+    if isinstance(data, dict):
+        values = data.get("titles")
+    elif isinstance(data, list):
+        values = data
+    else:
+        values = None
+
+    if not isinstance(values, list):
+        raise ToolError("LLM_BAD_OUTPUT", "제목 제안 응답에 titles 배열이 없습니다.")
+
+    out, seen = [], set()
+    for value in values:
+        if not isinstance(value, str):
+            continue
+        title = value.strip()[:200]
+        key = title.lower()
+        if not title or key in seen:
+            continue
+        seen.add(key)
+        out.append(title)
+    return out
+
+
+def suggest_title(args):
+    raw = llm.chat(
+        [
+            {"role": "system", "content": TITLE_SYSTEM},
+            {
+                "role": "user",
+                "content": (
+                    f"[현재 제목] {args['title'] or '(없음)'}\n"
+                    f"[본문]\n{args['body']}"
+                ),
+            },
+        ],
+        max_tokens=200,
+    )
+    titles = _parse_titles(raw)
+    return {"titles": titles[: args["limit"]]}

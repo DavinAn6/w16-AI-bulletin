@@ -147,15 +147,17 @@
 
 ### Day 4 — MCP Tool (2026-12-12)
 
-- Tool 4개: `search_posts`, `get_post`, `detect_duplicate`, `suggest_tags`
+- Tool 5개: `search_posts`, `get_post`, `detect_duplicate`, `suggest_title`, `suggest_tags`
 - 입력 검증: 필수·타입·문자열 길이·정수 범위·알 수 없는 인자
 - 구조화된 에러: `UNKNOWN_TOOL`, `INVALID_ARGUMENTS`, `POST_NOT_FOUND`, `LLM_BAD_OUTPUT`, `TOOL_FAILED`
 - 호출 로그: deque(100) + stdout, `GET /api/tools/logs`
 - `search_posts` "문맥 교환 비용" → 0.6805 / 0.6700 / 0.6030
+- `search_posts` + `tag=os` → 3건 모두 os 태그 (사전 필터)
 - `detect_duplicate` "문맥 교환 성능..." → max 0.8231, `is_duplicate=true`
+- `suggest_title` 문맥 교환 글 → "문맥 교환 비용이 비싼 이유 정리" 등 3개
 - `suggest_tags` RAG 글 → `rag, embedding, chunk, overlap, experiment`
-- 테스트 **130개 통과** (tool 20개 추가)
-- 문서 검사 91개 OK
+- 테스트 **136개 통과** (tool 26개 추가)
+- 문서 검사 93개 OK
 
 ## 재현 방법
 

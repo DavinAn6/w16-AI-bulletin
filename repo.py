@@ -184,12 +184,24 @@ def replace_chunks(post_id, chunks):
             )
 
 
-def all_chunks():
-    with db() as conn:
-        rows = conn.execute(
+def all_chunks(tag=None):
+    if tag is None:
+        sql = (
             "SELECT id, post_id, chunk_index, text, embedding, model, source_type, comment_id "
             "FROM chunks"
-        ).fetchall()
+        )
+        params = ()
+    else:
+        sql = (
+            "SELECT c.id, c.post_id, c.chunk_index, c.text, c.embedding, c.model, "
+            "c.source_type, c.comment_id "
+            "FROM chunks c JOIN posts p ON p.id = c.post_id "
+            "WHERE EXISTS (SELECT 1 FROM json_each(p.tags) WHERE value = ?)"
+        )
+        params = (tag,)
+
+    with db() as conn:
+        rows = conn.execute(sql, params).fetchall()
     return [dict(r) for r in rows]
 
 

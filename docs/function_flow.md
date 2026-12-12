@@ -127,9 +127,10 @@ app.api_run_tool(name)
    ├─ TOOLS[name] 확인               없으면 UNKNOWN_TOOL
    ├─ validate_arguments()           필수·타입·범위·미지 인자
    ├─ handler(args)
-   │  ├─ search_posts → retriever.search()
+   │  ├─ search_posts → retriever.search(tag)
    │  ├─ get_post → repo.get_post()
    │  ├─ detect_duplicate → retriever.search() + config.DUPLICATE_THRESHOLD
+   │  ├─ suggest_title → llm.chat() + _parse_titles()
    │  └─ suggest_tags → llm.chat() + normalize_tags()
    ├─ ToolError → {ok:false, error:{code,message,details}}
    ├─ 예외 → TOOL_FAILED
@@ -234,7 +235,7 @@ python scripts/check_docs.py
 | `repo.title_exists(title)` | 제목 | bool | seed 중복 판정 |
 | `repo.add_comment(post_id, author, body)` | 댓글 | dict / None | 글 없으면 None |
 | `repo.replace_chunks(post_id, chunks)` | 청크 | — | delete+insert, 멱등 |
-| `repo.all_chunks()` | — | 청크 목록 | — |
+| `repo.all_chunks(tag)` | 태그 | 청크 목록 | tag 있으면 `json_each` 필터 |
 | `repo.count_chunks(post_id)` | ID | 정수 | missing 판정 |
 | `repo.list_post_ids()` | — | ID 목록 | 최신순 |
 | `repo.reset_all()` | — | — | 글·댓글·청크 삭제 |
@@ -272,7 +273,7 @@ python scripts/check_docs.py
 | `indexer.index_all(missing_only)` | bool | 총 청크 수 | — |
 | `indexer.submit(post_id)` | ID | 청크 수 | 동기, 큐 교체 지점 |
 | `retriever._dot(a, b)` | 벡터 2개 | 유사도 | L2 정규화 가정 |
-| `retriever.search(question, k, embed_fn)` | 질문 | 글 단위 결과 | Dense 단일 순위 |
+| `retriever.search(question, k, embed_fn, tag)` | 질문 | 글 단위 결과 | Dense 단일 순위, tag 필터 |
 | `answer.build_prompt(question, results)` | 질문·결과 | 프롬프트 | 참고 번호 |
 | `text.strip_fences(text)` | 텍스트 | 텍스트 | ```json 제거 |
 | `answer._parse_output(raw)` | LLM 출력 | `(status, used_refs, answer)` | JSON → 정규식 폴백 |
@@ -293,11 +294,13 @@ python scripts/check_docs.py
 | `registry.call_log()` | — | 호출 목록 | 복사본 |
 | `registry.clear_call_log()` | — | — | 테스트용 |
 | `handlers._candidate(result)` | 검색 결과 | 요약 dict | snippet 160자 |
-| `handlers.search_posts(args)` | query·limit | 결과 목록 | `retriever.search` |
+| `handlers.search_posts(args)` | query·tag·limit | 결과 목록 | `retriever.search(tag)` |
 | `handlers.get_post(args)` | post_id | 글+댓글 | 없으면 `POST_NOT_FOUND` |
 | `handlers.detect_duplicate(args)` | 제목·본문 | 중복 후보 | `DUPLICATE_THRESHOLD` |
 | `handlers._parse_tags(raw)` | LLM 출력 | 태그 목록 | JSON/배열 |
 | `handlers.suggest_tags(args)` | 제목·본문 | 태그 후보 | `llm.chat` |
+| `handlers._parse_titles(raw)` | LLM 출력 | 제목 목록 | JSON/배열, 중복 제거 |
+| `handlers.suggest_title(args)` | 본문·제목 | 제목 후보 | `llm.chat` |
 
 `ToolError(code, message, details)`는 `tools/errors.py`에 있다. registry가 이 예외를 `{ok:false, error}`로 바꾼다.
 

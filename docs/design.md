@@ -59,7 +59,7 @@ scripts/check_docs.py     문서 링크·함수 카탈로그 검사
 seed/generate.py       LLM으로 seed 생성
 seed/load.py           날짜 shift + 적재
 static/                목록·상세·작성·도우미 (common.js 공용)
-tests/                 130개
+tests/                 136개
 docs/                  설계 · 함수 흐름 · 아키텍처 · ADR · 검증 · 백로그
 ```
 
@@ -147,13 +147,15 @@ chunks(id, post_id, chunk_index, text, embedding, model, created_at, source_type
 
 ### Tool (Day 4 완료)
 
-- 4개: `search_posts`, `get_post`, `detect_duplicate`, `suggest_tags`
+- 5개: `search_posts`, `get_post`, `detect_duplicate`, `suggest_title`, `suggest_tags`
 - 정의: `name`, `description`, `inputSchema` (JSON Schema 부분집합)
 - 검증: 필수·타입·문자열 길이·정수 범위·알 수 없는 인자
 - 응답: `{ok:true, tool, result}` 또는 `{ok:false, tool, error:{code,message,details}}`
 - 에러 코드: `UNKNOWN_TOOL`, `INVALID_ARGUMENTS`, `POST_NOT_FOUND`, `LLM_BAD_OUTPUT`, `TOOL_FAILED`
 - 로그: deque(100) + stdout, `GET /api/tools/logs`
+- `search_posts`: `tag`가 있으면 검색 전에 태그로 청크를 제한 (`json_each`)
 - `detect_duplicate`: `DUPLICATE_THRESHOLD`(0.80) 이상이면 `is_duplicate=true`, 후보는 항상 반환
+- `suggest_title`: LLM이 JSON 제목 후보를 제안, 중복 제거
 - `suggest_tags`: LLM이 JSON 태그를 제안 → `normalize_tags`로 정규화
 
 ### Agent (Day 5 예정)

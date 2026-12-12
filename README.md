@@ -25,8 +25,8 @@
 | LLM | Ollama `qwen3:8b` (개발) / Gemini (전환 가능) |
 | Embedding | `bge-m3` (1024차원) |
 | 검색 | Dense (코사인) |
-| Tool | MCP 스타일 in-process registry (4개) |
-| Test | pytest (130개) |
+| Tool | MCP 스타일 in-process registry (5개) |
+| Test | pytest (136개) |
 
 ## 실행
 
@@ -60,7 +60,7 @@ ollama pull bge-m3
 ## 테스트
 
 ```bash
-.venv/bin/pytest -q     # 130 passed
+.venv/bin/pytest -q     # 136 passed
 ```
 
 테스트마다 임시 SQLite 파일을 쓰고 끝나면 사라진다. 실제 `board.db`는 바뀌지 않는다.
@@ -103,7 +103,7 @@ ai-board-helper/
 │   ├── load.py            날짜 shift + DB 적재
 │   └── posts.json         seed 34개 (검수 완료)
 ├── static/                목록·상세·작성·도우미 (common.js 공용)
-├── tests/                 130개
+├── tests/                 136개
 └── docs/                  설계 · 함수 흐름 · 아키텍처 · ADR · 검증 · 백로그
 ```
 
@@ -183,9 +183,10 @@ seed 34개는 **LLM 생성 후 검수**했고, load 시 **가장 최근 글이 �
 
 | Tool | 입력 | 출력 |
 |---|---|---|
-| `search_posts` | `query`, `limit` | 검색 결과 (post_id, title, score, snippet) |
+| `search_posts` | `query`, `tag`, `limit` | 검색 결과 (post_id, title, score, snippet) |
 | `get_post` | `post_id` | 글 + 댓글 |
 | `detect_duplicate` | `title`, `body`, `limit` | `is_duplicate`, `max_score`, 후보 |
+| `suggest_title` | `body`, `title`, `limit` | 제목 후보 |
 | `suggest_tags` | `title`, `body`, `limit` | 태그 후보 |
 
 - 검증: 필수·타입·길이·범위·알 수 없는 인자
@@ -240,8 +241,10 @@ curl -X POST http://localhost:5001/api/tools/search_posts \
 
 ## 검증 요약
 
-- 테스트 **130개** 통과
-- Tool 4개: 스키마 검증·구조화 에러·호출 로그 테스트 20개
+- 테스트 **136개** 통과
+- Tool 5개: 스키마 검증·구조화 에러·호출 로그 테스트 26개
+- `search_posts`: `tag` 필터 (`#OS` → `os`) + query 조합
+- `suggest_title`: 문맥 교환 글 → 제목 후보 2개
 - `detect_duplicate`: "문맥 교환 성능..." → 0.8231, `is_duplicate=true`
 - `suggest_tags`: RAG 글 → `rag, embedding, chunk, overlap, experiment`
 - 모듈 경계 테스트: `flask`→`app.py`, `sqlite3`→`repo.py`, `openai`→`llm.py`
@@ -266,7 +269,7 @@ curl -X POST http://localhost:5001/api/tools/search_posts \
 - Agent는 아직 없음 (Day 5)
 - Tool은 프로세스 안 registry라 실제 MCP 서버가 아님. 외부 클라이언트가 필요해지면 SDK로 감싼다
 - 호출 로그는 메모리(deque 100)라 재시작하면 사라짐
-- `suggest_tags`는 LLM 출력 품질에 의존하고, `detect_duplicate`의 0.80은 경고 기준임
+- `suggest_title`·`suggest_tags`는 LLM 출력 품질에 의존하고, `detect_duplicate`의 0.80은 경고 기준임
 - 동시성: WAL + timeout으로 소규모 동시 요청은 확인. LLM 요청 큐/레이트리밋은 없음
 - 대규모 동시 쓰기, 큐 기반 인덱싱은 범위 밖 ([ADR-0004](docs/adr/0004-sync-indexing-separate-transaction.md))
 - 확장/보류 항목 전체는 [백로그](docs/backlog.md)
