@@ -3,3 +3,5 @@ uvicorn==0.56.0
 pytest==9.2.0
 httpx2==2.18.1
 ruff==0.17.7
+google-genai==3.9.0
+python-dotenv==1.2.4
