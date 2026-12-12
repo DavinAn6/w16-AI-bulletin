@@ -1,13 +1,13 @@
 from datetime import datetime, timezone
 
 from bson import ObjectId
-from werkzeug.exceptions import BadRequest, NotFound
+from app.errors import ValidationError, PostNotFoundError
 
 
 def text_field(data, name, max_length):
     value = data.get(name)
     if not isinstance(value, str) or not value.strip() or len(value.strip()) > max_length:
-        raise BadRequest(f'{name}: 1~{max_length}자의 문자열을 입력해 주세요.')
+        raise ValidationError(f'{name}: 1~{max_length}자의 문자열을 입력해 주세요.')
     return value.strip()
 
 
@@ -17,11 +17,11 @@ def post_fields(data):
     author = text_field(data, 'author', 80)
     tags = data.get('tags', [])
     if not isinstance(tags, list) or len(tags) > 10:
-        raise BadRequest('tags: 태그를 최대 10개의 문자열 배열로 입력해 주세요.')
+        raise ValidationError('tags: 태그를 최대 10개의 문자열 배열로 입력해 주세요.')
     cleaned = []
     for tag in tags:
         if not isinstance(tag, str) or not tag.strip() or len(tag.strip()) > 30:
-            raise BadRequest('tags: 각 태그는 1~30자의 문자열이어야 합니다.')
+            raise ValidationError('tags: 각 태그는 1~30자의 문자열이어야 합니다.')
         if tag.strip() not in cleaned:
             cleaned.append(tag.strip())
     return dict(title=title, body=body, author=author, tags=cleaned)
@@ -29,7 +29,7 @@ def post_fields(data):
 
 def object_id(post_id):
     if not ObjectId.is_valid(post_id):
-        raise BadRequest('올바른 게시글 ID가 아닙니다.')
+        raise ValidationError('올바른 게시글 ID가 아닙니다.')
     return ObjectId(post_id)
 
 
@@ -56,7 +56,7 @@ def list_posts(db):
 def get_post(db, post_id):
     post = db.posts.find_one({'_id': object_id(post_id)})
     if post is None:
-        raise NotFound('게시글을 찾을 수 없습니다.')
+        raise PostNotFoundError('게시글을 찾을 수 없습니다.')
     return serialize(post)
 
 
@@ -78,5 +78,5 @@ def add_comment(db, post_id, data):
         '$inc': {'content_revision': 1},
     })
     if not result.matched_count:
-        raise NotFound('게시글을 찾을 수 없습니다.')
+        raise PostNotFoundError('게시글을 찾을 수 없습니다.')
     return dict(author=comment['author'], body=comment['body'], created_at=iso_time(comment['created_at']))

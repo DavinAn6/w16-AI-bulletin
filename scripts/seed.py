@@ -13,6 +13,7 @@ from pymongo.errors import PyMongoError
 
 from app.db import connect_database
 from app.posts import post_fields
+from app.errors import ValidationError
 
 
 def seed_posts(db):
@@ -42,7 +43,7 @@ if __name__ == '__main__':
         inserted = seed_posts(db)
         total = db.posts.count_documents({'seed_key': {'$regex': '^living-qa-v1-'}})
         print(f'Seed complete: inserted={inserted}, seed_total={total}')
-    except (PyMongoError, RuntimeError) as error:
+    except (PyMongoError, RuntimeError, ValidationError) as error:
         print(f'Seed failed: {type(error).__name__}. Check credentials and Atlas network access.', file=sys.stderr)
         sys.exit(1)
     finally:

@@ -3,6 +3,7 @@ from pymongo.errors import PyMongoError
 from werkzeug.exceptions import HTTPException
 
 from app.db import connect_database
+from app.errors import ValidationError, PostNotFoundError
 
 
 def create_app(config=None, *, database=None, ai=None):
@@ -33,6 +34,14 @@ def create_app(config=None, *, database=None, ai=None):
     @app.errorhandler(HTTPException)
     def http_error(error):
         return jsonify(error={'code': error.code, 'message': error.description}), error.code
+
+    @app.errorhandler(ValidationError)
+    def validation_error(error):
+        return jsonify(error={'code': 400, 'message': str(error)}), 400
+
+    @app.errorhandler(PostNotFoundError)
+    def post_not_found(error):
+        return jsonify(error={'code': 404, 'message': str(error)}), 404
 
     @app.errorhandler(PyMongoError)
     def database_error(error):

@@ -17,6 +17,8 @@ from pymongo.operations import SearchIndexModel
 from app.db import connect_database, load_settings
 from app.indexing import index_post
 from app.llm import AIError, AIService
+from app.errors import ValidationError
+from app.posts import object_id
 
 
 def ensure_vector_index(db, name, dimensions, wait_seconds):
@@ -55,12 +57,11 @@ def main():
     args = parser.parse_args()
     client = None
     try:
+        query = {'index_status': {'$in': ['failed', 'pending']}} if args.failed_only else {}
+        if args.post_id is not None:
+            query['_id'] = object_id(args.post_id)
         client, db = connect_database()
         ai = AIService()
-        query = {'index_status': {'$in': ['failed', 'pending']}} if args.failed_only else {}
-        if args.post_id:
-            from app.posts import object_id
-            query['_id'] = object_id(args.post_id)
         counts = Counter()
         for post in db.posts.find(query, {'_id': 1}):
             result = index_post(db, str(post['_id']), ai, force=args.force)
@@ -70,6 +71,9 @@ def main():
         ready = ensure_vector_index(db, load_settings().get('VECTOR_INDEX_NAME') or 'post_chunks_vector',
                                     ai.dimensions, max(0, args.wait_seconds))
         return 0 if ready and not counts['failed'] and not counts['pending'] else 1
+    except ValidationError as error:
+        print(f'Reindex failed: {error}', file=sys.stderr)
+        return 1
     except (AIError, PyMongoError, RuntimeError, ValueError) as error:
         print('Reindex failed: ' + type(error).__name__ + '. Check AI settings, Atlas access and index permissions.', file=sys.stderr)
         return 1

@@ -1,9 +1,9 @@
 import mongomock
 import pytest
-from werkzeug.exceptions import BadRequest
 
 from app import board_service
 from app.llm import AIError
+from app.errors import ValidationError
 
 
 class FakeAI:
@@ -75,5 +75,5 @@ def test_summary_cache_and_invalidation_without_flask_context(db):
 def test_invalid_summary_id_is_checked_before_ai_configuration(db):
     def unexpected():
         raise AssertionError('잘못된 ID에서는 AI를 준비하면 안 된다')
-    with pytest.raises(BadRequest):
+    with pytest.raises(ValidationError):
         board_service.summarize_thread(db, 'bad', unexpected)
