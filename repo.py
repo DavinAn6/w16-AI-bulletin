@@ -159,6 +159,30 @@ def add_comment(post_id, author, body):
     return comment
 
 
+# --- AI 태그 (파생 데이터) ---
+
+
+def replace_ai_tags(post_id, tags, model):
+    tags = normalize_tags(tags)
+    with db() as conn:
+        conn.execute("DELETE FROM post_ai_tags WHERE post_id = ?", (post_id,))
+        for tag in tags:
+            conn.execute(
+                "INSERT INTO post_ai_tags (post_id, tag, model, created_at) "
+                "VALUES (?, ?, ?, ?)",
+                (post_id, tag, model, now()),
+            )
+
+
+def ai_tags_for(post_id):
+    with db() as conn:
+        rows = conn.execute(
+            "SELECT tag FROM post_ai_tags WHERE post_id = ? ORDER BY rowid",
+            (post_id,),
+        ).fetchall()
+    return [row["tag"] for row in rows]
+
+
 # --- chunks (RAG) ---
 
 
@@ -185,12 +209,20 @@ def replace_chunks(post_id, chunks):
             )
 
 
-def all_chunks(tag=None, days=None):
+def all_chunks(tag=None, days=None, include_ai_tags=False):
     clauses, params = [], []
 
     if tag is not None:
-        clauses.append("EXISTS (SELECT 1 FROM json_each(p.tags) WHERE value = ?)")
-        params.append(tag)
+        if include_ai_tags:
+            clauses.append(
+                "(EXISTS (SELECT 1 FROM json_each(p.tags) WHERE value = ?) "
+                "OR EXISTS (SELECT 1 FROM post_ai_tags ai "
+                "WHERE ai.post_id = p.id AND ai.tag = ?))"
+            )
+            params.extend([tag, tag])
+        else:
+            clauses.append("EXISTS (SELECT 1 FROM json_each(p.tags) WHERE value = ?)")
+            params.append(tag)
     if days is not None:
         cutoff = (datetime.now(timezone.utc) - timedelta(days=days)).isoformat(
             timespec="seconds"
@@ -256,6 +288,7 @@ def list_post_ids():
 
 def reset_all():
     with db() as conn:
+        conn.execute("DELETE FROM post_ai_tags")
         conn.execute("DELETE FROM chunks")
         conn.execute("DELETE FROM comments")
         conn.execute("DELETE FROM posts")

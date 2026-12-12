@@ -2,6 +2,8 @@ from pathlib import Path
 
 from flask import Flask, jsonify, request, send_from_directory
 
+import autotag
+import config
 import repo
 from rag import answer, indexer
 from tools import registry
@@ -74,6 +76,12 @@ def api_create_post():
         indexer.submit(post["id"])
     except Exception:
         app.logger.exception("indexing failed for post %s", post["id"])
+
+    if config.AUTO_TAG:
+        try:
+            autotag.generate(post)
+        except Exception:
+            app.logger.exception("ai tagging failed for post %s", post["id"])
 
     return jsonify(post), 201
 

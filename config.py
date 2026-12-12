@@ -21,6 +21,8 @@ EMBED_MODEL = os.getenv("EMBED_MODEL", "bge-m3")
 # --- 개발 편의 ---
 # 1이면 LLM 호출 없이 고정 응답을 돌려준다 (UI/루프 개발용)
 MOCK_LLM = os.getenv("MOCK_LLM", "0") == "1"
+# 글 저장 후 AI 태그를 생성할지
+AUTO_TAG = os.getenv("AUTO_TAG", "1") == "1"
 
 # --- RAG ---
 TOP_K = int(os.getenv("TOP_K", "3"))

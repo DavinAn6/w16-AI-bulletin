@@ -159,8 +159,19 @@
 - `suggest_tags` RAG 글 → `rag, embedding, chunk, overlap, experiment`
 - `weekly_report(days=7)` → `post_count`, `comment_count`, `top_tags`
 - `summarize_thread(scope=all)` → 본문 + 댓글 요약
-- 테스트 **145개 통과** (tool 31개 추가)
-- 문서 검사 103개 OK
+- AI 태그: 글 저장 시 `post_ai_tags` 생성, 표시 태그와 분리
+- 테스트 **151개 통과** (tool 31개 + AI 태그 6개 추가)
+- 문서 검사 107개 OK
+
+### AI 태그 파생 데이터 (2026-12-12)
+
+- `posts.tags`는 작성자 표시용으로 그대로 유지
+- `post_ai_tags(post_id, tag, model, created_at)`에 AI 태그 저장
+- 글 저장 후 `AUTO_TAG=1`이면 `suggest_tags` tool로 생성·저장
+- AI 태그 실패는 글 저장을 막지 않음
+- `search_posts(tag=..., include_ai_tags=true)`로만 검색에 사용
+- 기존 글 재생성: `scripts/backfill_ai_tags.py`
+- 테스트 6개: 저장/실패 허용/표시 분리/필터/boolean 검증/API 생성
 
 ### 제목 명시 글 요약 (2026-12-12)
 

@@ -58,6 +58,10 @@ app.api_create_post()
       └─ repo.replace_chunks()     delete + insert (멱등)
    ← 201 post
      인덱싱 실패 시: 로그만 남기고 201 유지 (글은 저장됨)
+     AUTO_TAG=1이면 autotag.generate()
+       ├─ registry.run("suggest_tags")  LLM 태그 제안
+       └─ repo.replace_ai_tags()        post_ai_tags 저장
+     AI 태그 실패 시: 로그만 남기고 201 유지
 ```
 
 ### 댓글 작성 `POST /api/posts/<id>/comments`
@@ -128,7 +132,7 @@ app.api_run_tool(name)
    ├─ TOOLS[name] 확인               없으면 UNKNOWN_TOOL
    ├─ validate_arguments()           필수·타입·범위·미지 인자
    ├─ handler(args)
-   │  ├─ search_posts → retriever.search(tag, days)
+   │  ├─ search_posts → retriever.search(tag, days, include_ai_tags)
    │  ├─ get_post → repo.get_post()
    │  ├─ detect_duplicate → retriever.search() + config.DUPLICATE_THRESHOLD
    │  ├─ suggest_title → llm.chat() + _parse_titles()
@@ -238,11 +242,13 @@ python scripts/check_docs.py
 | `repo.title_exists(title)` | 제목 | bool | seed 중복 판정 |
 | `repo.add_comment(post_id, author, body)` | 댓글 | dict / None | 글 없으면 None |
 | `repo.replace_chunks(post_id, chunks)` | 청크 | — | delete+insert, 멱등 |
-| `repo.all_chunks(tag, days)` | 태그·기간 | 청크 목록 | `json_each`·created_at 필터 |
+| `repo.all_chunks(tag, days, include_ai_tags)` | 태그·기간 | 청크 목록 | 작성자 태그 또는 AI 태그 |
 | `repo.weekly_stats(days)` | 기간 | 글·댓글 수, top tags | `Counter` |
+| `repo.replace_ai_tags(post_id, tags, model)` | 글·태그 | — | delete+insert, 정규화 |
+| `repo.ai_tags_for(post_id)` | 글 ID | AI 태그 목록 | 삽입 순서 |
 | `repo.count_chunks(post_id)` | ID | 정수 | missing 판정 |
 | `repo.list_post_ids()` | — | ID 목록 | 최신순 |
-| `repo.reset_all()` | — | — | 글·댓글·청크 삭제 |
+| `repo.reset_all()` | — | — | 글·댓글·청크·AI 태그 삭제 |
 | `repo.insert_seed_post(post)` | seed 항목 | 글 ID | 태그 정규화, `_created_at` 우선 |
 
 ### `llm.py`
@@ -277,7 +283,7 @@ python scripts/check_docs.py
 | `indexer.index_all(missing_only)` | bool | 총 청크 수 | — |
 | `indexer.submit(post_id)` | ID | 청크 수 | 동기, 큐 교체 지점 |
 | `retriever._dot(a, b)` | 벡터 2개 | 유사도 | L2 정규화 가정 |
-| `retriever.search(question, k, embed_fn, tag, days)` | 질문 | 글 단위 결과 | Dense 단일 순위, tag·기간 필터 |
+| `retriever.search(question, k, embed_fn, tag, days, include_ai_tags)` | 질문 | 글 단위 결과 | Dense 단일 순위, 태그·기간·AI 태그 필터 |
 | `answer.build_prompt(question, results)` | 질문·결과 | 프롬프트 | 참고 번호 |
 | `text.strip_fences(text)` | 텍스트 | 텍스트 | ```json 제거 |
 | `answer._parse_output(raw)` | LLM 출력 | `(status, used_refs, answer)` | JSON → 정규식 폴백 |
@@ -285,6 +291,12 @@ python scripts/check_docs.py
 | `answer._insufficient(answer, max_score, related, cases)` | 답변·점수·관련 | 응답 dict | sources=[] |
 | `answer.answer_question(question, ..., grade_fn)` | 질문 | `{answer, sources, mode, related, cases, max_score}` | 임계값·grading |
 | `eval.sweep(rows, thresholds)` | 평가 행 | 임계값별 오류 수 | — |
+
+### `autotag.py`
+
+| 함수 | 입력 | 출력 | 비고 |
+|---|---|---|---|
+| `autotag.generate(post)` | 글 | 태그 목록 / None | `suggest_tags` tool 호출 후 `post_ai_tags` 저장 |
 
 ### `tools/`
 
@@ -298,7 +310,7 @@ python scripts/check_docs.py
 | `registry.call_log()` | — | 호출 목록 | 복사본 |
 | `registry.clear_call_log()` | — | — | 테스트용 |
 | `handlers._candidate(result)` | 검색 결과 | 요약 dict | snippet 160자 |
-| `handlers.search_posts(args)` | query·tag·days·limit | 결과 목록 | `retriever.search(tag, days)` |
+| `handlers.search_posts(args)` | query·tag·days·include_ai_tags·limit | 결과 목록 | `retriever.search` |
 | `handlers.get_post(args)` | post_id | 글+댓글 | 없으면 `POST_NOT_FOUND` |
 | `handlers.detect_duplicate(args)` | 제목·본문 | 중복 후보 | `DUPLICATE_THRESHOLD` |
 | `handlers._parse_tags(raw)` | LLM 출력 | 태그 목록 | JSON/배열 |
@@ -344,6 +356,7 @@ python scripts/check_docs.py
 | `load.main()` (`seed/load.py`) | argparse | stdout | `parse_dt`, `_check_year`, `shift_posts`, `repo.init_db`, `load_posts` |
 | `eval_retrieval.main()` (`scripts/`) | — | stdout | `retriever.search`, `sweep` |
 | `check_docs.main()` (`scripts/`) | — | stdout, exit 1 | `defined_functions`, `catalog_entries`, `compare`, `link_problems`, `check` |
+| `backfill_ai_tags.main()` (`scripts/`) | — | stdout | `repo.init_db`, `repo.list_post_ids`, `autotag.generate` |
 
 ### 검사 도구
 

@@ -113,7 +113,7 @@ def test_defaults_are_applied(monkeypatch):
     result = registry.run("search_posts", {"query": "문맥 교환"})
 
     assert result["ok"] is True
-    assert captured == {"query": "문맥 교환", "limit": 5}
+    assert captured == {"query": "문맥 교환", "limit": 5, "include_ai_tags": False}
 
 
 def test_handler_exception_becomes_tool_failed(monkeypatch):
@@ -149,7 +149,7 @@ def test_search_posts_returns_candidates(monkeypatch):
     monkeypatch.setattr(
         handlers.retriever,
         "search",
-        lambda query, k, tag=None, days=None: [
+        lambda query, k, tag=None, days=None, include_ai_tags=False: [
             {
                 "post_id": "p1",
                 "title": "문맥 교환",

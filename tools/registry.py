@@ -38,6 +38,7 @@ TOOLS = {
                     "minimum": 1,
                     "maximum": 365,
                 },
+                "include_ai_tags": {"type": "boolean", "default": False},
                 "limit": {
                     "type": "integer",
                     "minimum": 1,
@@ -215,6 +216,15 @@ def _validate_value(name, spec, value):
                 "INVALID_ARGUMENTS",
                 f"{name}은(는) {spec['maximum']} 이하여야 합니다.",
                 {"field": name, "reason": "maximum"},
+            )
+        return value
+
+    if kind == "boolean":
+        if not isinstance(value, bool):
+            raise ToolError(
+                "INVALID_ARGUMENTS",
+                f"{name}은(는) boolean이어야 합니다.",
+                {"field": name, "reason": "type"},
             )
         return value
 

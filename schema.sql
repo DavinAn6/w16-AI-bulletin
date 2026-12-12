@@ -33,3 +33,14 @@ CREATE TABLE IF NOT EXISTS chunks (
 );
 
 CREATE INDEX IF NOT EXISTS idx_chunks_post ON chunks(post_id);
+
+-- AI가 글을 분석해 뽑은 파생 태그. 화면에는 표시하지 않고 검색에만 쓴다.
+CREATE TABLE IF NOT EXISTS post_ai_tags (
+  post_id    TEXT NOT NULL REFERENCES posts(id) ON DELETE CASCADE,
+  tag        TEXT NOT NULL,
+  model      TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  PRIMARY KEY (post_id, tag)
+);
+
+CREATE INDEX IF NOT EXISTS idx_post_ai_tags_tag ON post_ai_tags(tag);

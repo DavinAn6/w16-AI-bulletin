@@ -12,8 +12,9 @@ import repo  # noqa: E402
 
 @pytest.fixture(autouse=True)
 def no_grading_by_default(monkeypatch):
-    """기본 테스트는 1콜로 돌린다. grading 테스트만 on으로 바꾼다."""
+    """기본 테스트는 1콜로 돌리고, AI 태그 생성은 끈다."""
     monkeypatch.setattr(config, "RAG_GRADE", "off")
+    monkeypatch.setattr(config, "AUTO_TAG", False)
 
 
 @pytest.fixture()

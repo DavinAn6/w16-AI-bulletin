@@ -25,6 +25,7 @@
 | 참고 역할 | direct/case 분류 후 direct만 답변 | [0011](adr/0011-direct-case-grading.md) |
 | Tool | MCP 스타일 in-process registry | [0013](adr/0013-mcp-tool-registry.md) |
 | 글 요약 | 제목 명시 시 본문/댓글/전체 | [0014](adr/0014-named-post-summary.md) |
+| AI 태그 | 표시 태그와 분리한 파생 테이블 | [0015](adr/0015-ai-tags-derived.md) |
 
 - 개발 LLM: Ollama `qwen3:8b`
   - thinking 기본 off (`LLM_NO_THINK=1`). 이유: ① thinking이 `max_tokens`를 먼저 소모해 빈 응답이 났고, ② RAG 답변은 검색·인용이 핵심이라 thinking 이득이 작다.
@@ -41,6 +42,7 @@ repo.py                모든 SQL (DB 교체 지점)
 schema.sql             posts · comments · chunks
 config.py              .env 로딩
 tags.py                태그 정규화
+autotag.py             AI 태그 생성·저장
 llm.py                 chat() / embed() 단일 통로
 rag/document.py        글·댓글 → 문서 텍스트
 rag/chunker.py         문단·문장 청킹
@@ -58,10 +60,11 @@ tools/errors.py        ToolError
 eval/questions.json    평가 질문 23개 (답 11 + 관련 2 + 무관 10)
 scripts/eval_retrieval.py 검색 평가 CLI
 scripts/check_docs.py     문서 링크·함수 카탈로그 검사
+scripts/backfill_ai_tags.py  AI 태그 재생성
 seed/generate.py       LLM으로 seed 생성
 seed/load.py           날짜 shift + 적재
 static/                목록·상세·작성·도우미 (common.js 공용)
-tests/                 145개
+tests/                 151개
 docs/                  설계 · 함수 흐름 · 아키텍처 · ADR · 검증 · 백로그
 ```
 
@@ -73,12 +76,14 @@ docs/                  설계 · 함수 흐름 · 아키텍처 · ADR · 검증 
 posts(id, title, body, author, tags, created_at)
 comments(id, post_id, author, body, created_at)
 chunks(id, post_id, chunk_index, text, embedding, model, created_at, source_type, comment_id)
+post_ai_tags(post_id, tag, model, created_at)
 ```
 
 - `tags`는 JSON 배열. 필터는 `json_each`.
+- `post_ai_tags`는 AI가 글을 분석해 뽑은 **파생 태그**다. 화면에는 `posts.tags`만 보여준다.
 - `embedding`은 JSON 문자열(1024개 실수).
 - `source_type`은 `post` 또는 `comment`. 댓글 청크는 `comment_id`를 가진다.
-- `chunks`는 파생 데이터다. `posts`/`comments`가 원본이며 언제든 재생성한다.
+- `chunks`·`post_ai_tags`는 파생 데이터다. 원본은 `posts`/`comments`이며 언제든 재생성한다.
 - SQLite는 **WAL 모드**, `busy_timeout` 10초. 읽기와 쓰기가 서로를 덜 막는다. 쓰기는 여전히 직렬이다.
 
 ## 5. API
@@ -156,12 +161,21 @@ chunks(id, post_id, chunk_index, text, embedding, model, created_at, source_type
 - 응답: `{ok:true, tool, result}` 또는 `{ok:false, tool, error:{code,message,details}}`
 - 에러 코드: `UNKNOWN_TOOL`, `INVALID_ARGUMENTS`, `POST_NOT_FOUND`, `LLM_BAD_OUTPUT`, `TOOL_FAILED`
 - 로그: deque(100) + stdout, `GET /api/tools/logs`
-- `search_posts`: `tag`·`days`가 있으면 검색 전에 태그·기간으로 청크를 제한
+- `search_posts`: `tag`·`days`가 있으면 검색 전에 태그·기간으로 청크를 제한. `include_ai_tags=true`면 AI 태그도 필터에 포함
 - `detect_duplicate`: `DUPLICATE_THRESHOLD`(0.80) 이상이면 `is_duplicate=true`, 후보는 항상 반환
 - `suggest_title`: LLM이 JSON 제목 후보를 제안, 중복 제거
 - `suggest_tags`: LLM이 JSON 태그를 제안 → `normalize_tags`로 정규화
 - `weekly_report`: 최근 N일 글·댓글 수와 상위 태그를 SQL로 집계
 - `summarize_thread`: 글 ID로 본문/댓글/전체 요약 (`scope`)
+
+### AI 태그 (Day 4 보강)
+
+- 글 저장 후 `AUTO_TAG=1`이면 `autotag.generate()`가 `suggest_tags` tool로 AI 태그를 생성한다.
+- `post_ai_tags`에 `(post_id, tag, model, created_at)`로 저장한다. 표시 태그는 건드리지 않는다.
+- `GET /api/posts/<id>`에는 AI 태그를 노출하지 않는다.
+- `search_posts(tag=..., include_ai_tags=true)`로 내부 검색에 사용할 수 있다.
+- 기존 글은 `scripts/backfill_ai_tags.py`로 재생성한다.
+- AI 태그 생성 실패는 글 저장을 막지 않는다.
 
 ### Agent (Day 5 예정)
 

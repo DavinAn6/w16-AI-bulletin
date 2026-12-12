@@ -18,6 +18,9 @@ flowchart LR
   S --> R
   S --> L
   T --> R
+  F --> AT[autotag.py]
+  AT --> TR
+  AT --> R
   F --> TR[tools/registry.py]
   TR --> TH[tools/handlers.py]
   TH --> T
@@ -118,10 +121,12 @@ sequenceDiagram
 erDiagram
   posts ||--o{ comments : has
   posts ||--o{ chunks : derives
+  posts ||--o{ post_ai_tags : derives
   comments ||--o{ chunks : derives
 ```
 
 - `chunks.source_type`이 `post`면 `comment_id`가 없고, `comment`면 `comment_id`가 있다.
 - `chunks`는 파생 데이터다. 원본은 `posts`와 `comments`이며 언제든 재생성할 수 있다.
+- `post_ai_tags`는 AI가 만든 파생 태그다. 화면에는 `posts.tags`만 보이고, 검색에서 선택적으로 사용한다.
 
 함수 단위 호출 순서와 카탈로그는 [함수 흐름](function_flow.md)에 있다.

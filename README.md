@@ -26,7 +26,7 @@
 | Embedding | `bge-m3` (1024차원) |
 | 검색 | Dense (코사인) |
 | Tool | MCP 스타일 in-process registry (7개) |
-| Test | pytest (145개) |
+| Test | pytest (151개) |
 
 ## 실행
 
@@ -60,7 +60,7 @@ ollama pull bge-m3
 ## 테스트
 
 ```bash
-.venv/bin/pytest -q     # 145 passed
+.venv/bin/pytest -q     # 151 passed
 ```
 
 테스트마다 임시 SQLite 파일을 쓰고 끝나면 사라진다. 실제 `board.db`는 바뀌지 않는다.
@@ -80,6 +80,7 @@ ai-board-helper/
 ├── schema.sql             posts · comments · chunks
 ├── config.py              .env 로딩
 ├── tags.py                태그 정규화
+├── autotag.py             AI 태그 생성·저장
 ├── llm.py                 chat() / embed() 단일 통로
 ├── rag/
 │   ├── document.py        글/댓글 → RAG 문서 텍스트
@@ -99,12 +100,13 @@ ai-board-helper/
 ├── eval/questions.json    평가 질문 23개
 ├── scripts/eval_retrieval.py  검색 평가 CLI
 ├── scripts/check_docs.py      문서 링크·함수 카탈로그 검사
+├── scripts/backfill_ai_tags.py  AI 태그 재생성
 ├── seed/
 │   ├── generate.py        LLM으로 seed 생성
 │   ├── load.py            날짜 shift + DB 적재
 │   └── posts.json         seed 34개 (검수 완료)
 ├── static/                목록·상세·작성·도우미 (common.js 공용)
-├── tests/                 145개
+├── tests/                 151개
 └── docs/                  설계 · 함수 흐름 · 아키텍처 · ADR · 검증 · 백로그
 ```
 
@@ -155,6 +157,7 @@ ai-board-helper/
 - `posts`: 제목·본문·작성자·태그(JSON)·작성일
 - `comments`: 글 ID·작성자·본문·작성일
 - `chunks`: 글 ID·순서·텍스트·임베딩(JSON)·모델·`source_type`(post/comment)·`comment_id`
+- `post_ai_tags`: 글 ID·AI 태그·모델·생성일 (표시하지 않고 검색에만 사용)
 
 seed 34개는 **LLM 생성 후 검수**했고, load 시 **가장 최근 글이 오늘이 되도록 날짜를 shift**한다. 그래서 "이번 주" 필터가 데모 때마다 살아 있다.
 
@@ -185,7 +188,7 @@ seed 34개는 **LLM 생성 후 검수**했고, load 시 **가장 최근 글이 �
 
 | Tool | 입력 | 출력 |
 |---|---|---|
-| `search_posts` | `query`, `tag`, `days`, `limit` | 검색 결과 (post_id, title, score, snippet) |
+| `search_posts` | `query`, `tag`, `days`, `include_ai_tags`, `limit` | 검색 결과 (post_id, title, score, snippet) |
 | `get_post` | `post_id` | 글 + 댓글 |
 | `detect_duplicate` | `title`, `body`, `limit` | `is_duplicate`, `max_score`, 후보 |
 | `suggest_title` | `body`, `title`, `limit` | 제목 후보 |
@@ -210,6 +213,21 @@ curl -X POST http://localhost:5001/api/tools/search_posts \
 {"ok": true, "tool": "search_posts", "result": {"count": 3, "results": []}}
 {"ok": false, "tool": "search_posts", "error": {"code": "INVALID_ARGUMENTS", "message": "query 값이 필요합니다.", "details": {"field": "query", "reason": "required"}}}
 ```
+
+## AI 태그 (Day 4 보강)
+
+작성자가 태그를 깜빡해도 검색되도록, AI가 뽑은 태그를 **표시 태그와 분리**해 저장한다.
+
+```text
+posts.tags        ← 작성자가 쓴 태그. 화면에 표시
+post_ai_tags      ← AI 파생 태그. 화면에 표시하지 않고 검색에만 사용
+```
+
+- 글 저장 후 `AUTO_TAG=1`이면 `suggest_tags` tool로 AI 태그 생성
+- `POST /api/posts`는 AI 태그 실패와 무관하게 201 유지
+- 기존 글은 `.venv/bin/python scripts/backfill_ai_tags.py`로 재생성
+- `search_posts(tag=..., include_ai_tags=true)`로 AI 태그 필터 사용
+- 기본 태그 필터는 작성자 태그만 본다
 
 ## 평가
 
@@ -238,16 +256,17 @@ curl -X POST http://localhost:5001/api/tools/search_posts \
 | [설계](docs/design.md) | 현재 기준 요약 (범위·구조·API·계획) |
 | [함수 흐름](docs/function_flow.md) | 요청·배치별 호출 순서와 함수 카탈로그 |
 | [아키텍처](docs/architecture.md) | Mermaid 다이어그램 |
-| [ADR](docs/adr/) | 결정의 정본 14개 (대체 포함, 대안·트레이드오프) |
+| [ADR](docs/adr/) | 결정의 정본 15개 (대체 포함, 대안·트레이드오프) |
 | [용어집](GLOSSARY.md) | 같은 것을 같은 단어로 |
 | [검증 기록](docs/verification.md) | 날짜별 테스트·수치 |
 | [백로그](docs/backlog.md) | 조건이 되면 할 일과 비범위 |
 
 ## 검증 요약
 
-- 테스트 **145개** 통과
+- 테스트 **151개** 통과
 - Tool 7개: 스키마 검증·구조화 에러·호출 로그 테스트 31개
-- `search_posts`: `tag` 필터 (`#OS` → `os`), `days=7` 기간 필터
+- AI 태그 6개: 생성·저장·표시 분리·AI 태그 필터·실패 허용
+- `search_posts`: `tag` 필터 (`#OS` → `os`), `days=7` 기간 필터, `include_ai_tags`
 - `weekly_report`: 최근 7일 글·댓글 수 + 상위 태그
 - `suggest_title`: 문맥 교환 글 → 제목 후보 2개
 - `detect_duplicate`: "문맥 교환 성능..." → 0.8231, `is_duplicate=true`
@@ -279,6 +298,8 @@ curl -X POST http://localhost:5001/api/tools/search_posts \
 - `search_posts.days`는 **글 작성일** 기준이다. 댓글 작성일 기준 검색은 별도 기능
 - `weekly_report`의 `days=7`은 **최근 7일**이지 월~일 달력 주가 아님
 - 제목 명시 요약은 질문에 제목이 정확히(구두점 무시) 포함될 때만 동작. "이 글"만 있으면 generic RAG로 감
+- AI 태그 생성은 글 저장 시 LLM 호출 1회(로컬 8B 기준 1~2초) 추가. `AUTO_TAG=0`으로 끌 수 있음
+- AI 태그는 틀릴 수 있음. 기본 태그 필터에는 쓰지 않고 `include_ai_tags=true`일 때만 검색에 포함
 - 동시성: WAL + timeout으로 소규모 동시 요청은 확인. LLM 요청 큐/레이트리밋은 없음
 - 대규모 동시 쓰기, 큐 기반 인덱싱은 범위 밖 ([ADR-0004](docs/adr/0004-sync-indexing-separate-transaction.md))
 - 확장/보류 항목 전체는 [백로그](docs/backlog.md)

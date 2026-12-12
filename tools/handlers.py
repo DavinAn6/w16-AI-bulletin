@@ -46,7 +46,11 @@ def search_posts(args):
         tag = normalized[0]
 
     results = retriever.search(
-        args["query"], k=args["limit"], tag=tag, days=args.get("days")
+        args["query"],
+        k=args["limit"],
+        tag=tag,
+        days=args.get("days"),
+        include_ai_tags=args.get("include_ai_tags", False),
     )
     return {"count": len(results), "results": [_candidate(r) for r in results]}
 

@@ -32,6 +32,8 @@ MODULES = {
     "registry": "tools/registry.py",
     "handlers": "tools/handlers.py",
     "errors": "tools/errors.py",
+    "autotag": "autotag.py",
+    "backfill_ai_tags": "scripts/backfill_ai_tags.py",
     "eval_retrieval": "scripts/eval_retrieval.py",
     "check_docs": "scripts/check_docs.py",
 }
