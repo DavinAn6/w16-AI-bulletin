@@ -4,6 +4,31 @@
 >
 > 관련 문서: [GLOSSARY](../GLOSSARY.md) · [ADR](./adr/)
 
+## 구현 현황
+
+| 단계 | 내용 | 상태 |
+|---|---|---|
+| Day 1 | 게시판 목록, 상세 조회, 글·댓글 작성, Tag Filter | 구현 완료 |
+| Day 2 | Gemini API 연결 및 RAG Index 생성 | 구현 완료 |
+| Day 3 | RAG 검색(Retrieval), 답변 생성(Generation), AI 도우미 화면 | 세부 설계 및 구현 예정 |
+| Day 4 | MCP Tool | 요구사항 정의 완료, Tool 선정 및 구현 예정 |
+| Day 5 | Agent 및 통합 시나리오 | 요구사항 정의 완료, 세부 설계 및 구현 예정 |
+
+## 목차
+
+1. [Project Overview](#1-project-overview)
+2. [Tech Stack](#2-tech-stack)
+3. [System Architecture](#3-system-architecture)
+4. [Data Model](#4-data-model)
+5. [API Specification](#5-api-specification)
+6. [Frontend Specification](#6-frontend-specification)
+7. [Seed Data](#7-seed-data)
+8. [RAG Specification](#8-rag-specification)
+9. [MCP Specification](#9-mcp-specification)
+10. [Agent Specification](#10-agent-specification)
+11. [Testing & Acceptance Criteria](#11-testing--acceptance-criteria)
+12. [Architecture Decision Records](#12-architecture-decision-records)
+
 ## 1. Project Overview
 
 ### 1.1 목표
@@ -91,9 +116,20 @@
 
 ### 3.1 전체 구조
 
-현재 확정된 게시판 Architecture는 다음과 같다.
+Day 2까지 구현한 게시판과 RAG Index 생성 경로다.
 
-<a href="./assets/architecture.png"><img src="./assets/architecture.png" alt="브라우저의 목록·상세·작성 화면이 FastAPI에 HTTP 요청을 보낸다. FastAPI는 app/db.py의 함수를 호출하고 app/db.py는 SQLite의 posts, comments, post_tags에 접근한다." width="560"></a>
+```mermaid
+flowchart LR
+    Browser["브라우저<br/>목록 · 상세 · 작성"] <-->|HTTP 요청 / JSON 응답| API["FastAPI<br/>app/main.py"]
+    API --> DB["app/db.py"]
+    Build["scripts/build_index.py"] --> RAG["app/rag.py"]
+    RAG -->|Post 조회 · Chunk 교체| DB
+    RAG -->|Chunk Embedding| LLM["app/llm.py"]
+    LLM --> Gemini["Gemini API"]
+    DB --> SQLite[("SQLite<br/>posts · comments · post_tags · chunks")]
+```
+
+FastAPI는 `db.py`의 `list_posts()`, `get_post()`, `create_post()`, `create_comment()`를 호출한다. RAG Index는 별도 스크립트에서 Post를 읽고 Gemini API로 Embedding을 만든 뒤 `replace_chunks()`로 `chunks`를 교체한다. Index 생성 및 갱신은 [§8.8](#88-rag-index-생성-및-갱신)을 참고한다.
 
 ### 3.2 Module Responsibilities
 
@@ -112,13 +148,13 @@
 
 ### 3.3 데이터 접근 및 확장 구조
 
+아래는 MCP Server를 추가할 때의 데이터 접근 구조다.
+
 <a href="./assets/data-access.png"><img src="./assets/data-access.png" alt="Web API, RAG, MCP Server, Seed Script가 app/db.py 데이터 접근 함수를 공유한다. app/db.py가 SQLite에 접근한다." width="560"></a>
 
 `db.py`는 FastAPI에 의존하지 않는다.
 
-Web API, RAG Document 변환, MCP Server, Seed Script에서 동일한 데이터 접근 함수를 재사용한다.
-
-MCP Server는 별도 프로세스에서 stdio Transport를 통해 실행한다.
+Web API, RAG Index 생성, Seed Script는 같은 데이터 접근 함수를 사용한다. Day 4의 MCP Server도 이 함수를 재사용하고, 별도 프로세스에서 stdio Transport로 실행할 예정이다.
 
 ### 3.4 Request Flow
 
@@ -138,7 +174,7 @@ Post 작성 요청을 기준으로 한다.
 | SQL Parameter | `?` Placeholder와 Tuple 사용 |
 | DB Path | `db.py`의 `DB_PATH` |
 | Schema 초기화 | FastAPI Lifespan |
-| Transaction | Post와 Tag 저장을 하나의 Transaction으로 처리 |
+| Transaction | Post와 Tag 저장, RAG Index 교체를 각각 하나의 Transaction으로 처리 |
 
 FastAPI의 동기 Dependency와 Route가 서로 다른 Thread에서 실행될 수 있으므로 `check_same_thread=False`를 사용한다.
 
@@ -146,7 +182,43 @@ Schema는 `CREATE TABLE IF NOT EXISTS`를 사용하여 서버 시작 시 반복 
 
 ### 3.6 Project Structure
 
-<a href="./assets/project-structure.png"><img src="./assets/project-structure.png" alt="프로젝트 루트 아래 app, data, scripts, tests, docs 디렉터리와 GLOSSARY.md, README.md, requirements.txt, pyproject.toml, .gitignore가 있는 파일 트리." width="560"></a>
+```text
+w16-AI-bulletin/
+├── app/
+│   ├── __init__.py
+│   ├── main.py          FastAPI와 게시판 API
+│   ├── db.py            SQLite 연결과 데이터 접근
+│   ├── llm.py           Gemini API 호출과 Embedding 검증·정규화
+│   ├── rag.py           Document 변환, Chunk 분할, Index 생성
+│   ├── schema.sql       게시판 및 RAG Index 테이블
+│   └── static/
+│       ├── index.html / index.js  목록
+│       ├── post.html / post.js    상세
+│       ├── new.html / new.js      작성
+│       ├── common.js             공통 API 호출
+│       └── style.css             공통 스타일
+├── scripts/
+│   ├── seed.py          Seed Data 적재
+│   ├── check_llm.py     Gemini 모델 확인과 생성 테스트
+│   └── build_index.py   RAG Index 전체 재생성
+├── data/
+│   ├── seed_posts.json  Seed Data 원본
+│   └── bulletin.db      실행 시 생성
+├── tests/
+│   ├── conftest.py      게시판 API 테스트 설정
+│   ├── test_api.py      게시판 API 테스트
+│   └── test_rag.py      RAG Index 테스트
+├── docs/
+│   ├── PRD.md
+│   ├── adr/             설계 결정 기록
+│   └── assets/          문서 이미지
+├── .env.example
+├── .gitignore
+├── GLOSSARY.md
+├── README.md
+├── requirements.txt
+└── pyproject.toml
+```
 
 `bulletin.db`는 실행 시 생성하며 Git에서 제외한다.
 
@@ -156,7 +228,41 @@ Schema는 `CREATE TABLE IF NOT EXISTS`를 사용하여 서버 시작 시 반복 
 
 ### 4.1 Entity Relationship
 
-<a href="./assets/entity-relationship.png"><img src="./assets/entity-relationship.png" alt="posts는 comments, post_tags와 각각 1:N 관계다. 두 테이블의 post_id가 posts.id를 참조하고, post_tags의 기본 키는 post_id와 name 조합이다." width="560"></a>
+```mermaid
+erDiagram
+    posts ||..o{ comments : "post_id"
+    posts ||--o{ post_tags : "post_id"
+    posts ||..o{ chunks : "post_id"
+    posts {
+        integer id PK
+        text title
+        text body
+        text author
+        text created_at
+    }
+    comments {
+        integer id PK
+        integer post_id FK
+        text author
+        text body
+        text created_at
+    }
+    post_tags {
+        integer post_id PK, FK
+        text name PK
+    }
+    chunks {
+        integer id PK
+        integer post_id FK
+        integer chunk_index
+        text text
+        blob embedding
+        text embed_model
+        integer dim
+    }
+```
+
+PK는 행을 식별하는 기본 키이고, FK는 다른 테이블의 행을 참조하는 외래 키다. Comment, Tag, Chunk의 `post_id`는 `posts.id`를 참조한다.
 
 ### 4.2 Database Schema
 
@@ -191,7 +297,7 @@ Composite Primary Key: `(post_id, name)`
 
 #### chunks
 
-RAG Index를 저장한다. 위 Entity Relationship 그림에는 아직 포함되어 있지 않으며, `posts`와 1:N 관계다.
+RAG Index를 저장한다. `posts`와 1:N 관계다.
 
 | Field | Type | Constraint |
 |---|---|---|
@@ -216,7 +322,7 @@ Unique: `(post_id, chunk_index)`
 | Author | 계정이 아닌 임의의 이름 문자열 |
 | Tag | 소문자 문자열로 저장 |
 | created_at | ISO 8601, 초 단위, 서버 로컬 시간, 시간대 표기 없음 |
-| Referential Integrity | 존재하는 Post에만 Comment 및 Tag 연결 가능 |
+| Referential Integrity | 존재하는 Post에만 Comment, Tag, Chunk 연결 가능 |
 
 `created_at`은 서버에서 저장 시점에 결정한다. Seed Data는 원본 JSON에 기록된 날짜를 사용한다.
 
@@ -419,12 +525,12 @@ MCP Tool 및 Agent의 오류 응답 방식은 별도로 정의한다.
 
 ### 6.1 Screen Overview
 
-| 화면 | 파일 | 기능 |
-|---|---|---|
-| 목록 | `index.html`, `index.js` | Post 목록 및 Tag Filter |
-| 상세 | `post.html`, `post.js` | 본문, Comment 조회 및 작성, AI 요약 |
-| 작성 | `new.html`, `new.js` | Post 작성, AI로 점검 |
-| AI 도우미 | 미확정 | RAG 질문, 답변, 참고 Post 표시 |
+| 화면 | 파일 | 현재 구현 | 예정 |
+|---|---|---|---|
+| 목록 | `index.html`, `index.js` | Post 목록 및 Tag Filter | — |
+| 상세 | `post.html`, `post.js` | 본문, Comment 조회 및 작성 | AI 요약 |
+| 작성 | `new.html`, `new.js` | Post 작성 | AI로 점검 |
+| AI 도우미 | 미확정 | — | RAG 질문, 답변, 참고 Post 표시 |
 
 AI 요약 및 AI로 점검의 세부 UI와 동작 방식은 미확정이다.
 
@@ -569,6 +675,8 @@ ID는 Database 적재 시 자동으로 부여한다.
 
 ### 8.2 Processing Flow
 
+그림에서 Index 생성까지는 Day 2에 구현했다. 질문 Embedding, Chunk 검색, 답변 생성 및 참고 Post 표시는 Day 3 범위다.
+
 <a href="./assets/rag-flow.png"><img src="./assets/rag-flow.png" alt="게시판 데이터를 Document와 Chunk로 변환하고 임베딩해 RAG Index를 만든다. 질문 임베딩을 인덱스와 비교해 Top-k Chunk를 검색한 뒤 질문과 Context를 LLM에 전달해 답변과 참고 Post를 생성한다." width="560"></a>
 
 ### 8.3 Functional Requirements
@@ -598,7 +706,7 @@ ID는 Database 적재 시 자동으로 부여한다.
 | RAG Document 구조 | 8.5 참고 |
 | Metadata 구조 | `chunks.post_id`로 Post에 연결하고, 제목은 `posts`와 JOIN해 조회 |
 | Chunk Size / Overlap | 500자 / 100자 (초기값, 8.6 참고) |
-| Similarity Metric | Cosine Similarity. 저장 Vector를 정규화해 두므로 내적으로 계산한다 |
+| Similarity Metric | Cosine Similarity. 질문과 Chunk의 Vector를 모두 정규화한 뒤 내적으로 계산한다 (Day 3) |
 | Vector 저장 방식 | SQLite `chunks.embedding` BLOB (float32) |
 | Index 갱신 정책 | 수동 전체 재생성 (8.8 참고) |
 | Top-k | 미확정 (Day 3) |
@@ -621,8 +729,8 @@ Post 하나를 RAG Document 하나로 변환한다. 항목 이름을 붙여 합�
 | 항목 | 포함 | 이유 |
 |---|---|---|
 | 제목, Tag, 본문, Comment 본문 | O | LMS 필수 변환 대상 |
-| Post 작성자, 작성일 | X | 의미 검색에 도움이 되지 않는다. 날짜 기반 기능은 SQL로 처리한다 |
-| Comment 작성자 | X | 닉네임은 의미 정보 없이 Embedding에 잡음만 더한다. 댓글 흐름 분석은 원본 데이터를 조회하는 MCP Tool이 담당한다 |
+| Post 작성자, 작성일 | X | 게시판의 기술 질문은 제목과 본문을 중심으로 검색한다. 날짜 기반 기능은 SQL로 처리한다 |
+| Comment 작성자 | X | 이번 Seed의 닉네임은 기술 질문과 관련성이 낮아 댓글 본문만 넣는다. 댓글 흐름 분석은 원본 데이터를 조회하는 MCP Tool에서 다룰 예정이다 |
 
 - Tag나 Comment가 없으면 해당 줄을 생략한다.
 
@@ -856,6 +964,8 @@ HTTP Status와 Response JSON을 검증하여 Route, 입력 검증, DB 함수 및
 
 ### 11.3 RAG
 
+아래 표는 RAG 전체 완료 기준이다. Day 2에 작성한 자동 테스트의 범위는 그 아래에 정리했다.
+
 | 대상 | 기대 동작 |
 |---|---|
 | LLM API | 정상적인 질문에 답변 반환 |
@@ -879,7 +989,11 @@ RAG Index 테스트(`tests/test_rag.py`)는 실제 Gemini API를 호출하지 �
 | 재생성 | 기존 Index 교체, Embedding 최종 실패 시 기존 Index 유지 |
 | Vector 검증 | 차원 불일치, 길이 0 Vector 거부 |
 
-SDK 재시도 동작과 DB 저장 중 Rollback은 테스트하지 않는다.
+| 항목 | 현재 자동 테스트 범위 |
+|---|---|
+| DB INSERT 실패 시 Rollback | DB 교체 전 Embedding이 실패하는 경우를 검증한다. INSERT 실패는 추가 검증 후보로 남긴다 |
+| NaN·Infinity 거부 | 응답 검증 코드에 포함돼 있다. 해당 입력을 쓰는 자동 테스트는 추가 검증 후보로 남긴다 |
+| SDK 내부 재시도 | 재시도 이후 최종 실패만 재현한다 |
 
 ### 11.4 MCP
 

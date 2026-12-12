@@ -14,6 +14,97 @@
 | Day 4 | MCP Tool 구현 | 예정 |
 | Day 5 | Agent와 통합 시나리오 | 예정 |
 
+## 시스템 전체 구조
+
+```mermaid
+flowchart LR
+    Browser["브라우저<br/>목록 · 상세 · 작성"] --> API["FastAPI"]
+    API --> DB["app/db.py"]
+    CLI["scripts/build_index.py"] --> RAG["app/rag.py"]
+    RAG --> DB
+    RAG --> LLM["app/llm.py"]
+    LLM --> Gemini["Gemini API"]
+    DB --> SQLite[("SQLite<br/>posts · comments · post_tags · chunks")]
+```
+
+브라우저에서 글이나 댓글을 저장하면 FastAPI가 게시판 테이블에 반영한다. RAG Index는 `scripts/build_index.py`가 별도로 만들어 같은 DB의 `chunks` 테이블에 저장한다.
+
+## 핵심 구현
+
+### Day 1. 게시판
+
+목록에서 최신 글을 보거나 Tag로 글을 골라 볼 수 있다. 상세 화면에서는 본문과 댓글을 보고 댓글을 남긴다. 새 글을 저장하면 작성한 글의 상세 화면으로 이동한다.
+
+### Day 2. Gemini API 연결과 RAG Index
+
+Post 하나의 제목, Tag, 본문, 댓글 본문을 RAG Document 하나로 합친다. 기본 Seed로 Index를 만들면 다음과 같이 저장된다.
+
+```text
+게시판 DB
+  ↓ 제목 · Tag · 본문 · 댓글 본문 합치기
+RAG Document 36개
+  ↓ 500자씩 나누고 앞 Chunk와 100자 겹치기
+Chunk 40개
+  ↓ Gemini Embedding API (요청당 최대 20개)
+768차원 Vector 40개
+  ↓ 길이를 1로 정규화하고 하나의 Transaction으로 교체
+SQLite RAG Index (chunks)
+```
+
+| 설계 | 선택 이유 |
+|---|---|
+| SQLite + NumPy | 같은 DB에 Index를 두고 Vector 검색을 직접 구현하기 위해 |
+| 768차원 | Vector 저장 크기를 줄이고 정규화를 직접 해 보기 위해 |
+| 500자 / Overlap 100자 | Seed에서 긴 글을 나누고 Chunk 경계에도 앞뒤 문맥을 남기기 위해 |
+| float32 BLOB | NumPy Vector를 바이트로 저장하고 같은 자료형으로 읽기 위해 |
+| 수동 전체 재생성 | 현재 데이터 규모에서 Index 동기화를 단순하게 유지하기 위해 |
+| Transaction | 새 Chunk를 저장하다가 실패하면 기존 Index를 유지하기 위해 |
+
+### Day 3~5. RAG 질의응답, MCP, Agent (예정)
+
+| 단계 | 구현할 내용 |
+|---|---|
+| Day 3 | 질문과 유사한 Chunk를 검색해 답변을 만들고, AI 도우미 화면에 참고 Post를 표시한다. |
+| Day 4 | 게시판 기능을 AI가 호출할 수 있는 MCP Tool로 제공한다. |
+| Day 5 | Agent가 요청을 판단해 필요한 RAG 또는 MCP Tool을 호출하고 결과를 정리한다. |
+
+## 통합 시나리오 (예정)
+
+사용자가 문맥 교환 비용에 관한 글을 작성하다가 `AI로 점검`을 누른다. Agent는 RAG로 유사한 글을 찾고 MCP Tool로 관련 글과 댓글을 조회한다. 사용자는 중복 가능성, 참고 글, 추천 제목·Tag, 사용한 Tool을 확인한 뒤 새 글을 올릴지 기존 글에 댓글을 달지 결정한다. [PRD §10.6](docs/PRD.md#106-integration-scenario)
+
+## 검증 및 실행 결과
+
+| 검증 항목 | Day 2 결과 |
+|---|---|
+| pytest | 32개 통과 |
+| Ruff | `ruff check`, `ruff format --check` 통과 |
+| RAG Document | 36개 |
+| 저장된 Chunk | 40개 |
+| 저장된 Embedding | 768차원, 정규화 후 Vector 길이 약 1 |
+| 실제 Gemini Embedding API | Day 2 Index 생성 시 호출 성공 |
+
+Day 3 구현 전에 진행한 수동 검색 실험이다. “문맥 교환 비용이 왜 스레드가 더 싼가요?”라는 질문을 저장된 Chunk와 비교했을 때 다음 3개가 가장 유사했다.
+
+| 순위 | 검색 결과 | Cosine Similarity |
+|---|---|---:|
+| 1 | 34번 · 문맥 교환(context switch) 때 실제로 저장되는 것들 | 0.745 |
+| 2 | 3번 · 프로세스와 스레드의 차이를 한 문장으로 정리하면? | 0.673 |
+| 3 | 19번 · 웹 프록시 과제 회고: 캐시 동시성 문제 | 0.644 |
+
+## 구현하며 배운 점
+
+- Index를 만드는 과정과 질문으로 검색하는 과정을 나누면, 같은 게시판 데이터를 질문마다 다시 Embedding할 필요가 없다.
+- 질문과 Chunk Vector의 길이를 모두 1로 맞추면 두 Vector의 내적으로 Cosine Similarity를 구할 수 있다.
+- Embedding을 모두 만든 뒤에 DB를 바꾸면 API 호출 실패 시 기존 Index가 남는다. 기존 Chunk 삭제와 새 Chunk 저장을 하나의 Transaction으로 묶으면 저장 중 실패해도 이전 상태로 돌아갈 수 있다.
+- 테스트에서 Gemini Client만 가짜로 바꾸면 실제 API를 호출하지 않고도 응답 검증, 정규화, DB 저장까지 확인할 수 있다.
+
+## 한계점과 개선 아이디어
+
+- 새 Post나 Comment는 Index를 다시 만들 때 반영된다. Comment만 추가해도 해당 Post의 RAG Document가 바뀐다.
+- Chunk Size 500자와 Overlap 100자는 Seed 길이를 기준으로 정한 초기값이다. Day 3에서 질문별 검색 결과를 보고 조정한다.
+- 요청당 Chunk 수를 20개로 제한해도 Gemini API의 분당 Token 한도는 넘을 수 있다.
+- 검색 결과를 몇 개 쓸지, 어떤 경우에 근거 부족으로 답할지는 Day 3에서 정한다.
+
 ## 기술 스택
 
 | 영역 | 기술 |
@@ -79,9 +170,9 @@ python -m scripts.build_index
 
 모든 Post를 RAG Document로 바꾸고 Chunk로 나눈 뒤, 각 Chunk의 Embedding을 만들어 `chunks` 테이블에 저장한다. 실행할 때마다 Index 전체를 새로 만든다.
 
-- 아래 경우에 다시 실행한다: `scripts.seed` 실행 후, 새 Post나 Comment를 작성한 후. 다시 실행하기 전까지 새 글과 댓글은 Index에 반영되지 않는다.
-- Embedding API를 Chunk 20개당 1번 호출한다(seed 기준 2번).
-- 호출이 실패하면(사용량 한도 초과 등) 기존 Index는 그대로 남는다. 잠시 후 다시 실행하면 된다.
+- `scripts.seed`를 실행했거나 새 Post나 Comment를 작성했다면 다시 실행한다. 그전까지 새 글과 댓글은 Index에 반영되지 않는다.
+- 한 요청에 Chunk를 최대 20개씩 담는다(Seed 기준 2회 요청).
+- Embedding API 호출이 실패하면(사용량 한도 초과 등) 기존 Index는 그대로 남는다. 잠시 후 다시 실행하면 된다.
 
 서버를 실행하면 아래 주소로 접속한다.
 
@@ -96,7 +187,7 @@ python -m scripts.build_index
 - `python -m scripts.seed`는 기존 Post와 Comment를 모두 지우고 처음 상태로 되돌린다. 직접 작성한 글도 사라진다. RAG Index도 함께 지워지므로 `python -m scripts.build_index`를 다시 실행한다.
 - DB 파일(`data/bulletin.db`)은 처음 실행할 때 생성되며 Git에는 포함되지 않는다.
 
-## 테스트
+### 테스트 실행
 
 ```powershell
 pytest
@@ -156,7 +247,7 @@ w16-AI-bulletin/
 
 테이블은 게시판용 `posts`, `comments`, `post_tags`와 RAG Index용 `chunks`, 모두 4개다.
 
-- Post와 Comment는 저장 후 수정하거나 삭제하지 않는다. RAG 인덱스를 새 글 추가만 고려하면 되도록 하기 위한 결정이다. ([ADR-0001](docs/adr/0001-post-comment-append-only.md))
+- Post와 Comment는 저장 후 수정하거나 삭제하지 않는다. RAG Index 동기화를 단순하게 유지하기 위한 결정이다. 새 Post나 Comment는 Index를 수동으로 다시 만들 때 반영된다. ([ADR-0001](docs/adr/0001-post-comment-append-only.md))
 - Tag는 별도 테이블 없이 `post_tags`에 소문자 문자열로 저장한다. ([ADR-0002](docs/adr/0002-tags-stored-as-strings-in-post-tags.md))
 - Tag는 저장할 때 앞뒤 공백과 앞의 `#`을 지우고 소문자로 바꾼 뒤 중복을 뺀다. (`#RAG`와 `rag`는 같은 Tag)
 - `chunks`는 Chunk 텍스트와 정규화한 768차원 Embedding(float32 BLOB)을 `post_id`로 원본 Post에 연결해 저장한다. 같은 Post의 같은 순번 Chunk는 한 번만 저장된다.
@@ -166,11 +257,3 @@ w16-AI-bulletin/
 - [PRD](docs/PRD.md): 범위, 구조, API, 테스트 기준
 - [ADR](docs/adr/): 주요 설계 결정과 이유
 - [GLOSSARY](GLOSSARY.md): Post, Comment, Author, Tag, RAG Document, Chunk, RAG Index 용어
-
-## 구현하며 배운 점
-
-Day 5 이후에 작성한다.
-
-## 한계점과 개선 아이디어
-
-Day 5 이후에 작성한다.
