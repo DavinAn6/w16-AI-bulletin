@@ -54,7 +54,7 @@ scripts/eval_retrieval.py  검색 평가 CLI
 seed/generate.py       LLM으로 seed 생성
 seed/load.py           날짜 shift + 적재
 static/                목록·상세·작성·도우미
-tests/                 110개
+tests/                 107개
 docs/                  설계 · 함수 흐름 · 아키텍처 · ADR · 검증 · 백로그
 ```
 
@@ -131,7 +131,7 @@ chunks(id, post_id, chunk_index, text, embedding, model, created_at, source_type
 6. **direct만** 참고로 넣고 답변 생성 → `{"status", "used_refs", "answer"}`
 7. `none`/`used_refs` 없음 → `insufficient`, `related`/`cases` 유지
 8. `partial`은 "게시판에는 직접 답이 없습니다" + 관련 내용, `answer`는 직접 답
-9. 1인칭 계획은 `_attribute_voice()`로 "~라고 합니다"에 귀속 ([ADR-0010](adr/0010-answer-voice-attribution.md))
+9. 1인칭 계획은 프롬프트 규칙으로 "~라고 합니다"에 귀속 (후처리는 제거, [ADR-0010](adr/0010-answer-voice-attribution.md))
 
 `RAG_GRADE=auto`는 로컬 LLM일 때 켜지고, 호스티드에서는 1콜과 eval로 비교한 뒤 끈다.
 

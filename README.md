@@ -25,7 +25,7 @@
 | LLM | Ollama `qwen3:8b` (개발) / Gemini (전환 가능) |
 | Embedding | `bge-m3` (1024차원) |
 | 검색 | Dense + BM25 + RRF |
-| Test | pytest (110개) |
+| Test | pytest (107개) |
 
 ## 실행
 
@@ -59,7 +59,7 @@ ollama pull bge-m3
 ## 테스트
 
 ```bash
-.venv/bin/pytest -q     # 110 passed
+.venv/bin/pytest -q     # 107 passed
 ```
 
 테스트마다 임시 SQLite 파일을 쓰고 끝나면 사라진다. 실제 `board.db`는 바뀌지 않는다.
@@ -91,7 +91,7 @@ ai-board-helper/
 │   ├── load.py            날짜 shift + DB 적재
 │   └── posts.json         seed 34개 (검수 완료)
 ├── static/                목록·상세·작성·도우미
-├── tests/                 110개
+├── tests/                 107개
 └── docs/                  설계 · 함수 흐름 · 아키텍처 · ADR · 검증 · 백로그
 ```
 
@@ -160,7 +160,7 @@ seed 34개는 **LLM 생성 후 검수**했고, load 시 **가장 최근 글이 �
 6. **direct만** 넣고 답변 생성 → `{"status", "used_refs", "answer"}`
 7. `none`/`used_refs` 없음 → `insufficient`, `related`/`cases` 유지
 8. `partial`은 "게시판에는 직접 답이 없습니다" + 관련 내용, `answer`는 직접 답
-9. 1인칭 계획은 "~라고 합니다"로 귀속 (`_attribute_voice`)
+9. 1인칭 계획은 프롬프트 규칙으로 "~라고 합니다"에 귀속
 
 ## 평가
 
@@ -196,7 +196,7 @@ seed 34개는 **LLM 생성 후 검수**했고, load 시 **가장 최근 글이 �
 
 ## 검증 요약
 
-- 테스트 **110개** 통과
+- 테스트 **107개** 통과
 - seed 34개 / 댓글 45개 / 청크 87개
 - 도메인 질문: "문맥 교환 비용" → `mode=answer`, 출처 2개
 - 관련 질문: "O(nlogn) 알고리즘 알려줘" → `mode=partial`, 출처 2개, related 3개

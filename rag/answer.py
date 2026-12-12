@@ -31,19 +31,6 @@ NO_DIRECT = "게시판에는 직접 답이 없습니다. 관련 사례만 있습
 REFUSAL_MARK = "근거를 찾지 못했습니다"
 VALID_STATUS = {"answer", "partial", "none"}
 
-VOICE_REPLACEMENTS = (
-    ("할 계획이며", "할 계획이라고 하며"),
-    ("할 예정이며", "할 예정이라고 하며"),
-    ("할 계획이고", "할 계획이라고 하고"),
-    ("할 예정이고", "할 예정이라고 하고"),
-    ("할 계획입니다", "할 계획이라고 합니다"),
-    ("할 예정입니다", "할 예정이라고 합니다"),
-    ("검토 중이며", "검토 중이라고 하며"),
-    ("검토 중입니다", "검토 중이라고 합니다"),
-    ("저는", "그 글의 작성자는"),
-    ("우리 팀은", "그 글의 작성자 측은"),
-)
-
 
 def _strip_fences(text):
     text = (text or "").strip()
@@ -86,13 +73,6 @@ def _parse_output(raw):
             used.append(n)
     status = "answer" if used else "none"
     return status, used, text
-
-
-def _attribute_voice(text):
-    """참고 글의 1인칭 계획을 답변자의 계획처럼 읽히지 않게 귀속한다."""
-    for old, new in VOICE_REPLACEMENTS:
-        text = text.replace(old, new)
-    return text
 
 
 def build_prompt(question, results):
@@ -176,7 +156,6 @@ def answer_question(
     )
 
     status, used, answer = _parse_output(raw)
-    answer = _attribute_voice(answer)
 
     if status == "none" or not used:
         return _insufficient(answer, max_score, related, cases)

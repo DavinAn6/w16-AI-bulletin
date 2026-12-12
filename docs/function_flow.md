@@ -92,7 +92,6 @@ app.api_rag_ask()
    ├─ build_prompt(direct)          [참고 1..m] + 질문
    ├─ llm.chat(max_tokens=800)      JSON {"status","used_refs","answer"}
    ├─ _parse_output()               status/used/answer, JSON 폴백
-   ├─ _attribute_voice()            1인칭 계획 귀속
    ├─ status none/used 없음 → insufficient + related/cases
    └─ answer/partial → sources + related + cases
    ← 200 { answer, sources, mode, related, cases, max_score }
@@ -232,7 +231,6 @@ python seed/load.py --reset
 | `answer.build_prompt(question, results)` | 질문·결과 | 프롬프트 | 참고 번호 |
 | `answer._strip_fences(text)` | 텍스트 | 텍스트 | ```json 제거 |
 | `answer._parse_output(raw)` | LLM 출력 | `(status, used_refs, answer)` | JSON → 정규식 폴백 |
-| `answer._attribute_voice(text)` | 답변 | 답변 | 1인칭 계획 귀속 |
 | `answer._related(results)` | 결과 | related 목록 | 점수·snippet |
 | `answer._insufficient(answer, max_score, related, cases)` | 답변·점수·관련 | 응답 dict | sources=[] |
 | `answer.answer_question(question, ..., grade_fn)` | 질문 | `{answer, sources, mode, related, cases, max_score}` | 임계값·grading |
