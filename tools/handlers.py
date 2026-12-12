@@ -45,7 +45,9 @@ def search_posts(args):
             )
         tag = normalized[0]
 
-    results = retriever.search(args["query"], k=args["limit"], tag=tag)
+    results = retriever.search(
+        args["query"], k=args["limit"], tag=tag, days=args.get("days")
+    )
     return {"count": len(results), "results": [_candidate(r) for r in results]}
 
 
@@ -102,6 +104,10 @@ def suggest_tags(args):
     )
     tags = _parse_tags(raw)
     return {"tags": tags[: args["limit"]]}
+
+
+def weekly_report(args):
+    return repo.weekly_stats(args["days"])
 
 
 def _parse_titles(raw):

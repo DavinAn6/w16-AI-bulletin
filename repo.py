@@ -6,8 +6,9 @@ DB를 PostgreSQL로 바꿀 때 이 파일만 교체하면 되도록 유지한다
 import json
 import sqlite3
 import uuid
+from collections import Counter
 from contextlib import contextmanager
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import config
@@ -184,25 +185,56 @@ def replace_chunks(post_id, chunks):
             )
 
 
-def all_chunks(tag=None):
-    if tag is None:
-        sql = (
-            "SELECT id, post_id, chunk_index, text, embedding, model, source_type, comment_id "
-            "FROM chunks"
+def all_chunks(tag=None, days=None):
+    clauses, params = [], []
+
+    if tag is not None:
+        clauses.append("EXISTS (SELECT 1 FROM json_each(p.tags) WHERE value = ?)")
+        params.append(tag)
+    if days is not None:
+        cutoff = (datetime.now(timezone.utc) - timedelta(days=days)).isoformat(
+            timespec="seconds"
         )
-        params = ()
-    else:
-        sql = (
-            "SELECT c.id, c.post_id, c.chunk_index, c.text, c.embedding, c.model, "
-            "c.source_type, c.comment_id "
-            "FROM chunks c JOIN posts p ON p.id = c.post_id "
-            "WHERE EXISTS (SELECT 1 FROM json_each(p.tags) WHERE value = ?)"
-        )
-        params = (tag,)
+        clauses.append("p.created_at >= ?")
+        params.append(cutoff)
+
+    sql = (
+        "SELECT c.id, c.post_id, c.chunk_index, c.text, c.embedding, c.model, "
+        "c.source_type, c.comment_id "
+        "FROM chunks c JOIN posts p ON p.id = c.post_id"
+    )
+    if clauses:
+        sql += " WHERE " + " AND ".join(clauses)
 
     with db() as conn:
-        rows = conn.execute(sql, params).fetchall()
+        rows = conn.execute(sql, tuple(params)).fetchall()
     return [dict(r) for r in rows]
+
+
+def weekly_stats(days=7):
+    cutoff = (datetime.now(timezone.utc) - timedelta(days=days)).isoformat(
+        timespec="seconds"
+    )
+    with db() as conn:
+        posts = conn.execute(
+            "SELECT tags FROM posts WHERE created_at >= ?", (cutoff,)
+        ).fetchall()
+        comment_count = conn.execute(
+            "SELECT COUNT(*) AS n FROM comments WHERE created_at >= ?", (cutoff,)
+        ).fetchone()["n"]
+
+    counts = Counter()
+    for row in posts:
+        counts.update(json.loads(row["tags"] or "[]"))
+
+    return {
+        "days": days,
+        "post_count": len(posts),
+        "comment_count": comment_count,
+        "top_tags": [
+            {"tag": tag, "count": count} for tag, count in counts.most_common(5)
+        ],
+    }
 
 
 def count_chunks(post_id):

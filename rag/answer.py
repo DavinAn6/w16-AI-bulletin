@@ -9,7 +9,7 @@ import re
 
 import config
 import llm
-from rag import grade, retriever
+from rag import grade, retriever, summary
 from rag.text import strip_fences
 
 SYSTEM = """너는 학습 게시판 도우미다.
@@ -114,6 +114,10 @@ def answer_question(
     grade_fn=None,
 ):
     min_score = config.MIN_SIMILARITY if min_score is None else min_score
+    scoped = summary.answer_post_summary(question, chat_fn=chat_fn)
+    if scoped is not None:
+        return scoped
+
     results = retriever.search(question, k=k, embed_fn=embed_fn)
     max_score = round(max((r["score"] for r in results), default=0.0), 4)
     related = _related(results)

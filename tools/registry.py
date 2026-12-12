@@ -33,6 +33,11 @@ TOOLS = {
             "properties": {
                 "query": {"type": "string", "minLength": 1, "maxLength": 200},
                 "tag": {"type": "string", "minLength": 1, "maxLength": 30},
+                "days": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 365,
+                },
                 "limit": {
                     "type": "integer",
                     "minimum": 1,
@@ -113,6 +118,22 @@ TOOLS = {
             "additionalProperties": False,
         },
         "handler": handlers.suggest_tags,
+    },
+    "weekly_report": {
+        "description": "최근 N일 글·댓글 수와 상위 태그를 집계한다.",
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "days": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 90,
+                    "default": 7,
+                },
+            },
+            "additionalProperties": False,
+        },
+        "handler": handlers.weekly_report,
     },
 }
 

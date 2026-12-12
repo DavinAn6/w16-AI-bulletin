@@ -24,6 +24,7 @@
 | 답변 말투 | 1인칭 계획 귀속 | [0010](adr/0010-answer-voice-attribution.md) |
 | 참고 역할 | direct/case 분류 후 direct만 답변 | [0011](adr/0011-direct-case-grading.md) |
 | Tool | MCP 스타일 in-process registry | [0013](adr/0013-mcp-tool-registry.md) |
+| 댓글 요약 | 제목 명시 시 generic RAG보다 먼저 | [0014](adr/0014-named-post-comment-summary.md) |
 
 - 개발 LLM: Ollama `qwen3:8b`
   - thinking 기본 off (`LLM_NO_THINK=1`). 이유: ① thinking이 `max_tokens`를 먼저 소모해 빈 응답이 났고, ② RAG 답변은 검색·인용이 핵심이라 thinking 이득이 작다.
@@ -48,6 +49,7 @@ rag/indexer.py         submit() / index_post() / index_all()
 rag/retriever.py       Dense 단일 순위
 rag/grade.py           direct/case 분류
 rag/answer.py          프롬프트 + 판정 + related/cases
+rag/summary.py         제목 명시 댓글 요약
 rag/eval.py            임계값 스윕
 rag/index.py           재인덱싱 CLI
 tools/registry.py      tool 정의·검증·실행·로그
@@ -59,7 +61,7 @@ scripts/check_docs.py     문서 링크·함수 카탈로그 검사
 seed/generate.py       LLM으로 seed 생성
 seed/load.py           날짜 shift + 적재
 static/                목록·상세·작성·도우미 (common.js 공용)
-tests/                 136개
+tests/                 140개
 docs/                  설계 · 함수 흐름 · 아키텍처 · ADR · 검증 · 백로그
 ```
 
@@ -132,14 +134,15 @@ chunks(id, post_id, chunk_index, text, embedding, model, created_at, source_type
 
 **질의 (완료)**
 
-1. 질문 임베딩 → 코사인으로 **Dense 순위**
-2. 글 단위 대표 청크 top-k (dense 최고 점수)
-3. 임계값은 **Dense 최고 점수** < `MIN_SIMILARITY`(0.55) → LLM 없이 근거 부족 (`related`는 유지)
-4. `RAG_GRADE`가 켜져 있으면 **분류 콜**: direct/case (`검토 중` 등 계획 표현은 case로 강등)
-5. **direct만** 참고로 넣고 답변 생성 → `{"status", "used_refs", "answer"}`
-6. `none`/`used_refs` 없음 → `insufficient`, `related`/`cases` 유지
-7. `partial`은 "게시판에는 직접 답이 없습니다" + 관련 내용, `answer`는 직접 답
-8. 1인칭 계획은 프롬프트 규칙으로 "~라고 합니다"에 귀속 (후처리는 제거, [ADR-0010](adr/0010-answer-voice-attribution.md))
+1. **제목 명시 댓글 요약**: 질문에 글 제목 + 댓글/요약 의도가 있으면 해당 글의 댓글만 요약 ([ADR-0014](adr/0014-named-post-comment-summary.md))
+2. 질문 임베딩 → 코사인으로 **Dense 순위**
+3. 글 단위 대표 청크 top-k (dense 최고 점수)
+4. 임계값은 **Dense 최고 점수** < `MIN_SIMILARITY`(0.55) → LLM 없이 근거 부족 (`related`는 유지)
+5. `RAG_GRADE`가 켜져 있으면 **분류 콜**: direct/case (`검토 중` 등 계획 표현은 case로 강등)
+6. **direct만** 참고로 넣고 답변 생성 → `{"status", "used_refs", "answer"}`
+7. `none`/`used_refs` 없음 → `insufficient`, `related`/`cases` 유지
+8. `partial`은 "게시판에는 직접 답이 없습니다" + 관련 내용, `answer`는 직접 답
+9. 1인칭 계획은 프롬프트 규칙으로 "~라고 합니다"에 귀속 (후처리는 제거, [ADR-0010](adr/0010-answer-voice-attribution.md))
 
 `RAG_GRADE=auto`는 로컬 LLM일 때 켜지고, 호스티드에서는 1콜과 eval로 비교한 뒤 끈다.
 
@@ -147,16 +150,17 @@ chunks(id, post_id, chunk_index, text, embedding, model, created_at, source_type
 
 ### Tool (Day 4 완료)
 
-- 5개: `search_posts`, `get_post`, `detect_duplicate`, `suggest_title`, `suggest_tags`
+- 6개: `search_posts`, `get_post`, `detect_duplicate`, `suggest_title`, `suggest_tags`, `weekly_report`
 - 정의: `name`, `description`, `inputSchema` (JSON Schema 부분집합)
 - 검증: 필수·타입·문자열 길이·정수 범위·알 수 없는 인자
 - 응답: `{ok:true, tool, result}` 또는 `{ok:false, tool, error:{code,message,details}}`
 - 에러 코드: `UNKNOWN_TOOL`, `INVALID_ARGUMENTS`, `POST_NOT_FOUND`, `LLM_BAD_OUTPUT`, `TOOL_FAILED`
 - 로그: deque(100) + stdout, `GET /api/tools/logs`
-- `search_posts`: `tag`가 있으면 검색 전에 태그로 청크를 제한 (`json_each`)
+- `search_posts`: `tag`·`days`가 있으면 검색 전에 태그·기간으로 청크를 제한
 - `detect_duplicate`: `DUPLICATE_THRESHOLD`(0.80) 이상이면 `is_duplicate=true`, 후보는 항상 반환
 - `suggest_title`: LLM이 JSON 제목 후보를 제안, 중복 제거
 - `suggest_tags`: LLM이 JSON 태그를 제안 → `normalize_tags`로 정규화
+- `weekly_report`: 최근 N일 글·댓글 수와 상위 태그를 SQL로 집계
 
 ### Agent (Day 5 예정)
 

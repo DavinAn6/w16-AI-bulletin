@@ -81,6 +81,53 @@ def test_build_prompt_contains_refs_and_question():
     assert "댓글" in prompt
 
 
+def test_named_post_comment_summary_uses_target_post(db):
+    target = add_post(
+        "프로젝트 회고: 협업 방식 개선 전략", [("타깃 본문", [1.0, 0.0])]
+    )
+    other = add_post(
+        "리뷰 미팅에서 발생한 협업 방식 혼란", [("다른 글 본문", [1.0, 0.0])]
+    )
+    repo.add_comment(
+        post_id=target["id"], author="student04", body="문서화가 부족했습니다."
+    )
+    repo.add_comment(
+        post_id=other["id"], author="student08", body="리뷰 시간이 부족했습니다."
+    )
+
+    prompts = []
+
+    def fake_chat(messages, **kw):
+        prompts.append(messages[1]["content"])
+        return "타깃 글 댓글 요약"
+
+    result = answer.answer_question(
+        "프로젝트 회고: 협업 방식 개선 전략 이라는 게시글 댓글 내용 정리해줘",
+        embed_fn=fake_embed([1.0, 0.0]),
+        chat_fn=fake_chat,
+    )
+
+    assert result["mode"] == "answer"
+    assert result["answer"] == "타깃 글 댓글 요약"
+    assert [s["title"] for s in result["sources"]] == [target["title"]]
+    assert "문서화가 부족했습니다" in prompts[0]
+    assert "리뷰 시간이 부족했습니다" not in prompts[0]
+
+
+def test_named_post_comment_summary_without_comments(db):
+    target = add_post("댓글 없는 글", [("본문", [1.0, 0.0])])
+
+    result = answer.answer_question(
+        "댓글 없는 글 이라는 게시글 댓글 정리해줘",
+        embed_fn=fake_embed([1.0, 0.0]),
+        chat_fn=lambda *a, **kw: "호출되면 안 됨",
+    )
+
+    assert result["mode"] == "answer"
+    assert "댓글이 없습니다" in result["answer"]
+    assert [s["title"] for s in result["sources"]] == [target["title"]]
+
+
 def test_answer_returns_sources_above_threshold(db):
     add_post("A", [("a1", [1.0, 0.0])])
 

@@ -15,12 +15,12 @@ def _dot(a, b):
     return sum(x * y for x, y in zip(a, b))
 
 
-def search(question, *, k=None, embed_fn=None, tag=None):
+def search(question, *, k=None, embed_fn=None, tag=None, days=None):
     k = k or config.TOP_K
     embed_fn = embed_fn or llm.embed
     qvec = embed_fn([question])[0]
 
-    chunks = repo.all_chunks(tag=tag)
+    chunks = repo.all_chunks(tag=tag, days=days)
     if not chunks:
         return []
 

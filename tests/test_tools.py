@@ -1,5 +1,7 @@
 """MCP tool registry와 handler."""
 
+from datetime import datetime, timedelta, timezone
+
 import pytest
 
 import config
@@ -29,6 +31,30 @@ def add_post(title, tags, vec):
     return post
 
 
+def add_seed_post(title, tags, vec, created_at):
+    post_id = repo.insert_seed_post(
+        {
+            "title": title,
+            "body": "본문",
+            "author": "a",
+            "tags": tags,
+            "_created_at": created_at,
+        }
+    )
+    repo.replace_chunks(
+        post_id,
+        [
+            {
+                "text": f"{title} 본문",
+                "embedding": vec,
+                "model": "test",
+                "source_type": "post",
+            }
+        ],
+    )
+    return post_id
+
+
 def test_list_tools_exposes_schema():
     tools = {tool["name"]: tool for tool in registry.list_tools()}
 
@@ -38,9 +64,11 @@ def test_list_tools_exposes_schema():
         "detect_duplicate",
         "suggest_title",
         "suggest_tags",
+        "weekly_report",
     }
     assert tools["search_posts"]["inputSchema"]["required"] == ["query"]
     assert "tag" in tools["search_posts"]["inputSchema"]["properties"]
+    assert "days" in tools["search_posts"]["inputSchema"]["properties"]
     assert "handler" not in tools["search_posts"]
 
 
@@ -120,7 +148,7 @@ def test_search_posts_returns_candidates(monkeypatch):
     monkeypatch.setattr(
         handlers.retriever,
         "search",
-        lambda query, k, tag=None: [
+        lambda query, k, tag=None, days=None: [
             {
                 "post_id": "p1",
                 "title": "문맥 교환",
@@ -175,6 +203,55 @@ def test_search_posts_rejects_empty_normalized_tag():
     assert result["ok"] is False
     assert result["error"]["code"] == "INVALID_ARGUMENTS"
     assert result["error"]["details"] == {"field": "tag", "reason": "empty"}
+
+
+def test_search_posts_days_filters_old_posts(db, monkeypatch):
+    monkeypatch.setattr(llm, "embed", lambda texts: [[1.0, 0.0] for _ in texts])
+    now = datetime.now(timezone.utc)
+    recent = (now - timedelta(days=1)).isoformat(timespec="seconds")
+    old = (now - timedelta(days=30)).isoformat(timespec="seconds")
+    add_seed_post("최근 글", ["rag"], [1.0, 0.0], recent)
+    add_seed_post("오래된 글", ["rag"], [1.0, 0.0], old)
+
+    result = registry.run("search_posts", {"query": "q", "days": 7, "limit": 5})
+
+    assert [r["title"] for r in result["result"]["results"]] == ["최근 글"]
+
+
+def test_weekly_report_counts_recent_activity(db):
+    now = datetime.now(timezone.utc)
+    recent = (now - timedelta(days=1)).isoformat(timespec="seconds")
+    old = (now - timedelta(days=30)).isoformat(timespec="seconds")
+    repo.insert_seed_post(
+        {
+            "title": "최근 글",
+            "body": "본문",
+            "author": "a",
+            "tags": ["RAG", "OS"],
+            "_created_at": recent,
+            "comments": [{"author": "b", "body": "댓글", "created_at": recent}],
+        }
+    )
+    repo.insert_seed_post(
+        {
+            "title": "오래된 글",
+            "body": "본문",
+            "author": "a",
+            "tags": ["RAG"],
+            "_created_at": old,
+            "comments": [{"author": "b", "body": "댓글", "created_at": old}],
+        }
+    )
+
+    result = registry.run("weekly_report", {"days": 7})
+
+    assert result["ok"] is True
+    assert result["result"]["post_count"] == 1
+    assert result["result"]["comment_count"] == 1
+    assert result["result"]["top_tags"] == [
+        {"tag": "rag", "count": 1},
+        {"tag": "os", "count": 1},
+    ]
 
 
 def test_get_post_missing_returns_error(db):

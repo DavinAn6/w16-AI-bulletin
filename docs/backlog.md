@@ -6,7 +6,7 @@
 
 ## 1. Day 4~5 (이번 주)
 
-- [x] MCP Tool 3개 이상 — `search_posts`, `get_post`, `detect_duplicate`, `suggest_title`, `suggest_tags`
+- [x] MCP Tool 3개 이상 — `search_posts`, `get_post`, `detect_duplicate`, `suggest_title`, `suggest_tags`, `weekly_report`
 - [x] Tool 입력 검증, 구조화된 에러 응답, 호출 로그
 - [ ] Agent 요청 유형 분류 (4가지 이상)
 - [ ] Agent 루프: `MAX_STEPS`, 같은 (tool, args) 반복 감지, 실행 로그
@@ -70,5 +70,5 @@
 - Day 3: RAG 검색·답변·출처, 구조화 출력, eval 23문항, 임계값 0.55
 - Day 3 추가: WAL, 3단계 판정
 - Day 3 정리: 하이브리드(Dense+BM25+RRF) → Dense 단일 ([ADR-0012](adr/0012-dense-only-ranking.md))
-- Day 4: MCP 스타일 tool 5개 + 검증·구조화 에러·호출 로그 ([ADR-0013](adr/0013-mcp-tool-registry.md))
+- Day 4: MCP 스타일 tool 6개 + 검증·구조화 에러·호출 로그 ([ADR-0013](adr/0013-mcp-tool-registry.md))
 - Day 3 추가: 2콜 direct/case grading (`RAG_GRADE`)

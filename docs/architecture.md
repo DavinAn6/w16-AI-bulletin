@@ -14,6 +14,9 @@ flowchart LR
   F --> A[rag/answer.py]
   A --> G[rag/grade.py]
   A --> T[rag/retriever.py]
+  A --> S[rag/summary.py]
+  S --> R
+  S --> L
   T --> R
   F --> TR[tools/registry.py]
   TR --> TH[tools/handlers.py]
@@ -33,6 +36,7 @@ flowchart LR
 - SQL은 `repo.py`만 만진다 (테스트의 마이그레이션 확인 제외).
 - LLM 호출은 `llm.py`만 만진다 (seed 생성 포함).
 - 검색·프롬프트·청킹은 `rag/` 안에 둔다.
+- 특정 글 댓글 요약은 `rag/summary.py`가 담당한다.
 - Tool 정의·검증은 `tools/registry.py`, 구현은 `tools/handlers.py`에 둔다.
 
 ## 인덱싱 흐름 (Day 2)
@@ -59,6 +63,8 @@ sequenceDiagram
 인덱싱이 실패해도 글은 남는다. 청크가 0개인 글은 `reindex --missing`으로 복구한다.
 
 ## RAG 질의 흐름 (Day 3)
+
+제목이 명시된 댓글 요약은 검색 전에 `rag/summary.py`가 해당 글의 댓글만 요약한다 ([ADR-0014](adr/0014-named-post-comment-summary.md)).
 
 ```mermaid
 sequenceDiagram
