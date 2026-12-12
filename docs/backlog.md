@@ -32,6 +32,7 @@
 | 리랭커 | hit@3 하락 | 현재 hit@3 10/10, 재정렬 이득 없음 | [ADR-0008](adr/0008-rag-answer-policy.md) |
 | alias map | seed에 `운영체제`/`os` 혼용 등장 | 지금은 영어 태그 위주 | [ADR-0002](adr/0002-tags-free-text-normalization.md) |
 | eval 50문항+ | 임계값 과적합 우려 | 현재 22문항 | [ADR-0008](adr/0008-rag-answer-policy.md) |
+| 소스 정밀도 평가 (avoid) | 혼동 질문 발견 | 지금은 hit@3만 보고 오탐은 안 본다 | — |
 | 하이브리드 검색 (키워드+벡터) | 고유명사·에러코드 검색 실패 | 현재 의미 검색만 | [ADR-0001](adr/0001-sqlite-over-postgres.md) |
 | 한국어 FTS/trigram | 정확 키워드 검색 필요 | 현재 `LIKE` | [ADR-0001](adr/0001-sqlite-over-postgres.md) |
 | ANN(HNSW) / pgvector | 수만 청크 | 87청크는 전수 비교가 더 정확 | [ADR-0001](adr/0001-sqlite-over-postgres.md) |
