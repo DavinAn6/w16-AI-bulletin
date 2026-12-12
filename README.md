@@ -180,6 +180,7 @@ seed 34개는 **LLM 생성 후 검수**했고, load 시 **가장 최근 글이 �
 | [ADR](docs/adr/) | 결정의 정본 8개 (대안·트레이드오프 포함) |
 | [용어집](GLOSSARY.md) | 같은 것을 같은 단어로 |
 | [검증 기록](docs/verification.md) | 날짜별 테스트·수치 |
+| [백로그](docs/backlog.md) | 조건이 되면 할 일과 비범위 |
 
 ## 검증 요약
 
@@ -196,6 +197,7 @@ seed 34개는 **LLM 생성 후 검수**했고, load 시 **가장 최근 글이 �
 - 평가 문항이 20개뿐이라 임계값 과적합 위험이 있음
 - MCP Tool과 Agent는 아직 없음 (Day 4~5)
 - 대규모 동시 쓰기, 큐 기반 인덱싱은 범위 밖 ([ADR-0004](docs/adr/0004-sync-indexing-separate-transaction.md))
+- 확장/보류 항목 전체는 [백로그](docs/backlog.md)
 
 ## 배운 점
 

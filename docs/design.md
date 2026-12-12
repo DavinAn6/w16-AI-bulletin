@@ -50,7 +50,7 @@ seed/generate.py       LLM으로 seed 생성
 seed/load.py           날짜 shift + 적재
 static/                목록·상세·작성·도우미
 tests/                 81개
-docs/                  설계 · 함수 흐름 · 아키텍처 · ADR · 검증
+docs/                  설계 · 함수 흐름 · 아키텍처 · ADR · 검증 · 백로그
 ```
 
 전체 그림은 [아키텍처](architecture.md) 참고. 함수 단위 호출 순서는 [함수 흐름](function_flow.md)에 있다.
@@ -141,6 +141,8 @@ chunks(id, post_id, chunk_index, text, embedding, model, created_at, source_type
 - 결과: hit@1 9/10, hit@3 10/10, 무관 최고 0.529 → **0.55에서 오류 0**
 - `MIN_SIMILARITY`는 0.35에서 0.55로 보정. 문항이 적어 과적합 위험은 있다.
 - **리랭커는 보류**: hit@3가 10/10이라 재정렬 이득이 없다. 코퍼스가 커져 hit@3가 떨어지면 도입한다.
+
+확장·보류 항목과 트리거는 [백로그](backlog.md)에 정리한다.
 
 ## 11. 환경
 
