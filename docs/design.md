@@ -129,6 +129,13 @@ chunks(id, post_id, chunk_index, text, embedding, model, created_at, source_type
 8. `partial`은 "게시판에는 직접 답이 없습니다" + 관련 내용, `answer`는 직접 답
 9. 1인칭 계획은 `_attribute_voice()`로 "~라고 합니다"에 귀속 ([ADR-0010](adr/0010-answer-voice-attribution.md))
 
+**향후: 2콜 grading (백로그)**
+
+- 8B는 `used_refs` 자기 신고가 불안정해 사례가 답변에 섞인다 ([ADR-0010](adr/0010-answer-voice-attribution.md)).
+- 계획: 분류 콜(제목+100자 스니펫) → `direct`/`case` → 답변 콜에는 `direct`만 넣는다.
+- `RAG_GRADE=auto|on|off`로 모델별 전환. 강한 모델에서는 1콜과 eval로 비교한 뒤 끈다.
+- 분류 입력을 스니펫으로 줄이면 추가 비용은 +15% 수준.
+
 ## 8. MCP / Agent (Day 4~5 예정)
 
 - Tool 3개 이상: `search_posts`, `get_post`, `summarize_thread`, `suggest_tags`, `detect_duplicate`, `create_post_draft` 중 선택
