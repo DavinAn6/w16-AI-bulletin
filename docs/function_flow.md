@@ -130,7 +130,7 @@ python -m rag.index --all --missing --post <id>
 python seed/generate.py --count 30 --batch 5
 └─ seed.generate.main()
    ├─ OpenAI 호환 클라이언트로 배치 요청
-   ├─ strip_fences()                ```json 펜스 제거
+   ├─ text.strip_fences()           ```json 펜스 제거 (rag/text.py)
    ├─ parse_json_array()            앞뒤 설명이 섞여도 배열 추출 (strict=False)
    ├─ validate()                    빈 값 제거, 태그 5·댓글 2 상한, 댓글 날짜 보정
    ├─ dedupe_by_title()
@@ -240,7 +240,6 @@ python seed/load.py --reset
 
 | 함수 | 입력 | 출력 | 비고 |
 |---|---|---|---|
-| `generate.strip_fences(text)` | 텍스트 | 텍스트 | ```json 제거 |
 | `generate.parse_json_array(text)` | 텍스트 | 배열 | `strict=False` |
 | `generate._one_hour_after(value)` | ISO | ISO | 댓글 날짜 보정 |
 | `generate.validate(items)` | 항목 목록 | 정제 목록 | 빈 값 제거, 상한 |
@@ -255,7 +254,7 @@ python seed/load.py --reset
 | 함수 | 입력 | 출력 | 호출 |
 |---|---|---|---|
 | `index.main()` (`rag/index.py`) | argparse | stdout | `repo.init_db`, `indexer.index_post`, `indexer.index_all` |
-| `generate.main()` (`seed/generate.py`) | argparse | `posts.json` | OpenAI, `strip_fences`, `parse_json_array`, `validate`, `dedupe_by_title` |
+| `generate.main()` (`seed/generate.py`) | argparse | `posts.json` | OpenAI, `text.strip_fences`, `parse_json_array`, `validate`, `dedupe_by_title` |
 | `load.main()` (`seed/load.py`) | argparse | stdout | `parse_dt`, `_check_year`, `shift_posts`, `repo.init_db`, `load_posts` |
 | `eval_retrieval.main()` (`scripts/`) | — | stdout | `retriever.search`, `sweep` |
 

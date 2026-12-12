@@ -1,8 +1,16 @@
 """문서 변환과 청킹 (텍스트 계층)."""
 
-import config
 from rag.chunker import chunk_text
 from rag.document import build_comment_text, build_post_text
+from rag.text import strip_fences
+
+
+def test_strip_fences_json():
+    assert strip_fences('```json\n[{"a": 1}]\n```') == '[{"a": 1}]'
+
+
+def test_strip_fences_plain():
+    assert strip_fences('[{"a": 1}]') == '[{"a": 1}]'
 
 
 def make_post(**overrides):

@@ -107,8 +107,10 @@
 - 빈 `answer` + `used_refs` → `insufficient`로 정규화
 - 분류가 `{"direct": [], "case": []}`를 주면 direct 없음(partial)로 처리 (이전엔 전체 direct 폴백)
 - `_strip_fences`를 `rag/text.py`로 공통화
+- `seed.generate.strip_fences`도 `rag/text.strip_fences`를 쓰도록 통합 (중복 제거)
 - `bm25.scores`의 미사용 `docs_tokens` 인자 제거
 - `tests/test_rag.py`의 미사용 `pytest` import 제거
+- `tests/test_rag_text.py`의 미사용 `config` import, `scripts/eval_retrieval.py`의 불필요한 `repo` import 제거
 - 아키텍처 다이어그램에 grading 단계 추가
 - 테스트 **109개 통과**
 

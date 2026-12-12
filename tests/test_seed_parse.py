@@ -2,15 +2,7 @@
 
 import pytest
 
-from seed.generate import dedupe_by_title, parse_json_array, strip_fences, validate
-
-
-def test_strip_fences_json():
-    assert strip_fences('```json\n[{"a": 1}]\n```') == '[{"a": 1}]'
-
-
-def test_strip_fences_plain():
-    assert strip_fences('[{"a": 1}]') == '[{"a": 1}]'
+from seed.generate import dedupe_by_title, parse_json_array, validate
 
 
 def test_parse_json_array_with_noise():

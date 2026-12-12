@@ -13,7 +13,6 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-import repo  # noqa: E402,F401  (DB 초기화 확인용)
 from rag import retriever  # noqa: E402
 from rag.eval import sweep  # noqa: E402
 

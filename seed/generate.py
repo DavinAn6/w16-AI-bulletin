@@ -10,7 +10,6 @@
 
 import argparse
 import json
-import re
 import sys
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -20,6 +19,7 @@ from openai import OpenAI
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import config  # noqa: E402
+from rag.text import strip_fences  # noqa: E402
 from tags import normalize_tags  # noqa: E402
 
 TOPICS = [
@@ -53,13 +53,6 @@ PROMPT = """정글(개발 부트캠프) 학습 게시판의 seed 게시글 {n}�
    "comments": [{{"author": "student02", "body": "...", "created_at": "2026-08-05T10:00:00"}}]}}
 ]
 """
-
-
-def strip_fences(text):
-    text = text.strip()
-    text = re.sub(r"^```(?:json)?\s*", "", text)
-    text = re.sub(r"\s*```$", "", text)
-    return text.strip()
 
 
 def parse_json_array(text):
