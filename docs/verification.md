@@ -81,6 +81,7 @@
   - `sources`에서 오탐이 빠짐. `related`에는 남음.
 - eval 23문항: answerable hit@1 10/11, hit@3 11/11, related 2/2, unrelated 최고 0.529, 0.55에서 오류 0, avoid 1건.
 - 테스트 **115개 통과**
+- → 같은 날 [ADR-0012](adr/0012-dense-only-ranking.md)에서 Dense 단일로 대체했다. 같은 23문항 지표는 동일했다.
 
 ### 답변 말투와 귀속 (2026-12-12)
 
@@ -133,6 +134,16 @@
 - 수정: 검색 결과가 있으면 임계값과 무관하게 `related`를 만든다
 - 결과: `mode=insufficient` + related 3개 (시간복잡도 분석 실수 사례 등)
 - LLM 호출은 여전히 없음. 기존 테스트 2개를 강화해 회귀를 막는다
+
+### Dense 단일 순위 + 근거/참고 분리 (2026-12-12)
+
+- 답변 근거 판정은 Dense(0.55)인데 검색 순위는 RRF라 기준이 달랐다.
+- 23문항 비교: hybrid와 dense-only가 hit@1 10/11, hit@3 11/11, related 2/2, unrelated 0.5289, avoid 1로 동일.
+- 결정: `rag/bm25.py`, RRF, 토크나이저 제거. retriever는 Dense 코사인 단일.
+- UI: `sources`(답변 근거)와 `related`(참고 게시글)를 두 섹션으로 분리. related는 sources를 제외.
+- 테스트 6개 제거(bm25 4 + hybrid 2), dense 순위 1개 추가 → **110개 통과**
+- 문서 검사 75개 OK
+- 예: "O(nlogn)인 알고리즘 뭐가 있어?" → dense top-3가 점수 내림차순으로 related에 표시
 
 ## 재현 방법
 

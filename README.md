@@ -24,8 +24,8 @@
 | Database | SQLite (`sqlite3`, ORM 없이 SQL, WAL) |
 | LLM | Ollama `qwen3:8b` (개발) / Gemini (전환 가능) |
 | Embedding | `bge-m3` (1024차원) |
-| 검색 | Dense + BM25 + RRF |
-| Test | pytest (115개) |
+| 검색 | Dense (코사인) |
+| Test | pytest (110개) |
 
 ## 실행
 
@@ -59,7 +59,7 @@ ollama pull bge-m3
 ## 테스트
 
 ```bash
-.venv/bin/pytest -q     # 115 passed
+.venv/bin/pytest -q     # 110 passed
 ```
 
 테스트마다 임시 SQLite 파일을 쓰고 끝나면 사라진다. 실제 `board.db`는 바뀌지 않는다.
@@ -83,10 +83,9 @@ ai-board-helper/
 ├── rag/
 │   ├── document.py        글/댓글 → RAG 문서 텍스트
 │   ├── chunker.py         문단·문장 경계 청킹
-│   ├── bm25.py            한국어 토큰화 + BM25
 │   ├── text.py            코드 펜스 제거
 │   ├── indexer.py         submit() / index_post() / index_all()
-│   ├── retriever.py       Dense + BM25 + RRF
+│   ├── retriever.py       Dense 단일 순위
 │   ├── grade.py           direct/case 분류
 │   ├── answer.py          프롬프트 + 판정 + related/cases
 │   ├── eval.py            임계값 스윕
@@ -99,7 +98,7 @@ ai-board-helper/
 │   ├── load.py            날짜 shift + DB 적재
 │   └── posts.json         seed 34개 (검수 완료)
 ├── static/                목록·상세·작성·도우미 (common.js 공용)
-├── tests/                 115개
+├── tests/                 110개
 └── docs/                  설계 · 함수 흐름 · 아키텍처 · ADR · 검증 · 백로그
 ```
 
@@ -130,6 +129,7 @@ ai-board-helper/
 - `mode`: `answer`(직접 답) / `partial`(관련만) / `insufficient`(근거 없음)
 - `sources`: 모델이 실제로 사용한 direct 근거
 - `related`: 검색 상위 글 (답을 못 해도 표시)
+- 화면은 `sources`를 **답변 근거**, `sources`를 뺀 `related`를 **참고 게시글**로 나눠 보여준다
 - `cases`: direct가 아닌 관련 사례
 
 ### 오류 응답
@@ -161,14 +161,13 @@ seed 34개는 **LLM 생성 후 검수**했고, load 시 **가장 최근 글이 �
 **질의 (완료)**
 
 1. 질문 임베딩 → 코사인으로 **Dense 순위**
-2. **BM25**로 키워드 순위 (희귀어 가중)
-3. 청크별 **RRF**(`1/(60+rank)`) 융합 → 글 단위 대표 청크 top-3
-4. **Dense 최고 점수** < `MIN_SIMILARITY`(0.55) → LLM 없이 근거 부족 (`related`는 유지)
-5. `RAG_GRADE`가 켜져 있으면 **direct/case 분류** (계획 표현은 case로 강등)
-6. **direct만** 넣고 답변 생성 → `{"status", "used_refs", "answer"}`
-7. `none`/`used_refs` 없음 → `insufficient`, `related`/`cases` 유지
-8. `partial`은 "게시판에는 직접 답이 없습니다" + 관련 내용, `answer`는 직접 답
-9. 1인칭 계획은 프롬프트 규칙으로 "~라고 합니다"에 귀속
+2. 글 단위 대표 청크 top-3 (dense 최고 점수)
+3. **Dense 최고 점수** < `MIN_SIMILARITY`(0.55) → LLM 없이 근거 부족 (`related`는 유지)
+4. `RAG_GRADE`가 켜져 있으면 **direct/case 분류** (계획 표현은 case로 강등)
+5. **direct만** 넣고 답변 생성 → `{"status", "used_refs", "answer"}`
+6. `none`/`used_refs` 없음 → `insufficient`, `related`/`cases` 유지
+7. `partial`은 "게시판에는 직접 답이 없습니다" + 관련 내용, `answer`는 직접 답
+8. 1인칭 계획은 프롬프트 규칙으로 "~라고 합니다"에 귀속
 
 ## 평가
 
@@ -186,7 +185,7 @@ seed 34개는 **LLM 생성 후 검수**했고, load 시 **가장 최근 글이 �
 | threshold 0.55 | false refusal 0, false answer 0 |
 | 오탐(avoid) | 1건 (top-3에는 남고, 2콜 grading으로 답변에서 제외) |
 
-이 결과로 `MIN_SIMILARITY`를 0.35에서 0.55로 올렸다. 문항이 적어 과적합 위험은 있다.
+`MIN_SIMILARITY`는 0.35에서 0.55로 올렸다. 문항이 적어 과적합 위험은 있다. hybrid(Dense+BM25+RRF)와 dense-only는 23문항에서 **모든 지표가 동일**해서 dense-only로 단순화했다 ([ADR-0012](docs/adr/0012-dense-only-ranking.md)).
 
 ## 문서
 
@@ -197,14 +196,14 @@ seed 34개는 **LLM 생성 후 검수**했고, load 시 **가장 최근 글이 �
 | [설계](docs/design.md) | 현재 기준 요약 (범위·구조·API·계획) |
 | [함수 흐름](docs/function_flow.md) | 요청·배치별 호출 순서와 함수 카탈로그 |
 | [아키텍처](docs/architecture.md) | Mermaid 다이어그램 |
-| [ADR](docs/adr/) | 결정의 정본 11개 (대안·트레이드오프 포함) |
+| [ADR](docs/adr/) | 결정의 정본 12개 (대체 포함, 대안·트레이드오프) |
 | [용어집](GLOSSARY.md) | 같은 것을 같은 단어로 |
 | [검증 기록](docs/verification.md) | 날짜별 테스트·수치 |
 | [백로그](docs/backlog.md) | 조건이 되면 할 일과 비범위 |
 
 ## 검증 요약
 
-- 테스트 **115개** 통과
+- 테스트 **110개** 통과
 - 모듈 경계 테스트: `flask`→`app.py`, `sqlite3`→`repo.py`, `openai`→`llm.py`
 - `scripts/check_docs.py`: 깨진 링크 0, 함수 카탈로그 80개 일치
 - seed 34개 / 댓글 45개 / 청크 87개
@@ -214,12 +213,13 @@ seed 34개는 **LLM 생성 후 검수**했고, load 시 **가장 최근 글이 �
 - "시간 동기화": direct 댓글만 sources, 로그인 장애 계획은 cases로 분리
 - 임계값 미달 질문도 `related` 표시: "O(nlogn)인 알고리즘 뭐가 있어?" → related 3개
 - 검색 평가: answerable hit@3 11/11, 0.55에서 오류 0
+- hybrid vs dense-only: 23문항에서 모든 지표 동일 → dense-only로 단순화
 
 ## 한계
 
 - 로컬 8B 모델이라 본문이 짧게 생성됨 → 긴 글 2개는 수동 보강
 - 평가 문항이 23개뿐이라 임계값 과적합 위험이 있음
-- 하이브리드 토크나이저는 형태소 분석이 아니라 휴리스틱 → 복합명사에 약할 수 있음
+- Dense 단일이라 키워드 exact match 이점은 없음. eval 50문항+에서 손실이 보이면 hybrid/리랭커 재검토 ([ADR-0012](docs/adr/0012-dense-only-ranking.md))
 - **생성 품질 eval이 없음** — 1콜/2콜, 말투, 사례 혼입을 자동 측정하지 못함
 - 2콜 grading은 분류 호출이 추가됨 (`RAG_GRADE=auto`로 로컬에서만 켬)
 - top-3에 오탐이 1건 남음 (리랭커는 백로그)

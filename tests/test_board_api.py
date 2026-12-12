@@ -110,4 +110,5 @@ def test_static_pages_render(client):
         assert "/common.js" in html, page
 
     html = client.get("/assistant.html").get_data(as_text=True)
+    assert "답변 근거" in html
     assert "참고 게시글" in html

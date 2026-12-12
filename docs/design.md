@@ -20,7 +20,7 @@
 | seed 날짜 | 절대 날짜 + load 시 shift | [0006](adr/0006-seed-date-shift.md) |
 | 청킹 | 문단·문장 경계 우선 | [0007](adr/0007-chunking-paragraph-sentence.md) |
 | RAG 답변 | 글 단위 top-k + 3단계 근거 판정 | [0008](adr/0008-rag-answer-policy.md) |
-| 검색 | Dense + BM25 + RRF | [0009](adr/0009-hybrid-search.md) |
+| 검색 | Dense 단일 (코사인) | [0012](adr/0012-dense-only-ranking.md) |
 | 답변 말투 | 1인칭 계획 귀속 | [0010](adr/0010-answer-voice-attribution.md) |
 | 참고 역할 | direct/case 분류 후 direct만 답변 | [0011](adr/0011-direct-case-grading.md) |
 
@@ -42,10 +42,9 @@ tags.py                태그 정규화
 llm.py                 chat() / embed() 단일 통로
 rag/document.py        글·댓글 → 문서 텍스트
 rag/chunker.py         문단·문장 청킹
-rag/bm25.py            한국어 토큰화 + BM25
 rag/text.py            코드 펜스 제거
 rag/indexer.py         submit() / index_post() / index_all()
-rag/retriever.py       Dense + BM25 + RRF
+rag/retriever.py       Dense 단일 순위
 rag/grade.py           direct/case 분류
 rag/answer.py          프롬프트 + 판정 + related/cases
 rag/eval.py            임계값 스윕
@@ -56,7 +55,7 @@ scripts/check_docs.py     문서 링크·함수 카탈로그 검사
 seed/generate.py       LLM으로 seed 생성
 seed/load.py           날짜 shift + 적재
 static/                목록·상세·작성·도우미 (common.js 공용)
-tests/                 115개
+tests/                 110개
 docs/                  설계 · 함수 흐름 · 아키텍처 · ADR · 검증 · 백로그
 ```
 
@@ -103,6 +102,7 @@ chunks(id, post_id, chunk_index, text, embedding, model, created_at, source_type
 - `mode`: `answer`(직접 답) / `partial`(관련만) / `insufficient`(근거 없음)
 - `sources`: 모델이 실제로 사용한 direct 근거
 - `related`: 검색 상위 글 (답을 못 해도 표시)
+- 화면은 `sources`를 **답변 근거**, `sources`를 뺀 `related`를 **참고 게시글**로 나눠 보여준다
 - `cases`: direct가 아닌 관련 사례
 
 오류: 400(입력), 404(없는 글), 502(답변 생성 실패), 501(미구현 Agent).
@@ -126,14 +126,13 @@ chunks(id, post_id, chunk_index, text, embedding, model, created_at, source_type
 **질의 (완료)**
 
 1. 질문 임베딩 → 코사인으로 **Dense 순위**
-2. **BM25**로 키워드 순위 (희귀어 가중)
-3. 청크별 **RRF**(`1/(60+rank)`) 융합 → 글 단위 대표 청크 top-k
-4. 임계값은 **Dense 최고 점수** < `MIN_SIMILARITY`(0.55) → LLM 없이 근거 부족 (`related`는 유지)
-5. `RAG_GRADE`가 켜져 있으면 **분류 콜**: direct/case (`검토 중` 등 계획 표현은 case로 강등)
-6. **direct만** 참고로 넣고 답변 생성 → `{"status", "used_refs", "answer"}`
-7. `none`/`used_refs` 없음 → `insufficient`, `related`/`cases` 유지
-8. `partial`은 "게시판에는 직접 답이 없습니다" + 관련 내용, `answer`는 직접 답
-9. 1인칭 계획은 프롬프트 규칙으로 "~라고 합니다"에 귀속 (후처리는 제거, [ADR-0010](adr/0010-answer-voice-attribution.md))
+2. 글 단위 대표 청크 top-k (dense 최고 점수)
+3. 임계값은 **Dense 최고 점수** < `MIN_SIMILARITY`(0.55) → LLM 없이 근거 부족 (`related`는 유지)
+4. `RAG_GRADE`가 켜져 있으면 **분류 콜**: direct/case (`검토 중` 등 계획 표현은 case로 강등)
+5. **direct만** 참고로 넣고 답변 생성 → `{"status", "used_refs", "answer"}`
+6. `none`/`used_refs` 없음 → `insufficient`, `related`/`cases` 유지
+7. `partial`은 "게시판에는 직접 답이 없습니다" + 관련 내용, `answer`는 직접 답
+8. 1인칭 계획은 프롬프트 규칙으로 "~라고 합니다"에 귀속 (후처리는 제거, [ADR-0010](adr/0010-answer-voice-attribution.md))
 
 `RAG_GRADE=auto`는 로컬 LLM일 때 켜지고, 호스티드에서는 1콜과 eval로 비교한 뒤 끈다.
 
@@ -160,6 +159,7 @@ chunks(id, post_id, chunk_index, text, embedding, model, created_at, source_type
 - `scripts/eval_retrieval.py`: hit@1/hit@3, threshold별 false refusal/answer, related retrieved, avoid(오탐)
 - `scripts/check_docs.py`: 문서 링크 + `모듈.함수` 카탈로그 (경로 기준)
 - 결과: answerable hit@1 10/11, hit@3 11/11, 무관 최고 0.529 → **0.55에서 오류 0**
+- **hybrid vs dense-only**: 23문항에서 hit@1/hit@3, related, 무관 최고, avoid가 모두 동일 → 단순한 dense-only 채택 ([ADR-0012](adr/0012-dense-only-ranking.md))
 - "시간 동기화" 오탐은 top-3에 1건. 2콜 grading으로 답변에서 제외.
 - **생성 품질 eval은 아직 없다.** 1콜/2콜, 말투, 사례 혼입을 측정해야 한다.
 - **리랭커는 보류**: hit@3는 좋지만 top-3 정밀도에 오탐이 있다. 코퍼스가 커지거나 오탐이 늘면 도입한다.

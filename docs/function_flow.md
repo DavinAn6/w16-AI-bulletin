@@ -79,10 +79,8 @@ app.api_rag_ask()
 └─ rag.answer.answer_question()
    ├─ rag.retriever.search()
    │  ├─ llm.embed([question])
-   │  ├─ _dense_ranking()           코사인
-   │  ├─ _bm25_ranking()            bm25.scores()
-   │  ├─ RRF(1/(60+rank)) 융합
-   │  └─ 글 단위 대표 청크 top-k
+   │  ├─ _dot(qvec, chunk)          코사인
+   │  └─ 글 단위 대표 청크 top-k     dense 최고 점수
    ├─ max_score < MIN_SIMILARITY   → 근거 부족 + related (LLM 호출 없음)
    ├─ RAG_GRADE=on?
    │  ├─ grade.grade_refs()        direct/case 분류 (제목+100자)
@@ -222,9 +220,6 @@ python scripts/check_docs.py
 | `chunker._sentences(text)` | 텍스트 | 문장 목록 | 문단 → 문장 |
 | `chunker._hard_split(text, max_len)` | 텍스트 | 조각 목록 | 긴 문장 강제 분할 |
 | `chunker.chunk_text(text, target, max_len, overlap)` | 텍스트 | 청크 목록 | 짧으면 1청크 |
-| `bm25.strip_particle(token)` | 토큰 | 토큰 | 조사 제거 |
-| `bm25.tokenize(text)` | 텍스트 | 토큰 목록 | 불용어 제거 |
-| `bm25.scores(query, docs)` | 질문·문서 | BM25 점수 | 전수 계산 |
 | `grade.enabled()` | — | bool | RAG_GRADE/모델 위치 |
 | `grade._format(question, results)` | 질문·결과 | 분류 프롬프트 | 제목+100자 |
 | `grade._valid(values, n)` | 값 목록 | 인덱스 목록 | "참고 1" 파싱 |
@@ -237,9 +232,7 @@ python scripts/check_docs.py
 | `indexer.index_all(missing_only)` | bool | 총 청크 수 | — |
 | `indexer.submit(post_id)` | ID | 청크 수 | 동기, 큐 교체 지점 |
 | `retriever._dot(a, b)` | 벡터 2개 | 유사도 | L2 정규화 가정 |
-| `retriever._dense_ranking(qvec, chunks)` | 질문 벡터 | 청크 순위 | 코사인 |
-| `retriever._bm25_ranking(question, chunks)` | 질문 | 청크 순위 | BM25 |
-| `retriever.search(question, k, embed_fn)` | 질문 | 글 단위 결과 | Dense+BM25 RRF |
+| `retriever.search(question, k, embed_fn)` | 질문 | 글 단위 결과 | Dense 단일 순위 |
 | `answer.build_prompt(question, results)` | 질문·결과 | 프롬프트 | 참고 번호 |
 | `text.strip_fences(text)` | 텍스트 | 텍스트 | ```json 제거 |
 | `answer._parse_output(raw)` | LLM 출력 | `(status, used_refs, answer)` | JSON → 정규식 폴백 |

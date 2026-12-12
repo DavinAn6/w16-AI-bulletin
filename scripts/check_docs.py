@@ -19,7 +19,6 @@ MODULES = {
     "tags": "tags.py",
     "document": "rag/document.py",
     "chunker": "rag/chunker.py",
-    "bm25": "rag/bm25.py",
     "text": "rag/text.py",
     "grade": "rag/grade.py",
     "answer": "rag/answer.py",

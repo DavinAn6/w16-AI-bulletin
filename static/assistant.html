@@ -26,24 +26,45 @@
 
     <div id="out"></div>
 
-    <h3>참고 게시글</h3>
+    <h3>답변 근거</h3>
     <div id="sources" class="sources empty">아직 없음</div>
+
+    <h3>참고 게시글</h3>
+    <div id="related" class="sources empty">아직 없음</div>
   </main>
 
   <script src="/common.js"></script>
   <script>
+    function renderList(el, items, label, emptyText) {
+      if (!items.length) {
+        el.className = 'sources empty';
+        el.textContent = emptyText;
+        return;
+      }
+      el.className = 'sources';
+      el.innerHTML = items.map((s, i) => `
+        <div class="comment">
+          <a href="/post.html?id=${s.post_id}">[${label} ${i + 1}] ${esc(s.title)}</a>
+          <span class="meta">${s.source_type === 'comment' ? '댓글' : '본문'} · ${s.score.toFixed(3)}</span>
+          <div class="meta">${esc(s.snippet)}…</div>
+        </div>`).join('');
+    }
+
     async function ask() {
       const question = document.getElementById('q').value.trim();
       if (!question) return;
 
       const out = document.getElementById('out');
-      const sources = document.getElementById('sources');
+      const sourcesEl = document.getElementById('sources');
+      const relatedEl = document.getElementById('related');
       const button = document.getElementById('ask');
 
       button.disabled = true;
       out.innerHTML = '<p class="empty">생각 중…</p>';
-      sources.className = 'sources empty';
-      sources.textContent = '아직 없음';
+      sourcesEl.className = 'sources empty';
+      sourcesEl.textContent = '아직 없음';
+      relatedEl.className = 'sources empty';
+      relatedEl.textContent = '아직 없음';
 
       try {
         const res = await fetch('/api/rag/ask', {
@@ -60,21 +81,12 @@
 
         out.innerHTML = `<div class="answer">${esc(data.answer)}</div>`;
 
-        const items = data.related || data.sources || [];
-        if (!items.length) {
-          sources.className = 'sources empty';
-          sources.textContent = '참고 게시글 없음';
-          return;
-        }
+        const sources = data.sources || [];
+        const used = new Set(sources.map((s) => s.post_id));
+        const related = (data.related || []).filter((s) => !used.has(s.post_id));
 
-        const used = new Set((data.sources || []).map((s) => s.post_id));
-        sources.className = 'sources';
-        sources.innerHTML = items.map((s, i) => `
-          <div class="comment">
-            <a href="/post.html?id=${s.post_id}">[참고 ${i + 1}] ${esc(s.title)}</a>
-            <span class="meta">${s.source_type === 'comment' ? '댓글' : '본문'} · ${s.score.toFixed(3)}${used.has(s.post_id) ? ' · 사용됨' : ''}</span>
-            <div class="meta">${esc(s.snippet)}…</div>
-          </div>`).join('');
+        renderList(sourcesEl, sources, '근거', '답변에 사용된 근거가 없습니다.');
+        renderList(relatedEl, related, '참고', '참고 게시글이 없습니다.');
       } finally {
         button.disabled = false;
       }

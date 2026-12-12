@@ -14,7 +14,6 @@ flowchart LR
   F --> A[rag/answer.py]
   A --> G[rag/grade.py]
   A --> T[rag/retriever.py]
-  T --> M[rag/bm25.py]
   T --> R
   I --> L[llm.py]
   G --> L
@@ -66,7 +65,7 @@ sequenceDiagram
   U->>F: POST /api/rag/ask
   F->>R: search(question)
   R->>L: embed(question)
-  R->>R: Dense + BM25 → RRF
+  R->>R: Dense 코사인 → 글 단위 top-k
   R-->>F: top-k
   alt max(dense) < 0.55
     F-->>U: 근거 부족 + related

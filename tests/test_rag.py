@@ -55,6 +55,15 @@ def test_search_respects_k(db):
     assert len(results) == 2
 
 
+def test_search_ranks_by_dense_only(db):
+    add_post("dense", [("본문", [1.0, 0.0])])
+    add_post("keyword", [("시간 동기화 NTP UTC", [0.9, 0.1])])
+
+    results = retriever.search("시간 동기화", embed_fn=fake_embed([1.0, 0.0]), k=2)
+
+    assert [r["title"] for r in results] == ["dense", "keyword"]
+
+
 def test_search_empty(db):
     assert retriever.search("q", embed_fn=fake_embed([1.0, 0.0])) == []
 

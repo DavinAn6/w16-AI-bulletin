@@ -1,8 +1,10 @@
 # 검색은 Dense와 BM25를 RRF로 융합한다
 
-- 상태: 확정
+- 상태: 대체됨 ([ADR-0012](0012-dense-only-ranking.md))
 - 날짜: 2026-12-12
 - 관련: [설계](../design.md)
+
+> 2026-12-12: Dense 단일 순위로 대체했다. 23문항 비교에서 hybrid와 지표가 같았고, 순위(RRF)와 임계값(Dense)의 기준이 달랐다.
 
 ## Context
 

@@ -29,7 +29,7 @@
 | LLM-as-judge | 평가 데이터셋 50문항+ | "자신 있어?"는 신뢰 불가. 기준 있는 채점만 유효 | — |
 | 프롬프트 캐싱 | 반복되는 긴 system/tool 정의 | 지금은 이득이 작다 | — |
 | 모델 라우팅 표 | eval 결과 | 비교 근거 없이 정하면 추측 | — |
-| 리랭커 | top-3 오탐이 늘거나 hit@3 하락 | 현재 hit@3 11/11, 오탐 1건 | [ADR-0009](adr/0009-hybrid-search.md) |
+| 리랭커 | top-3 오탐이 늘거나 hit@3 하락 | 현재 hit@3 11/11, 오탐 1건 | [ADR-0012](adr/0012-dense-only-ranking.md) |
 | alias map | seed에 `운영체제`/`os` 혼용 등장 | 지금은 영어 태그 위주 | [ADR-0002](adr/0002-tags-free-text-normalization.md) |
 | eval 50문항+ | 임계값 과적합 우려 | 현재 23문항 | [ADR-0008](adr/0008-rag-answer-policy.md) |
 | 소스 정밀도 평가 (avoid) | 혼동 질문 발견 | 지금은 hit@3만 보고 오탐은 안 본다 | — |
@@ -68,5 +68,6 @@
 - Day 1: 게시판 CRUD + 화면 + seed 34개
 - Day 2: LLM 단일 통로 + 청킹/임베딩/인덱싱 (87청크)
 - Day 3: RAG 검색·답변·출처, 구조화 출력, eval 23문항, 임계값 0.55
-- Day 3 추가: 하이브리드 검색(Dense+BM25+RRF), WAL, 3단계 판정
+- Day 3 추가: WAL, 3단계 판정
+- Day 3 정리: 하이브리드(Dense+BM25+RRF) → Dense 단일 ([ADR-0012](adr/0012-dense-only-ranking.md))
 - Day 3 추가: 2콜 direct/case grading (`RAG_GRADE`)
