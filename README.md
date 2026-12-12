@@ -24,7 +24,7 @@
 | Database | SQLite (`sqlite3`, ORM 없이 SQL) |
 | LLM | Ollama `qwen3:8b` (개발) / Gemini (전환 가능) |
 | Embedding | `bge-m3` (1024차원) |
-| Test | pytest (86개) |
+| Test | pytest (87개) |
 
 ## 실행
 
@@ -58,7 +58,7 @@ ollama pull bge-m3
 ## 테스트
 
 ```bash
-.venv/bin/pytest -q     # 86 passed
+.venv/bin/pytest -q     # 87 passed
 ```
 
 테스트마다 임시 SQLite 파일을 쓰고 끝나면 사라진다. 실제 `board.db`는 바뀌지 않는다.
@@ -88,7 +88,7 @@ ai-board-helper/
 │   ├── load.py            날짜 shift + DB 적재
 │   └── posts.json         seed 34개 (검수 완료)
 ├── static/                목록·상세·작성·도우미
-├── tests/                 86개
+├── tests/                 87개
 └── docs/                  설계 · 함수 흐름 · 아키텍처 · ADR · 검증 · 백로그
 ```
 
@@ -188,7 +188,7 @@ seed 34개는 **LLM 생성 후 검수**했고, load 시 **가장 최근 글이 �
 
 ## 검증 요약
 
-- 테스트 **86개** 통과
+- 테스트 **87개** 통과
 - seed 34개 / 댓글 45개 / 청크 87개
 - 도메인 질문: "문맥 교환 비용" → `mode=answer`, 0.756, 출처 2개
 - 관련 질문: "O(nlogn) 알고리즘 알려줘" → `mode=partial`, 출처 2개, related 3개
@@ -200,6 +200,7 @@ seed 34개는 **LLM 생성 후 검수**했고, load 시 **가장 최근 글이 �
 - 로컬 8B 모델이라 본문이 짧게 생성됨 → 긴 글 2개는 수동 보강
 - 평가 문항이 22개뿐이라 임계값 과적합 위험이 있음
 - MCP Tool과 Agent는 아직 없음 (Day 4~5)
+- 동시성: WAL + timeout으로 소규모 동시 요청은 확인. LLM 요청 큐/레이트리밋은 없음
 - 대규모 동시 쓰기, 큐 기반 인덱싱은 범위 밖 ([ADR-0004](docs/adr/0004-sync-indexing-separate-transaction.md))
 - 확장/보류 항목 전체는 [백로그](docs/backlog.md)
 

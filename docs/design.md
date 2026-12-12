@@ -49,7 +49,7 @@ scripts/eval_retrieval.py  검색 평가 CLI
 seed/generate.py       LLM으로 seed 생성
 seed/load.py           날짜 shift + 적재
 static/                목록·상세·작성·도우미
-tests/                 86개
+tests/                 87개
 docs/                  설계 · 함수 흐름 · 아키텍처 · ADR · 검증 · 백로그
 ```
 
@@ -67,6 +67,7 @@ chunks(id, post_id, chunk_index, text, embedding, model, created_at, source_type
 - `embedding`은 JSON 문자열(1024개 실수).
 - `source_type`은 `post` 또는 `comment`. 댓글 청크는 `comment_id`를 가진다.
 - `chunks`는 파생 데이터다. `posts`/`comments`가 원본이며 언제든 재생성한다.
+- SQLite는 **WAL 모드**, `busy_timeout` 10초. 읽기와 쓰기가 서로를 덜 막는다. 쓰기는 여전히 직렬이다.
 
 ## 5. API
 

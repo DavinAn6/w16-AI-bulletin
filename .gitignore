@@ -3,6 +3,8 @@ docs/learnings.md
 
 .env
 *.db
+*.db-wal
+*.db-shm
 .venv/
 __pycache__/
 *.pyc

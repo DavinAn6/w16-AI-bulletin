@@ -166,8 +166,8 @@ python seed/load.py --reset
 
 | 함수 | 입력 | 출력 | 비고 |
 |---|---|---|---|
-| `db()` | — | contextmanager | commit/close, FK on |
-| `init_db()` | — | — | 스키마 + `source_type`/`comment_id` 마이그레이션 |
+| `db()` | — | contextmanager | busy_timeout 10s, commit/close, FK on |
+| `init_db()` | — | — | WAL + 스키마 + `source_type`/`comment_id` 마이그레이션 |
 | `now()` | — | ISO UTC | — |
 | `_post(row)` | Row | dict | tags JSON 파싱 |
 | `list_posts(limit, offset, tag)` | 정수, 태그 | 글 목록 | 태그 정규화, `json_each` 필터 |

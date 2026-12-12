@@ -24,5 +24,7 @@ SQLite를 쓰고, 모든 SQL은 `repo.py`에만 둔다. 임베딩은 `chunks.emb
 ## Consequences
 
 - 동시 쓰기와 네트워크 접속은 지원되지 않는다. 단일 프로세스 Flask에는 문제없다.
+- WAL 모드와 `busy_timeout` 10초를 켰다. 읽기와 쓰기가 서로를 덜 막지만, 쓰기는 여전히 한 번에 하나다.
+- 동시 요청 테스트(8 writer + 8 reader)에서 에러 0을 확인했다 (2026-12-12).
 - SQLite FTS5의 기본 토크나이저는 한국어 형태소를 나누지 못한다. 키워드 검색은 `LIKE`로 시작한다.
 - 규모가 커지면 `repo.py`와 `retriever.py`만 교체해 pgvector로 옮긴다. seed 재생성으로 데이터 이전은 불필요하다.

@@ -18,9 +18,10 @@ SCHEMA_PATH = Path(__file__).with_name("schema.sql")
 
 @contextmanager
 def db():
-    conn = sqlite3.connect(config.DB_PATH)
+    conn = sqlite3.connect(config.DB_PATH, timeout=10)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
+    conn.execute("PRAGMA busy_timeout = 10000")
     try:
         yield conn
         conn.commit()
@@ -30,6 +31,7 @@ def db():
 
 def init_db():
     with db() as conn:
+        conn.execute("PRAGMA journal_mode = WAL")
         conn.executescript(SCHEMA_PATH.read_text(encoding="utf-8"))
         columns = {row["name"] for row in conn.execute("PRAGMA table_info(chunks)")}
         if "source_type" not in columns:
