@@ -1,0 +1,36 @@
+import os
+
+from dotenv import load_dotenv
+
+load_dotenv()
+
+# --- DB ---
+DB_PATH = os.getenv("DB_PATH", "board.db")
+
+# --- LLM (개발: Ollama / 운영: Gemini) ---
+# OpenAI 호환 엔드포인트면 무엇이든 된다.
+LLM_BASE_URL = os.getenv("LLM_BASE_URL", "http://localhost:11434/v1")
+LLM_API_KEY = os.getenv("LLM_API_KEY", "ollama")
+LLM_MODEL = os.getenv("LLM_MODEL", "qwen3:8b")
+# qwen3 같은 thinking 모델에서 사고 토큰을 끈다 (Gemini 등에서 거부하면 0)
+LLM_NO_THINK = os.getenv("LLM_NO_THINK", "1") == "1"
+
+# --- Embedding ---
+EMBED_MODEL = os.getenv("EMBED_MODEL", "bge-m3")
+
+# --- 개발 편의 ---
+# 1이면 LLM 호출 없이 고정 응답을 돌려준다 (UI/루프 개발용)
+MOCK_LLM = os.getenv("MOCK_LLM", "0") == "1"
+
+# --- RAG ---
+TOP_K = int(os.getenv("TOP_K", "3"))
+MIN_SIMILARITY = float(os.getenv("MIN_SIMILARITY", "0.35"))
+
+# --- 청킹 ---
+CHUNK_TARGET = int(os.getenv("CHUNK_TARGET", "500"))
+CHUNK_MAX = int(os.getenv("CHUNK_MAX", "700"))
+CHUNK_OVERLAP = int(os.getenv("CHUNK_OVERLAP", "1"))
+MIN_COMMENT_CHARS = int(os.getenv("MIN_COMMENT_CHARS", "15"))
+
+# --- Agent ---
+MAX_STEPS = int(os.getenv("MAX_STEPS", "5"))

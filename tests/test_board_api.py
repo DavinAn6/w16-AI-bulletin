@@ -1,0 +1,103 @@
+"""Day 1 게시판 API 회귀 테스트."""
+
+import pytest
+
+
+def make_post(client, **overrides):
+    payload = {
+        "title": "프로세스와 스레드 차이",
+        "body": "문맥 교환 비용이 왜 발생하는지 궁금합니다.",
+        "author": "student01",
+        "tags": ["OS", "프로세스"],
+    }
+    payload.update(overrides)
+    res = client.post("/api/posts", json=payload)
+    assert res.status_code == 201, res.get_json()
+    return res.get_json()
+
+
+def test_create_post_returns_201_with_id(client):
+    post = make_post(client)
+    assert post["id"]
+    assert post["title"] == "프로세스와 스레드 차이"
+    assert post["tags"] == ["os", "프로세스"]  # 태그는 정규화되어 저장된다
+    assert post["created_at"]
+
+
+def test_get_post_includes_comments(client):
+    post = make_post(client)
+
+    res = client.post(
+        f"/api/posts/{post['id']}/comments",
+        json={"author": "student02", "body": "캐시 미스 때문입니다."},
+    )
+    assert res.status_code == 201, res.get_json()
+
+    res = client.get(f"/api/posts/{post['id']}")
+    assert res.status_code == 200
+    data = res.get_json()
+    assert data["title"] == post["title"]
+    assert len(data["comments"]) == 1
+    assert data["comments"][0]["author"] == "student02"
+
+
+def test_list_posts_filters_by_tag(client):
+    make_post(client, title="A", tags=["OS"])
+    make_post(client, title="B", tags=["RAG", "embedding"])
+
+    all_posts = client.get("/api/posts").get_json()
+    assert all_posts["total"] == 2
+
+    os_posts = client.get("/api/posts?tag=OS").get_json()
+    assert os_posts["total"] == 1
+    assert os_posts["posts"][0]["title"] == "A"
+
+    none_posts = client.get("/api/posts?tag=없는태그").get_json()
+    assert none_posts["total"] == 0
+    assert none_posts["posts"] == []
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        {"title": "", "body": "본문"},
+        {"title": "제목", "body": "  "},
+        {"title": "제목", "body": "본문", "tags": "not-a-list"},
+        {"title": "제목", "body": "본문", "tags": [1, 2]},
+    ],
+)
+def test_create_post_validation(client, payload):
+    res = client.post("/api/posts", json=payload)
+    assert res.status_code == 400
+    assert "error" in res.get_json()
+
+
+def test_get_missing_post_returns_404(client):
+    res = client.get("/api/posts/does-not-exist")
+    assert res.status_code == 404
+    assert res.get_json()["error"] == "post not found"
+
+
+def test_add_comment_to_missing_post_returns_404(client):
+    res = client.post("/api/posts/nope/comments", json={"body": "안녕"})
+    assert res.status_code == 404
+
+
+def test_comment_requires_body(client):
+    post = make_post(client)
+    res = client.post(f"/api/posts/{post['id']}/comments", json={})
+    assert res.status_code == 400
+
+
+def test_ai_endpoints_are_not_implemented(client):
+    assert client.post("/api/rag/ask", json={"question": "x"}).status_code == 501
+    assert client.post("/api/agent/run", json={"request": "x"}).status_code == 501
+
+
+def test_static_pages_render(client):
+    assert client.get("/").status_code == 200
+    for page in ["post.html", "write.html", "assistant.html", "style.css"]:
+        assert client.get(f"/{page}").status_code == 200, page
+
+    html = client.get("/assistant.html").get_data(as_text=True)
+    assert "참고 게시글" in html

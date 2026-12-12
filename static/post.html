@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>게시글</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header>
+    <h1><a href="/">AI 게시판 도우미</a></h1>
+    <nav>
+      <a href="/write.html">글쓰기</a>
+      <a href="/assistant.html">AI 도우미</a>
+    </nav>
+  </header>
+
+  <main>
+    <p><a href="/">← 목록으로</a></p>
+    <article id="post"></article>
+
+    <h3>댓글</h3>
+    <div id="comments"></div>
+
+    <form id="comment-form" style="margin-top:16px">
+      <div class="row">
+        <input id="c-author" placeholder="작성자" style="max-width:180px">
+      </div>
+      <div class="row">
+        <input id="c-body" placeholder="댓글을 입력하세요">
+        <button type="submit">등록</button>
+      </div>
+    </form>
+  </main>
+
+  <script src="/date.js"></script>
+  <script>
+    const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    const id = new URLSearchParams(location.search).get('id');
+
+    async function load() {
+      const res = await fetch('/api/posts/' + id);
+      if (!res.ok) {
+        document.getElementById('post').innerHTML = '<p class="empty">글을 찾을 수 없습니다.</p>';
+        return;
+      }
+      const p = await res.json();
+
+      document.getElementById('post').innerHTML = `
+        <h2>${esc(p.title)}</h2>
+        <div class="meta">${esc(p.author)} · ${formatDate(p.created_at)}</div>
+        <div class="tags">${p.tags.map((t) => `<span>${esc(t)}</span>`).join('')}</div>
+        <pre class="body">${esc(p.body)}</pre>
+        <button id="summarize" class="secondary">AI 요약</button>
+        <div id="summary" style="margin-top:12px"></div>
+      `;
+
+      document.getElementById('summarize').onclick = () => {
+        document.getElementById('summary').innerHTML =
+          '<p class="empty">게시글 AI 요약은 Day 3에 연결됩니다. (/api/rag/ask)</p>';
+      };
+
+      document.getElementById('comments').innerHTML = p.comments.length
+        ? p.comments.map((c) => `
+            <div class="comment">
+              <div class="who">${esc(c.author)} <span class="meta">${formatDate(c.created_at)}</span></div>
+              <div>${esc(c.body)}</div>
+            </div>`).join('')
+        : '<p class="empty">아직 댓글이 없습니다.</p>';
+    }
+
+    document.getElementById('comment-form').onsubmit = async (e) => {
+      e.preventDefault();
+      const author = document.getElementById('c-author').value.trim() || 'anonymous';
+      const body = document.getElementById('c-body').value.trim();
+      if (!body) return;
+
+      const res = await fetch(`/api/posts/${id}/comments`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ author, body }),
+      });
+      if (res.ok) {
+        document.getElementById('c-body').value = '';
+        load();
+      } else {
+        alert('댓글 등록에 실패했습니다.');
+      }
+    };
+
+    load();
+  </script>
+</body>
+</html>

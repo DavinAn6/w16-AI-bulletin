@@ -1,0 +1,121 @@
+from pathlib import Path
+
+from flask import Flask, jsonify, request, send_from_directory
+
+import repo
+from rag import indexer
+
+STATIC_DIR = Path(__file__).parent / "static"
+
+app = Flask(__name__, static_folder=str(STATIC_DIR), static_url_path="")
+
+
+def err(message, status=400):
+    return jsonify({"error": message}), status
+
+
+def int_arg(name, default, lo, hi):
+    try:
+        value = int(request.args.get(name, default))
+    except (TypeError, ValueError):
+        value = default
+    return max(lo, min(value, hi))
+
+
+# --- 화면 ---
+
+
+@app.get("/")
+def index():
+    return send_from_directory(app.static_folder, "index.html")
+
+
+# --- 게시판 API ---
+
+
+@app.get("/api/posts")
+def api_list_posts():
+    limit = int_arg("limit", 20, 1, 100)
+    offset = int_arg("offset", 0, 0, 10_000)
+    tag = (request.args.get("tag") or "").strip() or None
+    return jsonify(
+        {
+            "posts": repo.list_posts(limit=limit, offset=offset, tag=tag),
+            "total": repo.count_posts(tag=tag),
+        }
+    )
+
+
+@app.get("/api/posts/<post_id>")
+def api_get_post(post_id):
+    post = repo.get_post(post_id)
+    if post is None:
+        return err("post not found", 404)
+    return jsonify(post)
+
+
+@app.post("/api/posts")
+def api_create_post():
+    data = request.get_json(silent=True) or {}
+    title = (data.get("title") or "").strip()
+    body = (data.get("body") or "").strip()
+    author = (data.get("author") or "").strip() or "anonymous"
+    tags = data.get("tags") or []
+
+    if not title or not body:
+        return err("title and body are required")
+    if not isinstance(tags, list) or not all(isinstance(t, str) for t in tags):
+        return err("tags must be a list of strings")
+
+    post = repo.create_post(title=title, body=body, author=author, tags=tags)
+
+    try:
+        indexer.submit(post["id"])
+    except Exception:
+        app.logger.exception("indexing failed for post %s", post["id"])
+
+    return jsonify(post), 201
+
+
+@app.post("/api/posts/<post_id>/comments")
+def api_add_comment(post_id):
+    data = request.get_json(silent=True) or {}
+    body = (data.get("body") or "").strip()
+    author = (data.get("author") or "").strip() or "anonymous"
+
+    if not body:
+        return err("body is required")
+
+    comment = repo.add_comment(post_id=post_id, author=author, body=body)
+    if comment is None:
+        return err("post not found", 404)
+
+    # 댓글은 별도 청크다. 글 단위로 재인덱싱(멱등).
+    try:
+        indexer.submit(post_id)
+    except Exception:
+        app.logger.exception("indexing failed for post %s", post_id)
+
+    return jsonify(comment), 201
+
+
+# --- AI (Day 3 / Day 5) ---
+
+
+@app.post("/api/rag/ask")
+def api_rag_ask():
+    return jsonify({"error": "not implemented yet (Day 3)"}), 501
+
+
+@app.post("/api/agent/run")
+def api_agent_run():
+    return jsonify({"error": "not implemented yet (Day 5)"}), 501
+
+
+def main():
+    repo.init_db()
+    app.run(debug=True, port=5001)
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>게시판</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header>
+    <h1><a href="/">AI 게시판 도우미</a></h1>
+    <nav>
+      <a href="/write.html">글쓰기</a>
+      <a href="/assistant.html">AI 도우미</a>
+    </nav>
+  </header>
+
+  <main>
+    <div class="row">
+      <input id="tag" placeholder="태그 필터 (예: RAG)">
+      <button id="filter">검색</button>
+    </div>
+    <ul class="posts" id="list"></ul>
+  </main>
+
+  <script src="/date.js"></script>
+  <script>
+    const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+    async function load() {
+      const tag = document.getElementById('tag').value.trim();
+      const url = '/api/posts' + (tag ? '?tag=' + encodeURIComponent(tag) : '');
+      const res = await fetch(url);
+      const data = await res.json();
+      const list = document.getElementById('list');
+
+      if (!data.posts.length) {
+        list.innerHTML = '<li class="empty">글이 없습니다.</li>';
+        return;
+      }
+
+      list.innerHTML = data.posts.map((p) => `
+        <li>
+          <a href="/post.html?id=${p.id}">${esc(p.title)}</a>
+          <div class="meta">${esc(p.author)} · ${formatDate(p.created_at)} · 댓글 ${p.comment_count}</div>
+          <div class="tags">${p.tags.map((t) => `<span>${esc(t)}</span>`).join('')}</div>
+        </li>`).join('');
+    }
+
+    document.getElementById('filter').onclick = load;
+    document.getElementById('tag').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') load();
+    });
+    load();
+  </script>
+</body>
+</html>

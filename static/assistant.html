@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AI 도우미</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header>
+    <h1><a href="/">AI 게시판 도우미</a></h1>
+    <nav>
+      <a href="/write.html">글쓰기</a>
+      <a href="/assistant.html">AI 도우미</a>
+    </nav>
+  </header>
+
+  <main>
+    <h2>AI 도우미</h2>
+    <p class="meta">게시판 글을 근거로 답합니다. (Day 3에 연결)</p>
+
+    <div class="row">
+      <input id="q" placeholder="예: 문맥 교환 비용이 왜 발생해?">
+      <button id="ask">질문</button>
+    </div>
+
+    <div id="out"></div>
+
+    <h3>참고 게시글</h3>
+    <div id="sources" class="sources empty">아직 없음</div>
+  </main>
+
+  <script>
+    document.getElementById('ask').onclick = async () => {
+      const question = document.getElementById('q').value.trim();
+      const out = document.getElementById('out');
+      if (!question) return;
+
+      out.innerHTML = '<p class="empty">생각 중…</p>';
+      const res = await fetch('/api/rag/ask', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ question }),
+      });
+      const data = await res.json().catch(() => ({}));
+
+      if (res.status === 501) {
+        out.innerHTML = '<p class="empty">RAG 답변은 Day 3에 연결됩니다. (/api/rag/ask)</p>';
+        return;
+      }
+      out.innerHTML = `<div class="answer">${data.answer || data.error || '응답 없음'}</div>`;
+    };
+  </script>
+</body>
+</html>
