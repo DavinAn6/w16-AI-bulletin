@@ -2,6 +2,7 @@ const $ = (selector) => document.querySelector(selector);
 let routeVersion = 0;
 let currentPost = null;
 let savedWarning = '';
+let ragController = null;
 
 async function api(path, options = {}) {
   let response;
@@ -62,6 +63,14 @@ async function navigate() {
   const route = location.hash.slice(1) || 'posts';
   const isDetail = route.startsWith('posts/');
   const view = isDetail ? 'detail' : ['posts', 'write', 'assistant'].includes(route) ? route : 'posts';
+  if (view !== 'assistant' && ragController) {
+    ragController.abort();
+    ragController = null;
+    $('#rag-submit').disabled = false;
+    $('#rag-submit').textContent = 'AI에게 물어보기 →';
+    $('#rag-form').removeAttribute('aria-busy');
+    $('#rag-loading').hidden = true;
+  }
   currentPost = null;
   message($('#notice'));
   $('#summarize-post').disabled = true;
@@ -204,6 +213,54 @@ $('#summarize-post').addEventListener('click', async () => {
     if (version === routeVersion) {
       button.disabled = false;
       button.textContent = 'AI 요약';
+    }
+  }
+});
+
+$('#rag-form').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const button = $('#rag-submit');
+  if (button.disabled) return;
+  const question = $('#ai-question').value.trim();
+  const controller = new AbortController();
+  ragController = controller;
+  button.disabled = true;
+  button.textContent = '답변 작성 중…';
+  $('#rag-form').setAttribute('aria-busy', 'true');
+  $('#rag-loading').hidden = false;
+  $('#rag-result').hidden = true;
+  message($('#rag-error'));
+  try {
+    const result = await api('/rag/ask', {
+      method: 'POST', body: JSON.stringify({question}), signal: controller.signal,
+    });
+    if (ragController !== controller) return;
+    $('#rag-question-text').textContent = `나의 질문 · ${question}`;
+    $('#rag-answer').textContent = result.answer;
+    $('#rag-evidence-status').textContent = result.insufficient_evidence ? '근거 부족' : '게시판 기반 답변';
+    $('#rag-references').replaceChildren();
+    for (const reference of result.references) {
+      const item = document.createElement('li');
+      const link = document.createElement('a');
+      link.href = `#posts/${encodeURIComponent(reference.post_id)}`;
+      link.textContent = `${reference.title} →`;
+      const id = document.createElement('span');
+      id.className = 'reference-id';
+      id.textContent = `게시글 ID: ${reference.post_id}`;
+      item.append(link, id);
+      $('#rag-references').append(item);
+    }
+    $('#rag-no-references').hidden = result.references.length > 0;
+    $('#rag-result').hidden = false;
+  } catch (error) {
+    if (ragController === controller) message($('#rag-error'), error.message, true);
+  } finally {
+    if (ragController === controller) {
+      ragController = null;
+      button.disabled = false;
+      button.textContent = 'AI에게 물어보기 →';
+      $('#rag-form').removeAttribute('aria-busy');
+      $('#rag-loading').hidden = true;
     }
   }
 });

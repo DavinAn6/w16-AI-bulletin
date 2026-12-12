@@ -14,7 +14,7 @@
       <a class="brand" href="#posts"><span class="brand-mark" aria-hidden="true">집</span><span>자취 생활 <b>Q&A</b></span></a>
       <nav aria-label="주 메뉴">
         <a href="#posts" data-nav="posts">게시판</a>
-        <a href="#assistant" data-nav="assistant">AI 도우미 <span class="soon">준비 중</span></a>
+        <a href="#assistant" data-nav="assistant">AI 도우미</a>
       </nav>
       <a class="button primary compact" href="#write">질문하기 <span aria-hidden="true">＋</span></a>
     </div>
@@ -81,13 +81,25 @@
       <section id="assistant-view" aria-labelledby="assistant-title" hidden>
         <div class="page-heading"><p class="eyebrow">우리 게시판을 바탕으로</p><h1 id="assistant-title">AI 생활 도우미</h1><p class="muted">이웃들의 경험에서 질문의 실마리를 찾아드릴게요.</p></div>
         <div class="panel assistant-panel">
-          <span class="status-badge">준비 중</span>
-          <h2>곧, 질문을 더 쉽게 해결해요.</h2>
-          <p class="muted">현재는 게시판과 댓글을 이용할 수 있어요.<br>게시글 검색과 출처가 있는 AI 답변은 다음 단계에서 연결됩니다.</p>
-          <label for="ai-question">궁금한 자취 생활</label>
-          <textarea id="ai-question" rows="4" placeholder="예: 실내에서 말리는 수건의 냄새를 줄이려면 어떻게 하나요?" disabled></textarea>
-          <button class="button primary" type="button" disabled>AI에게 물어보기 · 준비 중</button>
-          <div class="assistant-result"><h3>답변</h3><p class="muted">AI 연결 후 이곳에 답변이 표시됩니다.</p><h3>참고 게시글</h3><p class="muted">답변의 근거가 된 게시글을 함께 보여드릴 예정이에요.</p></div>
+          <span class="status-badge">게시판 기반 답변</span>
+          <h2>이웃의 경험에서 답을 찾아보세요.</h2>
+          <p class="muted">관련 게시글과 댓글을 찾아 답변해요.<br>게시판에 근거가 없으면 답변하기 어렵다고 알려드릴게요.</p>
+          <form id="rag-form">
+            <label for="ai-question">궁금한 자취 생활</label>
+            <textarea id="ai-question" name="question" rows="4" maxlength="1000" required placeholder="예: 실내에서 말리는 수건의 냄새를 줄이려면 어떻게 하나요?" aria-describedby="rag-help"></textarea>
+            <p id="rag-help" class="field-help">상황과 조건을 구체적으로 적어 주세요. 최대 1,000자까지 입력할 수 있어요.</p>
+            <button id="rag-submit" class="button primary" type="submit">AI에게 물어보기 →</button>
+          </form>
+          <p id="rag-loading" class="muted small" role="status" hidden>관련 글을 찾고 답변을 작성하고 있어요…</p>
+          <p id="rag-error" class="form-error" role="alert" hidden></p>
+          <section id="rag-result" class="assistant-result" aria-label="AI 답변 결과" aria-live="polite" hidden>
+            <p id="rag-question-text" class="asked-question"></p>
+            <span id="rag-evidence-status" class="status-badge"></span>
+            <h3>답변</h3><p id="rag-answer" class="prose"></p>
+            <h3>참고 게시글</h3><ul id="rag-references" class="reference-list"></ul>
+            <p id="rag-no-references" class="muted" hidden>참고할 게시글이 없습니다.</p>
+            <p class="field-help">AI 답변은 이웃의 경험을 바탕으로 정리했어요. 자세한 맥락은 참고 게시글을 확인해 주세요.</p>
+          </section>
         </div>
       </section>
       <noscript><p class="notice">게시판을 이용하려면 브라우저에서 JavaScript를 켜 주세요.</p></noscript>

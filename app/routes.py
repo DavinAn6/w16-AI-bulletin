@@ -7,6 +7,7 @@ from pymongo.errors import PyMongoError
 from app import posts
 from app.indexing import index_post, to_document
 from app.llm import AIError, AIService
+from app.rag import ask
 
 api = Blueprint('api', __name__, url_prefix='/api')
 
@@ -88,3 +89,9 @@ def summarize(post_id):
     result = ai.summarize(document)
     db.posts.update_one({'_id': stored['_id']}, {'$set': {'summary_cache': {'version': version, 'result': result}}})
     return jsonify(**result, cached=False)
+
+
+@api.post('/rag/ask')
+def rag_ask():
+    question = posts.text_field(payload(), 'question', 1000)
+    return jsonify(ask(current_app.extensions['database'], question, get_ai()))
