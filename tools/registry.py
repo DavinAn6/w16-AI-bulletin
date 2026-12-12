@@ -12,7 +12,7 @@ import time
 from collections import deque
 from datetime import datetime, timezone
 
-from tools import handlers
+from tools.definitions import TOOLS
 from tools.errors import ToolError
 
 logger = logging.getLogger("tools")
@@ -24,137 +24,6 @@ if not logger.handlers:
     logger.propagate = False
 
 _CALLS = deque(maxlen=100)
-
-TOOLS = {
-    "search_posts": {
-        "description": "게시판 글을 키워드·태그·기간·의미로 검색해 관련 글 후보를 찾는다. 중복 판정에는 쓰지 않는다.",
-        "input_schema": {
-            "type": "object",
-            "properties": {
-                "query": {"type": "string", "minLength": 1, "maxLength": 200},
-                "keyword": {"type": "string", "minLength": 1, "maxLength": 100},
-                "tag": {"type": "string", "minLength": 1, "maxLength": 30},
-                "days": {
-                    "type": "integer",
-                    "minimum": 1,
-                    "maximum": 365,
-                },
-                "include_ai_tags": {"type": "boolean", "default": False},
-                "limit": {
-                    "type": "integer",
-                    "minimum": 1,
-                    "maximum": 10,
-                    "default": 5,
-                },
-            },
-            "required": ["query"],
-            "additionalProperties": False,
-        },
-        "handler": handlers.search_posts,
-    },
-    "get_post": {
-        "description": "글 ID로 본문과 댓글을 가져온다.",
-        "input_schema": {
-            "type": "object",
-            "properties": {
-                "post_id": {"type": "string", "minLength": 1, "maxLength": 64},
-            },
-            "required": ["post_id"],
-            "additionalProperties": False,
-        },
-        "handler": handlers.get_post,
-    },
-    "detect_duplicate": {
-        "description": "새 글을 올리기 전에 비슷한 기존 글을 찾아 중복 의심 여부를 반환한다. 일반 검색에는 쓰지 않는다.",
-        "input_schema": {
-            "type": "object",
-            "properties": {
-                "title": {"type": "string", "minLength": 1, "maxLength": 200},
-                "body": {"type": "string", "maxLength": 5000, "default": ""},
-                "limit": {
-                    "type": "integer",
-                    "minimum": 1,
-                    "maximum": 10,
-                    "default": 3,
-                },
-            },
-            "required": ["title"],
-            "additionalProperties": False,
-        },
-        "handler": handlers.detect_duplicate,
-    },
-    "suggest_title": {
-        "description": "글 본문으로 제목 후보를 제안한다.",
-        "input_schema": {
-            "type": "object",
-            "properties": {
-                "body": {"type": "string", "minLength": 1, "maxLength": 5000},
-                "title": {"type": "string", "maxLength": 200, "default": ""},
-                "limit": {
-                    "type": "integer",
-                    "minimum": 1,
-                    "maximum": 5,
-                    "default": 3,
-                },
-            },
-            "required": ["body"],
-            "additionalProperties": False,
-        },
-        "handler": handlers.suggest_title,
-    },
-    "suggest_tags": {
-        "description": "새 글 제목·본문으로 태그 후보를 제안한다.",
-        "input_schema": {
-            "type": "object",
-            "properties": {
-                "title": {"type": "string", "minLength": 1, "maxLength": 200},
-                "body": {"type": "string", "maxLength": 5000, "default": ""},
-                "limit": {
-                    "type": "integer",
-                    "minimum": 1,
-                    "maximum": 5,
-                    "default": 5,
-                },
-            },
-            "required": ["title"],
-            "additionalProperties": False,
-        },
-        "handler": handlers.suggest_tags,
-    },
-    "weekly_report": {
-        "description": "최근 N일 글·댓글 수와 상위 태그를 집계한다.",
-        "input_schema": {
-            "type": "object",
-            "properties": {
-                "days": {
-                    "type": "integer",
-                    "minimum": 1,
-                    "maximum": 90,
-                    "default": 7,
-                },
-            },
-            "additionalProperties": False,
-        },
-        "handler": handlers.weekly_report,
-    },
-    "summarize_thread": {
-        "description": "글 ID로 본문·댓글·전체를 요약한다.",
-        "input_schema": {
-            "type": "object",
-            "properties": {
-                "post_id": {"type": "string", "minLength": 1, "maxLength": 64},
-                "scope": {
-                    "type": "string",
-                    "enum": ["post", "comments", "all"],
-                    "default": "all",
-                },
-            },
-            "required": ["post_id"],
-            "additionalProperties": False,
-        },
-        "handler": handlers.summarize_thread,
-    },
-}
 
 
 def list_tools():

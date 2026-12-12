@@ -22,7 +22,8 @@ flowchart LR
   AT --> TR
   AT --> R
   F --> TR[tools/registry.py]
-  TR --> TH[tools/handlers.py]
+  TR --> DF[tools/definitions.py]
+  DF --> TH[tools/handlers.py]
   TH --> T
   TH --> R
   TH --> L
@@ -40,7 +41,7 @@ flowchart LR
 - LLM 호출은 `llm.py`만 만진다 (seed 생성 포함).
 - 검색·프롬프트·청킹은 `rag/` 안에 둔다.
 - 특정 글 요약(본문/댓글/전체)은 `rag/summary.py`가 담당한다.
-- Tool 정의·검증은 `tools/registry.py`, 구현은 `tools/handlers.py`에 둔다.
+- Tool 스키마는 `tools/definitions.py`, 검증·실행은 `tools/registry.py`, 구현은 `tools/handlers.py`에 둔다.
 
 ## 인덱싱 흐름 (Day 2)
 

@@ -26,7 +26,7 @@
 | Embedding | `bge-m3` (1024차원) |
 | 검색 | Dense (코사인) |
 | Tool | MCP 스타일 in-process registry (7개) |
-| Test | pytest (156개) |
+| Test | pytest (157개) |
 
 ## 실행
 
@@ -60,7 +60,7 @@ ollama pull bge-m3
 ## 테스트
 
 ```bash
-.venv/bin/pytest -q     # 156 passed
+.venv/bin/pytest -q     # 157 passed
 ```
 
 테스트마다 임시 SQLite 파일을 쓰고 끝나면 사라진다. 실제 `board.db`는 바뀌지 않는다.
@@ -94,7 +94,8 @@ ai-board-helper/
 │   ├── eval.py            임계값 스윕
 │   └── index.py           재인덱싱 CLI
 ├── tools/
-│   ├── registry.py        tool 정의·검증·실행·로그
+│   ├── definitions.py     tool 스키마·handler 연결
+│   ├── registry.py        검증·실행·호출 로그
 │   ├── handlers.py        tool 구현
 │   └── errors.py          구조화된 ToolError
 ├── eval/questions.json    평가 질문 23개
@@ -106,7 +107,7 @@ ai-board-helper/
 │   ├── load.py            날짜 shift + DB 적재
 │   └── posts.json         seed 34개 (검수 완료)
 ├── static/                목록·상세·작성·도우미 (common.js 공용)
-├── tests/                 156개
+├── tests/                 157개
 └── docs/                  설계 · 함수 흐름 · 아키텍처 · ADR · 검증 · 백로그
 ```
 
@@ -184,7 +185,7 @@ seed 34개는 **LLM 생성 후 검수**했고, load 시 **가장 최근 글이 �
 
 ## Tool 구현 (Day 4)
 
-`tools/registry.py`가 tool 정의·검증·실행·로그를 맡는다. Agent는 이 registry를 직접 호출한다.
+`tools/definitions.py`가 tool 스키마를, `tools/registry.py`가 검증·실행·로그를 맡는다. Agent는 registry를 직접 호출한다.
 
 | Tool | 입력 | 출력 |
 |---|---|---|
@@ -265,8 +266,8 @@ post_ai_tags      ← AI 파생 태그. 화면에 표시하지 않고 검색에�
 
 ## 검증 요약
 
-- 테스트 **156개** 통과
-- Tool 7개: 스키마 검증·구조화 에러·호출 로그 테스트 33개
+- 테스트 **157개** 통과
+- Tool 7개: 스키마 검증·구조화 에러·호출 로그 테스트 34개
 - AI 태그 6개: 생성·저장·표시 분리·AI 태그 필터·실패 허용
 - `search_posts`: `tag` 필터 (`#OS` → `os`), `days=7` 기간 필터, `include_ai_tags`
 - `weekly_report`: 최근 7일 글·댓글 수 + 상위 태그

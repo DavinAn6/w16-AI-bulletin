@@ -15,7 +15,7 @@
 
 ## Decision
 
-- `tools/registry.py`가 tool 정의·검증·실행·로그를 맡는다.
+- `tools/definitions.py`가 tool 스키마를, `tools/registry.py`가 검증·실행·로그를 맡는다.
 - Tool 7개: `search_posts`, `get_post`, `detect_duplicate`, `suggest_title`, `suggest_tags`, `weekly_report`, `summarize_thread`.
 - 정의는 MCP 스타일로 `name`, `description`, `inputSchema`를 노출한다.
   - `inputSchema`는 JSON Schema 부분집합: `type`, `properties`, `required`, `minLength`, `maxLength`, `minimum`, `maximum`, `default`, `additionalProperties`.

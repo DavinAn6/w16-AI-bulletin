@@ -54,7 +54,8 @@ rag/answer.py          프롬프트 + 판정 + related/cases
 rag/summary.py         제목 명시 글 요약 (scope)
 rag/eval.py            임계값 스윕
 rag/index.py           재인덱싱 CLI
-tools/registry.py      tool 정의·검증·실행·로그
+tools/definitions.py   tool 스키마·handler 연결 (SEARCH/WRITING/REPORT)
+tools/registry.py      tool 검증·실행·로그
 tools/handlers.py      tool 구현
 tools/errors.py        ToolError
 eval/questions.json    평가 질문 23개 (답 11 + 관련 2 + 무관 10)
@@ -64,7 +65,7 @@ scripts/backfill_ai_tags.py  AI 태그 재생성
 seed/generate.py       LLM으로 seed 생성
 seed/load.py           날짜 shift + 적재
 static/                목록·상세·작성·도우미 (common.js 공용)
-tests/                 156개
+tests/                 157개
 docs/                  설계 · 함수 흐름 · 아키텍처 · ADR · 검증 · 백로그
 ```
 

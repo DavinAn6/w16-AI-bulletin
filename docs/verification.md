@@ -161,7 +161,16 @@
 - `summarize_thread(scope=all)` → 본문 + 댓글 요약
 - AI 태그: 글 저장 시 `post_ai_tags` 생성, 표시 태그와 분리
 - `search_posts`/`detect_duplicate` 설명에 서로의 용도가 아님을 명시 (Agent 선택 보조)
-- 테스트 **156개 통과** (tool 33개 + AI 태그 6개 + 요약 범위 3개 추가)
+- 테스트 **157개 통과** (tool 34개 + AI 태그 6개 + 요약 범위 3개 추가)
+- 문서 검사 109개 OK
+
+### Day 4 설계 4번: registry/definitions 분리 (2026-12-12)
+
+- `TOOLS` 스키마를 `tools/definitions.py`로 이동
+- `registry.py` 331줄 → 200줄, `definitions.py` 147줄
+- `SEARCH_TOOLS` / `WRITING_TOOLS` / `REPORT_TOOLS` 그룹 dict로 나눠 나중에 파일 분리하기 쉽게 함
+- `registry.TOOLS` 공개 API 유지 (`is` identity 테스트)
+- 테스트 **157개 통과** (tool 34개)
 - 문서 검사 109개 OK
 
 ### AI 태그 파생 데이터 (2026-12-12)
@@ -181,7 +190,7 @@
   - `keyword="문맥"` → "문맥 교환 정리"만 반환
 - 게시글 상세의 AI 요약 버튼을 `summarize_thread(post_id, scope="all")`에 연결
   - placeholder "Day 3에 연결됩니다" 제거
-- 테스트 **156개 통과** (tool 33개)
+- 테스트 **157개 통과** (tool 34개)
 - 문서 검사 109개 OK
 
 ### 제목 명시 글 요약 (2026-12-12)

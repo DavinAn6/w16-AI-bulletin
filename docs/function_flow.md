@@ -300,6 +300,8 @@ python scripts/check_docs.py
 
 ### `tools/`
 
+`tools/definitions.py`는 함수가 아니라 `TOOLS` 스키마/핸들러 연결이다. `registry`가 `TOOLS`를 import한다.
+
 | 함수 | 입력 | 출력 | 비고 |
 |---|---|---|---|
 | `registry.list_tools()` | — | tool 정의 목록 | handler 제외, `inputSchema` |

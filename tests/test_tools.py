@@ -74,6 +74,12 @@ def test_list_tools_exposes_schema():
     assert "handler" not in tools["search_posts"]
 
 
+def test_registry_exposes_definitions():
+    from tools import definitions
+
+    assert registry.TOOLS is definitions.TOOLS
+
+
 def test_tool_descriptions_distinguish_search_and_duplicate():
     tools = {tool["name"]: tool for tool in registry.list_tools()}
 
