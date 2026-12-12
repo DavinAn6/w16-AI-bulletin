@@ -83,9 +83,10 @@ app.api_rag_ask()
    │  └─ 글 단위 대표 청크 top-k
    ├─ max_score < MIN_SIMILARITY   → 근거 부족 (LLM 호출 없음)
    ├─ build_prompt()                [참고 1..k] + 질문
-   ├─ llm.chat(max_tokens=800)      JSON {"used_refs", "answer"}
-   ├─ _parse_output()               JSON/코드펜스/[참고 N] 폴백
-   └─ used_refs 없음/거절 → insufficient, sources=[]
+   ├─ llm.chat(max_tokens=800)      JSON {"status","used_refs","answer"}
+   ├─ _parse_output()               status/used/answer, JSON 폴백
+   ├─ status none/used 없음 → insufficient + related
+   └─ answer/partial → sources + related
    ← 200 { answer, sources, mode, max_score }
      실패 시 502
 ```
@@ -211,9 +212,10 @@ python seed/load.py --reset
 | `retriever.search(question, k, embed_fn)` | 질문 | 글 단위 결과 | 대표 청크 1개 |
 | `answer.build_prompt(question, results)` | 질문·결과 | 프롬프트 | 참고 번호 |
 | `answer._strip_fences(text)` | 텍스트 | 텍스트 | ```json 제거 |
-| `answer._parse_output(raw)` | LLM 출력 | `(used_refs, answer)` | JSON → 정규식 폴백 |
-| `answer._insufficient(answer, max_score)` | 답변·점수 | 응답 dict | sources=[] |
-| `answer.answer_question(question, ...)` | 질문 | `{answer, sources, mode, max_score}` | 임계값·정규화 |
+| `answer._parse_output(raw)` | LLM 출력 | `(status, used_refs, answer)` | JSON → 정규식 폴백 |
+| `answer._related(results)` | 결과 | related 목록 | 점수·snippet |
+| `answer._insufficient(answer, max_score, related)` | 답변·점수·관련 | 응답 dict | sources=[] |
+| `answer.answer_question(question, ...)` | 질문 | `{answer, sources, mode, related, max_score}` | 임계값·정규화 |
 | `eval.sweep(rows, thresholds)` | 평가 행 | 임계값별 오류 수 | — |
 
 ### `seed/`

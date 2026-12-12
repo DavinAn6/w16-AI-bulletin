@@ -2,9 +2,9 @@
 
     .venv/bin/python scripts/eval_retrieval.py
 
-- answerable 10개: 기대 글이 top-1/top-3에 있는지
-- unanswerable 10개: max_score 분포
-- threshold별 false refusal / false answer
+- answerable: 기대 글이 top-1/top-3에 있는지, max_score가 임계값을 넘는지
+- related: 관련 경험 글 (답은 아님) — 검색되어야 한다
+- unrelated: 무관한 질문 — 임계값 아래여야 한다
 """
 
 import json
@@ -29,11 +29,13 @@ def main():
         titles = [r["title"] for r in results]
         max_score = results[0]["score"] if results else 0.0
         expected = item.get("expected")
+        label = item.get("label") or ("answerable" if expected else "unrelated")
         hit1 = bool(expected) and bool(titles) and expected in titles[0]
         hit3 = bool(expected) and any(expected in t for t in titles)
         rows.append(
             {
                 "question": item["question"],
+                "label": label,
                 "expected": expected,
                 "max_score": max_score,
                 "titles": titles,
@@ -48,26 +50,35 @@ def main():
             mark = "hit@1" if r["hit1"] else ("hit@3" if r["hit3"] else "miss ")
         else:
             mark = "     "
-        print(f"  {r['max_score']:.3f} {mark} | {r['question']}")
+        print(f"  [{r['label']:10s}] {r['max_score']:.3f} {mark} | {r['question']}")
         if r["expected"] and not r["hit3"]:
             print(f"        기대: {r['expected']} / 실제: {r['titles']}")
 
-    answerable = [r for r in rows if r["expected"]]
-    unanswerable = [r for r in rows if not r["expected"]]
+    answerable = [r for r in rows if r["label"] == "answerable"]
+    related = [r for r in rows if r["label"] == "related"]
+    unrelated = [r for r in rows if r["label"] == "unrelated"]
+
     print()
     print(
         f"answerable {len(answerable)}개 | hit@1 {sum(r['hit1'] for r in answerable)} "
         f"| hit@3 {sum(r['hit3'] for r in answerable)}"
     )
     print(
-        f"unanswerable max_score: {min(r['max_score'] for r in unanswerable):.3f} "
-        f"~ {max(r['max_score'] for r in unanswerable):.3f}"
+        f"related {len(related)}개 | hit@3 {sum(r['hit3'] for r in related)} "
+        f"| 최고 점수 {max((r['max_score'] for r in related), default=0):.3f}"
+    )
+    print(
+        f"unrelated {len(unrelated)}개 | max_score "
+        f"{min(r['max_score'] for r in unrelated):.3f} ~ {max(r['max_score'] for r in unrelated):.3f}"
     )
 
     print()
-    print("threshold  false_refusal  false_answer")
+    print("threshold  false_refusal  false_answer  related_retrieved")
     for s in sweep(rows, THRESHOLDS):
-        print(f"  {s['threshold']:.2f}      {s['false_refusal']:2d}             {s['false_answer']:2d}")
+        print(
+            f"  {s['threshold']:.2f}      {s['false_refusal']:2d}             "
+            f"{s['false_answer']:2d}            {s['related_retrieved']:2d}"
+        )
 
 
 if __name__ == "__main__":

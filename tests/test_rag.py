@@ -170,6 +170,63 @@ def test_answer_uses_only_selected_sources(db):
     assert [s["title"] for s in result["sources"]] == ["B"]
 
 
+def test_answer_partial_keeps_sources_and_related(db):
+    add_post("A", [("a1", [1.0, 0.0])])
+
+    result = answer.answer_question(
+        "질문",
+        embed_fn=fake_embed([1.0, 0.0]),
+        chat_fn=lambda *a, **kw: (
+            '{"status": "partial", "used_refs": [1], '
+            '"answer": "게시판에 목록은 없지만 관련 경험이 있습니다."}'
+        ),
+    )
+
+    assert result["mode"] == "partial"
+    assert len(result["sources"]) == 1
+    assert len(result["related"]) == 1
+    assert result["related"][0]["title"] == "A"
+
+
+def test_answer_insufficient_keeps_related(db):
+    add_post("A", [("a1", [1.0, 0.0])])
+
+    result = answer.answer_question(
+        "질문",
+        embed_fn=fake_embed([1.0, 0.0]),
+        chat_fn=lambda *a, **kw: (
+            '{"status": "none", "used_refs": [], '
+            '"answer": "게시판에서 근거를 찾지 못했습니다"}'
+        ),
+    )
+
+    assert result["mode"] == "insufficient"
+    assert result["sources"] == []
+    assert len(result["related"]) == 1
+    assert result["related"][0]["title"] == "A"
+
+
+def test_answer_infers_status_when_missing(db):
+    add_post("A", [("a1", [1.0, 0.0])])
+
+    result = answer.answer_question(
+        "질문",
+        embed_fn=fake_embed([1.0, 0.0]),
+        chat_fn=lambda *a, **kw: '{"used_refs": [1], "answer": "답"}',
+    )
+
+    assert result["mode"] == "answer"
+
+
+def test_parse_output_normalizes_invalid_status():
+    status, used, text = answer._parse_output(
+        '{"status": "weird", "used_refs": [1], "answer": "x"}'
+    )
+    assert status == "answer"
+    assert used == [1]
+    assert text == "x"
+
+
 def test_answer_refusal_is_normalized(db):
     add_post("A", [("a1", [1.0, 0.0])])
 
@@ -181,6 +238,7 @@ def test_answer_refusal_is_normalized(db):
 
     assert result["mode"] == "insufficient"
     assert result["sources"] == []
+    assert len(result["related"]) == 1
 
 
 def test_answer_without_citation_is_insufficient(db):
@@ -194,6 +252,7 @@ def test_answer_without_citation_is_insufficient(db):
 
     assert result["mode"] == "insufficient"
     assert result["sources"] == []
+    assert len(result["related"]) == 1
 
 
 def test_answer_empty_db(db):
@@ -205,6 +264,7 @@ def test_answer_empty_db(db):
 
     assert result["mode"] == "insufficient"
     assert result["sources"] == []
+    assert result["related"] == []
 
 
 def test_api_requires_question(client):
@@ -222,6 +282,22 @@ def test_api_returns_answer(client, monkeypatch):
     data = res.get_json()
     assert data["mode"] == "answer"
     assert data["sources"][0]["title"] == "API 글"
+
+
+def test_api_partial_includes_related(client, monkeypatch):
+    add_post("API 글", [("a1", [1.0, 0.0])])
+    monkeypatch.setattr(llm, "embed", lambda texts: [[1.0, 0.0] for _ in texts])
+    monkeypatch.setattr(
+        llm,
+        "chat",
+        lambda messages, **kw: '{"status": "partial", "used_refs": [1], "answer": "관련만"}',
+    )
+
+    data = client.post("/api/rag/ask", json={"question": "질문"}).get_json()
+
+    assert data["mode"] == "partial"
+    assert data["sources"]
+    assert data["related"]
 
 
 def test_api_insufficient(client, monkeypatch):

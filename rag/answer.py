@@ -1,4 +1,12 @@
-"""검색 결과를 근거로 답변을 만든다. 근거가 약하면 LLM을 부르지 않고 거절한다."""
+"""검색 결과를 근거로 답변을 만든다.
+
+status: answer | partial | none
+- answer: 참고 글이 질문에 직접 답한다
+- partial: 관련 경험은 있지만 직접 답은 아니다
+- none: 무관하다
+
+답을 못 해도 `related`에 검색 상위 글을 남긴다.
+"""
 
 import json
 import re
@@ -9,13 +17,19 @@ from rag import retriever
 
 SYSTEM = """너는 학습 게시판 도우미다.
 - 아래 [참고] 글에 있는 내용만 근거로 답한다.
-- 참고에 없는 내용은 지어내지 말고 "게시판에서 근거를 찾지 못했습니다"라고 답한다.
-- 답변은 JSON 객체 하나로만 출력한다: {"used_refs": [1, 2], "answer": "..."}
-- used_refs에는 실제로 근거로 사용한 참고 번호만 넣는다. 근거가 없으면 [].
+- 참고에 없는 내용은 지어내지 말라.
+- 답변은 JSON 객체 하나로만 출력한다: {"status": "answer" | "partial" | "none", "used_refs": [1, 2], "answer": "..."}
+- status는 다음 기준으로 정한다.
+  - "answer": 참고 글만 읽고 질문에 **완전히** 답할 수 있다.
+  - "partial": 참고 글이 관련은 있지만 질문에 완전히 답하지는 못한다. 특히 질문이 목록·비교·일반 지식을 요구하는데 참고에 그 내용이 없으면 partial이다.
+  - "none": 참고 글이 질문과 무관하다.
+- partial일 때 answer는 "게시판에는 직접 답이 없습니다"로 시작하고, 참고에 있는 관련 내용만 요약한다.
+- used_refs에는 실제로 사용한 참고 번호만 넣는다. 없으면 [].
 - answer는 한국어로 간결하게 쓴다."""
 
 INSUFFICIENT = "게시판에서 이 질문에 답할 만한 근거를 찾지 못했습니다. 다른 키워드로 다시 질문해주세요."
 REFUSAL_MARK = "근거를 찾지 못했습니다"
+VALID_STATUS = {"answer", "partial", "none"}
 
 
 def _strip_fences(text):
@@ -27,7 +41,7 @@ def _strip_fences(text):
 
 
 def _parse_output(raw):
-    """(used_refs, answer)를 반환한다. JSON이 아니면 [참고 N] 정규식으로 폴백."""
+    """(status, used_refs, answer)를 반환한다. JSON이 아니면 [참고 N] 정규식으로 폴백."""
     text = _strip_fences(raw)
 
     try:
@@ -44,15 +58,21 @@ def _parse_output(raw):
                 continue
             if n not in used:
                 used.append(n)
+
+        status = (data.get("status") or "").strip().lower()
+        if status not in VALID_STATUS:
+            status = "answer" if used else "none"
+
         answer = (data.get("answer") or "").strip() or INSUFFICIENT
-        return used, answer
+        return status, used, answer
 
     used = []
     for n in re.findall(r"\[참고\s*(\d+)\]", text):
         n = int(n)
         if n not in used:
             used.append(n)
-    return used, text
+    status = "answer" if used else "none"
+    return status, used, text
 
 
 def build_prompt(question, results):
@@ -64,11 +84,25 @@ def build_prompt(question, results):
     return "\n\n".join(lines)
 
 
-def _insufficient(answer, max_score):
+def _related(results):
+    return [
+        {
+            "post_id": r["post_id"],
+            "title": r["title"],
+            "score": round(r["score"], 4),
+            "source_type": r["source_type"],
+            "snippet": r["text"][:120],
+        }
+        for r in results
+    ]
+
+
+def _insufficient(answer, max_score, related):
     return {
         "answer": answer or INSUFFICIENT,
         "sources": [],
         "mode": "insufficient",
+        "related": related,
         "max_score": max_score,
     }
 
@@ -79,7 +113,9 @@ def answer_question(question, *, k=None, min_score=None, embed_fn=None, chat_fn=
     max_score = round(results[0]["score"], 4) if results else 0.0
 
     if not results or results[0]["score"] < min_score:
-        return _insufficient(INSUFFICIENT, max_score)
+        return _insufficient(INSUFFICIENT, max_score, [])
+
+    related = _related(results)
 
     prompt = build_prompt(question, results)
     chat_fn = chat_fn or llm.chat
@@ -91,10 +127,13 @@ def answer_question(question, *, k=None, min_score=None, embed_fn=None, chat_fn=
         max_tokens=800,
     )
 
-    used, answer = _parse_output(raw)
+    status, used, answer = _parse_output(raw)
 
-    if not used or REFUSAL_MARK in answer:
-        return _insufficient(answer, max_score)
+    if status == "none" or not used:
+        return _insufficient(answer, max_score, related)
+
+    if status != "partial" and REFUSAL_MARK in answer:
+        return _insufficient(answer, max_score, related)
 
     sources = []
     for n in used:
@@ -111,11 +150,12 @@ def answer_question(question, *, k=None, min_score=None, embed_fn=None, chat_fn=
             )
 
     if not sources:
-        return _insufficient(answer, max_score)
+        return _insufficient(answer, max_score, related)
 
     return {
         "answer": answer,
         "sources": sources,
-        "mode": "answer",
+        "mode": status,
+        "related": related,
         "max_score": max_score,
     }

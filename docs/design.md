@@ -19,7 +19,7 @@
 | 모델 교체 | 전체 재인덱싱 | [0005](adr/0005-reindex-on-model-change.md) |
 | seed 날짜 | 절대 날짜 + load 시 shift | [0006](adr/0006-seed-date-shift.md) |
 | 청킹 | 문단·문장 경계 우선 | [0007](adr/0007-chunking-paragraph-sentence.md) |
-| RAG 답변 | 글 단위 top-k + 근거 검증 | [0008](adr/0008-rag-answer-policy.md) |
+| RAG 답변 | 글 단위 top-k + 3단계 근거 판정 | [0008](adr/0008-rag-answer-policy.md) |
 
 - 개발 LLM: Ollama `qwen3:8b`
   - thinking 기본 off (`LLM_NO_THINK=1`). 이유: ① thinking이 `max_tokens`를 먼저 소모해 빈 응답이 났고, ② RAG 답변은 검색·인용이 핵심이라 thinking 이득이 작다.
@@ -41,15 +41,15 @@ rag/document.py        글·댓글 → 문서 텍스트
 rag/chunker.py         문단·문장 청킹
 rag/indexer.py         submit() / index_post() / index_all()
 rag/retriever.py       질문 → 글 단위 top-k
-rag/answer.py          프롬프트 조립 + 답변 + 근거 검증
+rag/answer.py          프롬프트 + 3단계 판정 + related
 rag/eval.py            임계값 스윕
 rag/index.py           재인덱싱 CLI
-eval/questions.json    평가 질문 20개 (답 10 + 무관 10)
+eval/questions.json    평가 질문 22개 (답 10 + 관련 2 + 무관 10)
 scripts/eval_retrieval.py  검색 평가 CLI
 seed/generate.py       LLM으로 seed 생성
 seed/load.py           날짜 shift + 적재
 static/                목록·상세·작성·도우미
-tests/                 81개
+tests/                 86개
 docs/                  설계 · 함수 흐름 · 아키텍처 · ADR · 검증 · 백로그
 ```
 
@@ -83,12 +83,17 @@ chunks(id, post_id, chunk_index, text, embedding, model, created_at, source_type
 
 ```json
 {
-  "answer": "문맥 교환 비용은 ...",
-  "sources": [{"post_id": "...", "title": "...", "score": 0.756, "source_type": "post", "snippet": "..."}],
-  "mode": "answer",
-  "max_score": 0.756
+  "answer": "게시판에는 직접 답이 없습니다. 참고 1에서 Quick Sort는 ...",
+  "mode": "partial",
+  "sources": [{"post_id": "...", "title": "시간복잡도 분석 실수 사례", "score": 0.566, "source_type": "comment", "snippet": "..."}],
+  "related": [{"post_id": "...", "title": "시간복잡도 분석 실수 사례", "score": 0.566, "source_type": "comment", "snippet": "..."}],
+  "max_score": 0.566
 }
 ```
+
+- `mode`: `answer`(직접 답) / `partial`(관련만) / `insufficient`(근거 없음)
+- `sources`: 모델이 실제로 사용한 근거
+- `related`: 검색 상위 글 (답을 못 해도 표시)
 
 오류: 400(입력), 404(없는 글), 502(답변 생성 실패), 501(미구현 Agent).
 
@@ -112,10 +117,11 @@ chunks(id, post_id, chunk_index, text, embedding, model, created_at, source_type
 
 1. 질문 임베딩 → 코사인 유사도
 2. 글 단위로 묶어 대표 청크 1개씩, 상위 `TOP_K`(3) 글
-3. 최고 점수 < `MIN_SIMILARITY`(0.55) → LLM 없이 근거 부족 응답
+3. 최고 점수 < `MIN_SIMILARITY`(0.55) → LLM 없이 근거 부족
 4. 참고 번호를 붙여 프롬프트 조립 → `llm.chat()`
-5. LLM은 `{"used_refs": [...], "answer": "..."}` JSON으로 응답
-6. `used_refs`가 없거나 거절 문구가 있으면 `insufficient`로 정규화
+5. LLM은 `{"status", "used_refs", "answer"}` JSON으로 응답
+6. `none`/`used_refs` 없음 → `insufficient`, `related`는 유지
+7. `partial`은 "게시판에는 직접 답이 없습니다" + 관련 내용, `answer`는 직접 답
 
 ## 8. MCP / Agent (Day 4~5 예정)
 
@@ -136,9 +142,9 @@ chunks(id, post_id, chunk_index, text, embedding, model, created_at, source_type
 
 ## 10. 평가
 
-- `eval/questions.json`: 답이 있는 질문 10 + 무관한 질문 10
-- `scripts/eval_retrieval.py`: hit@1/hit@3, threshold별 false refusal/answer
-- 결과: hit@1 9/10, hit@3 10/10, 무관 최고 0.529 → **0.55에서 오류 0**
+- `eval/questions.json`: 답 10 + 관련 2 + 무관 10 = 22문항
+- `scripts/eval_retrieval.py`: hit@1/hit@3, threshold별 false refusal/answer, related retrieved
+- 결과: answerable hit@1 9/10, hit@3 10/10, 무관 최고 0.529 → **0.55에서 오류 0**
 - `MIN_SIMILARITY`는 0.35에서 0.55로 보정. 문항이 적어 과적합 위험은 있다.
 - **리랭커는 보류**: hit@3가 10/10이라 재정렬 이득이 없다. 코퍼스가 커져 hit@3가 떨어지면 도입한다.
 

@@ -45,13 +45,25 @@
 
 ### 임계값 보정과 구조화 출력 (2026-12-12)
 
-- `eval/questions.json` 20문항(답 10, 무관 10), `scripts/eval_retrieval.py`로 평가
+- `eval/questions.json` 22문항(답 10, 관련 2, 무관 10), `scripts/eval_retrieval.py`로 평가
 - answerable: hit@1 9/10, hit@3 10/10, 최저 점수 0.624
 - unanswerable: 최고 점수 0.529
 - threshold 0.55에서 false refusal 0, false answer 0 → `MIN_SIMILARITY` 0.35 → 0.55
 - 구조화 출력(`{"used_refs": [...], "answer": "..."}`) 도입, JSON 파싱 실패 시 `[참고 N]` 폴백
 - 리랭커는 도입하지 않음: hit@3 10/10이라 검색이 병목이 아니다
 - 테스트 **81개 통과**
+
+### 관련 글과 3단계 판정 (2026-12-12)
+
+- 질문: "O(nlogn)인 알고리즘 알려줘"
+  - 검색 top-1: `0.566 [comment] 시간복잡도 분석 실수 사례`
+  - 처음엔 모델이 `answer`로 분류 → "Quick Sort는 평균 O(n log n)이지만 최악 O(n^2)"만 답함
+  - 프롬프트에 "목록·비교·일반 지식을 요구하는데 참고에 없으면 partial"을 명시
+  - 수정 후: `mode=partial`, `sources=2`, `related=3`
+  - 답변: "게시판에는 직접 답이 없습니다. 참고 1에서 Quick Sort는 ..."
+- API에 `related` 추가: 답을 못 해도 검색 상위 글을 보여준다.
+- eval 22문항(답 10, 관련 2, 무관 10): answerable hit@3 10/10, related hit@3 2/2, unrelated 최고 0.529, 0.55에서 오류 0.
+- 테스트 **86개 통과**.
 
 ## 재현 방법
 

@@ -61,17 +61,19 @@
 
         out.innerHTML = `<div class="answer">${esc(data.answer)}</div>`;
 
-        if (!data.sources || !data.sources.length) {
+        const items = data.related || data.sources || [];
+        if (!items.length) {
           sources.className = 'sources empty';
           sources.textContent = '참고 게시글 없음';
           return;
         }
 
+        const used = new Set((data.sources || []).map((s) => s.post_id));
         sources.className = 'sources';
-        sources.innerHTML = data.sources.map((s, i) => `
+        sources.innerHTML = items.map((s, i) => `
           <div class="comment">
             <a href="/post.html?id=${s.post_id}">[참고 ${i + 1}] ${esc(s.title)}</a>
-            <span class="meta">${s.source_type === 'comment' ? '댓글' : '본문'} · ${s.score.toFixed(3)}</span>
+            <span class="meta">${s.source_type === 'comment' ? '댓글' : '본문'} · ${s.score.toFixed(3)}${used.has(s.post_id) ? ' · 사용됨' : ''}</span>
             <div class="meta">${esc(s.snippet)}…</div>
           </div>`).join('');
       } finally {
