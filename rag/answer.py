@@ -1,11 +1,7 @@
 """검색 결과를 근거로 답변을 만든다.
 
-status: answer | partial | none
-- answer: 참고 글이 질문에 직접 답한다
-- partial: 관련 경험은 있지만 직접 답은 아니다
-- none: 무관하다
-
-답을 못 해도 `related`에 검색 상위 글을 남긴다.
+- 1콜: 모델이 답변과 used_refs를 함께 낸다.
+- 2콜(RAG_GRADE): 분류 콜로 direct/case를 나누고, 답변에는 direct만 넣는다.
 """
 
 import json
@@ -13,7 +9,7 @@ import re
 
 import config
 import llm
-from rag import retriever
+from rag import grade, retriever
 
 SYSTEM = """너는 학습 게시판 도우미다.
 - 아래 [참고] 글에 있는 내용만 근거로 답한다.
@@ -31,8 +27,22 @@ SYSTEM = """너는 학습 게시판 도우미다.
 - answer는 한국어로 간결하게 쓴다."""
 
 INSUFFICIENT = "게시판에서 이 질문에 답할 만한 근거를 찾지 못했습니다. 다른 키워드로 다시 질문해주세요."
+NO_DIRECT = "게시판에는 직접 답이 없습니다. 관련 사례만 있습니다."
 REFUSAL_MARK = "근거를 찾지 못했습니다"
 VALID_STATUS = {"answer", "partial", "none"}
+
+VOICE_REPLACEMENTS = (
+    ("할 계획이며", "할 계획이라고 하며"),
+    ("할 예정이며", "할 예정이라고 하며"),
+    ("할 계획이고", "할 계획이라고 하고"),
+    ("할 예정이고", "할 예정이라고 하고"),
+    ("할 계획입니다", "할 계획이라고 합니다"),
+    ("할 예정입니다", "할 예정이라고 합니다"),
+    ("검토 중이며", "검토 중이라고 하며"),
+    ("검토 중입니다", "검토 중이라고 합니다"),
+    ("저는", "그 글의 작성자는"),
+    ("우리 팀은", "그 글의 작성자 측은"),
+)
 
 
 def _strip_fences(text):
@@ -78,20 +88,6 @@ def _parse_output(raw):
     return status, used, text
 
 
-VOICE_REPLACEMENTS = (
-    ("할 계획이며", "할 계획이라고 하며"),
-    ("할 예정이며", "할 예정이라고 하며"),
-    ("할 계획이고", "할 계획이라고 하고"),
-    ("할 예정이고", "할 예정이라고 하고"),
-    ("할 계획입니다", "할 계획이라고 합니다"),
-    ("할 예정입니다", "할 예정이라고 합니다"),
-    ("검토 중이며", "검토 중이라고 하며"),
-    ("검토 중입니다", "검토 중이라고 합니다"),
-    ("저는", "그 글의 작성자는"),
-    ("우리 팀은", "그 글의 작성자 측은"),
-)
-
-
 def _attribute_voice(text):
     """참고 글의 1인칭 계획을 답변자의 계획처럼 읽히지 않게 귀속한다."""
     for old, new in VOICE_REPLACEMENTS:
@@ -121,17 +117,26 @@ def _related(results):
     ]
 
 
-def _insufficient(answer, max_score, related):
+def _insufficient(answer, max_score, related, cases=()):
     return {
         "answer": answer or INSUFFICIENT,
         "sources": [],
         "mode": "insufficient",
         "related": related,
+        "cases": list(cases),
         "max_score": max_score,
     }
 
 
-def answer_question(question, *, k=None, min_score=None, embed_fn=None, chat_fn=None):
+def answer_question(
+    question,
+    *,
+    k=None,
+    min_score=None,
+    embed_fn=None,
+    chat_fn=None,
+    grade_fn=None,
+):
     min_score = config.MIN_SIMILARITY if min_score is None else min_score
     results = retriever.search(question, k=k, embed_fn=embed_fn)
     max_score = round(max((r["score"] for r in results), default=0.0), 4)
@@ -140,8 +145,27 @@ def answer_question(question, *, k=None, min_score=None, embed_fn=None, chat_fn=
         return _insufficient(INSUFFICIENT, max_score, [])
 
     related = _related(results)
+    cases = []
+    answer_results = results
 
-    prompt = build_prompt(question, results)
+    if grade.enabled():
+        graded = grade.grade_refs(question, results, chat_fn=grade_fn)
+        direct = [results[i - 1] for i in graded["direct"]]
+        cases = [results[i - 1] for i in graded["case"]]
+
+        if not direct:
+            return {
+                "answer": NO_DIRECT,
+                "sources": [],
+                "mode": "partial",
+                "related": related,
+                "cases": cases,
+                "max_score": max_score,
+            }
+
+        answer_results = direct
+
+    prompt = build_prompt(question, answer_results)
     chat_fn = chat_fn or llm.chat
     raw = chat_fn(
         [
@@ -155,15 +179,15 @@ def answer_question(question, *, k=None, min_score=None, embed_fn=None, chat_fn=
     answer = _attribute_voice(answer)
 
     if status == "none" or not used:
-        return _insufficient(answer, max_score, related)
+        return _insufficient(answer, max_score, related, cases)
 
     if status != "partial" and REFUSAL_MARK in answer:
-        return _insufficient(answer, max_score, related)
+        return _insufficient(answer, max_score, related, cases)
 
     sources = []
     for n in used:
-        if 1 <= n <= len(results):
-            r = results[n - 1]
+        if 1 <= n <= len(answer_results):
+            r = answer_results[n - 1]
             sources.append(
                 {
                     "post_id": r["post_id"],
@@ -175,12 +199,13 @@ def answer_question(question, *, k=None, min_score=None, embed_fn=None, chat_fn=
             )
 
     if not sources:
-        return _insufficient(answer, max_score, related)
+        return _insufficient(answer, max_score, related, cases)
 
     return {
         "answer": answer,
         "sources": sources,
         "mode": status,
         "related": related,
+        "cases": cases,
         "max_score": max_score,
     }

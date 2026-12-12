@@ -25,6 +25,8 @@ MOCK_LLM = os.getenv("MOCK_LLM", "0") == "1"
 # --- RAG ---
 TOP_K = int(os.getenv("TOP_K", "3"))
 MIN_SIMILARITY = float(os.getenv("MIN_SIMILARITY", "0.55"))
+# direct/case 분류를 별도 호출로 할지: auto | on | off
+RAG_GRADE = os.getenv("RAG_GRADE", "auto")
 
 # --- 청킹 ---
 CHUNK_TARGET = int(os.getenv("CHUNK_TARGET", "500"))

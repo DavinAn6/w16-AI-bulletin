@@ -84,12 +84,18 @@ app.api_rag_ask()
    │  ├─ RRF(1/(60+rank)) 융합
    │  └─ 글 단위 대표 청크 top-k
    ├─ max_score < MIN_SIMILARITY   → 근거 부족 (LLM 호출 없음)
-   ├─ build_prompt()                [참고 1..k] + 질문
+   ├─ RAG_GRADE=on?
+   │  ├─ grade.grade_refs()        direct/case 분류 (제목+100자)
+   │  ├─ 계획 표현은 case로 강등
+   │  ├─ direct 없음 → partial + cases
+   │  └─ direct만 남김
+   ├─ build_prompt(direct)          [참고 1..m] + 질문
    ├─ llm.chat(max_tokens=800)      JSON {"status","used_refs","answer"}
    ├─ _parse_output()               status/used/answer, JSON 폴백
-   ├─ status none/used 없음 → insufficient + related
-   └─ answer/partial → sources + related
-   ← 200 { answer, sources, mode, max_score }
+   ├─ _attribute_voice()            1인칭 계획 귀속
+   ├─ status none/used 없음 → insufficient + related/cases
+   └─ answer/partial → sources + related + cases
+   ← 200 { answer, sources, mode, related, cases, max_score }
      실패 시 502
 ```
 
@@ -208,6 +214,12 @@ python seed/load.py --reset
 | `bm25.strip_particle(token)` | 토큰 | 토큰 | 조사 제거 |
 | `bm25.tokenize(text)` | 텍스트 | 토큰 목록 | 불용어 제거 |
 | `bm25.scores(query, docs, docs_tokens)` | 질문·문서 | BM25 점수 | 전수 계산 |
+| `grade.enabled()` | — | bool | RAG_GRADE/모델 위치 |
+| `grade._format(question, results)` | 질문·결과 | 분류 프롬프트 | 제목+100자 |
+| `grade._valid(values, n)` | 값 목록 | 인덱스 목록 | "참고 1" 파싱 |
+| `grade._parse(raw, n)` | LLM 출력 | `(direct, case)` | 실패 시 전체 direct |
+| `grade._demote_plans(direct, case, results)` | 인덱스 | 조정 인덱스 | 계획 표현 강등 |
+| `grade.grade_refs(question, results, chat_fn)` | 질문·결과 | `{direct, case}` | 분류 콜 |
 | `indexer._chunks_for(text, source_type, comment_id)` | 텍스트 | 청크 dict 목록 | — |
 | `indexer.build_chunks(post)` | 글+댓글 | 청크 dict 목록 | post + comment |
 | `indexer.index_post(post_id)` | ID | 청크 수 | 없으면 `ValueError` |
@@ -222,8 +234,8 @@ python seed/load.py --reset
 | `answer._parse_output(raw)` | LLM 출력 | `(status, used_refs, answer)` | JSON → 정규식 폴백 |
 | `answer._attribute_voice(text)` | 답변 | 답변 | 1인칭 계획 귀속 |
 | `answer._related(results)` | 결과 | related 목록 | 점수·snippet |
-| `answer._insufficient(answer, max_score, related)` | 답변·점수·관련 | 응답 dict | sources=[] |
-| `answer.answer_question(question, ...)` | 질문 | `{answer, sources, mode, related, max_score}` | 임계값·정규화 |
+| `answer._insufficient(answer, max_score, related, cases)` | 답변·점수·관련 | 응답 dict | sources=[] |
+| `answer.answer_question(question, ..., grade_fn)` | 질문 | `{answer, sources, mode, related, cases, max_score}` | 임계값·grading |
 | `eval.sweep(rows, thresholds)` | 평가 행 | 임계값별 오류 수 | — |
 
 ### `seed/`

@@ -10,6 +10,12 @@ import config  # noqa: E402
 import repo  # noqa: E402
 
 
+@pytest.fixture(autouse=True)
+def no_grading_by_default(monkeypatch):
+    """기본 테스트는 1콜로 돌린다. grading 테스트만 on으로 바꾼다."""
+    monkeypatch.setattr(config, "RAG_GRADE", "off")
+
+
 @pytest.fixture()
 def db(tmp_path, monkeypatch):
     """테스트마다 임시 SQLite 파일을 쓰고, 끝나면 사라진다."""

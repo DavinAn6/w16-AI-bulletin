@@ -246,6 +246,103 @@ def test_voice_keeps_normal_text():
     assert answer._attribute_voice("NTP를 사용합니다.") == "NTP를 사용합니다."
 
 
+def test_grading_sends_only_direct_refs(db, monkeypatch):
+    add_post("정답 글", [("a1", [1.0, 0.0])])
+    add_post("사례 글", [("b1", [0.9, 0.1])])
+    monkeypatch.setattr(config, "RAG_GRADE", "on")
+
+    captured = {}
+
+    def grade_fn(messages, **kw):
+        return '{"direct": [1], "case": [2]}'
+
+    def chat_fn(messages, **kw):
+        captured["prompt"] = messages[1]["content"]
+        return '{"status": "answer", "used_refs": [1], "answer": "답"}'
+
+    result = answer.answer_question(
+        "질문",
+        embed_fn=fake_embed([1.0, 0.0]),
+        grade_fn=grade_fn,
+        chat_fn=chat_fn,
+    )
+
+    assert "정답 글" in captured["prompt"]
+    assert "사례 글" not in captured["prompt"]
+    assert [s["title"] for s in result["sources"]] == ["정답 글"]
+    assert [c["title"] for c in result["cases"]] == ["사례 글"]
+
+
+def test_grading_no_direct_returns_partial(db, monkeypatch):
+    add_post("사례 글", [("a1", [1.0, 0.0])])
+    monkeypatch.setattr(config, "RAG_GRADE", "on")
+    called = []
+
+    def grade_fn(messages, **kw):
+        return '{"direct": [], "case": [1]}'
+
+    def chat_fn(*args, **kw):
+        called.append(1)
+        return "x"
+
+    result = answer.answer_question(
+        "질문",
+        embed_fn=fake_embed([1.0, 0.0]),
+        grade_fn=grade_fn,
+        chat_fn=chat_fn,
+    )
+
+    assert result["mode"] == "partial"
+    assert result["sources"] == []
+    assert len(result["cases"]) == 1
+    assert called == []
+
+
+def test_grading_off_uses_all_refs(db, monkeypatch):
+    add_post("A", [("a1", [1.0, 0.0])])
+    add_post("B", [("b1", [0.9, 0.1])])
+    monkeypatch.setattr(config, "RAG_GRADE", "off")
+
+    captured = {}
+
+    def grade_fn(*args, **kw):
+        raise AssertionError("grade should not be called")
+
+    def chat_fn(messages, **kw):
+        captured["prompt"] = messages[1]["content"]
+        return '{"status": "answer", "used_refs": [1, 2], "answer": "답"}'
+
+    result = answer.answer_question(
+        "질문",
+        embed_fn=fake_embed([1.0, 0.0]),
+        grade_fn=grade_fn,
+        chat_fn=chat_fn,
+    )
+
+    assert "A" in captured["prompt"] and "B" in captured["prompt"]
+    assert result["cases"] == []
+
+
+def test_api_grading(client, monkeypatch):
+    add_post("정답 글", [("a1", [1.0, 0.0])])
+    add_post("사례 글", [("b1", [0.9, 0.1])])
+    monkeypatch.setattr(config, "RAG_GRADE", "on")
+    monkeypatch.setattr(llm, "embed", lambda texts: [[1.0, 0.0] for _ in texts])
+
+    def fake_chat(messages, **kw):
+        if "검색 결과를 분류" in messages[0]["content"]:
+            return '{"direct": [1], "case": [2]}'
+        return '{"status": "answer", "used_refs": [1], "answer": "답"}'
+
+    monkeypatch.setattr(llm, "chat", fake_chat)
+
+    data = client.post("/api/rag/ask", json={"question": "질문"}).get_json()
+
+    assert data["mode"] == "answer"
+    assert [s["title"] for s in data["sources"]] == ["정답 글"]
+    assert [c["title"] for c in data["cases"]] == ["사례 글"]
+
+
 def test_answer_refusal_is_normalized(db):
     add_post("A", [("a1", [1.0, 0.0])])
 

@@ -34,7 +34,6 @@
 | eval 50문항+ | 임계값 과적합 우려 | 현재 23문항 | [ADR-0008](adr/0008-rag-answer-policy.md) |
 | 소스 정밀도 평가 (avoid) | 혼동 질문 발견 | 지금은 hit@3만 보고 오탐은 안 본다 | — |
 | 생성 품질 eval (말투·귀속) | 답변 품질 문제 발견 | 지금 eval은 검색만 본다. 1콜/2콜 비교에 쓴다 | [ADR-0010](adr/0010-answer-voice-attribution.md) |
-| 2콜 relevance grading (`RAG_GRADE`) | 사례 혼입 반복 또는 모델 교체 | 8B의 `used_refs` 자기 신고가 불안정. 스니펫 분류로 +15% | [ADR-0010](adr/0010-answer-voice-attribution.md) |
 | 한국어 FTS/trigram | 정확 키워드 검색 필요 | 현재 `LIKE` | [ADR-0001](adr/0001-sqlite-over-postgres.md) |
 | ANN(HNSW) / pgvector | 수만 청크 | 87청크는 전수 비교가 더 정확 | [ADR-0001](adr/0001-sqlite-over-postgres.md) |
 | 큐 + 워커 | 동시 쓰기/대규모 | 34개엔 과함 | [ADR-0004](adr/0004-sync-indexing-separate-transaction.md) |
@@ -70,3 +69,4 @@
 - Day 2: LLM 단일 통로 + 청킹/임베딩/인덱싱 (87청크)
 - Day 3: RAG 검색·답변·출처, 구조화 출력, eval 23문항, 임계값 0.55
 - Day 3 추가: 하이브리드 검색(Dense+BM25+RRF), WAL, 3단계 판정
+- Day 3 추가: 2콜 direct/case grading (`RAG_GRADE`)
