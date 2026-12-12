@@ -55,9 +55,31 @@
         <div id="summary" style="margin-top:12px"></div>
       `;
 
-      document.getElementById('summarize').onclick = () => {
-        document.getElementById('summary').innerHTML =
-          '<p class="empty">게시글 AI 요약은 Day 3에 연결됩니다. (/api/rag/ask)</p>';
+      document.getElementById('summarize').onclick = async () => {
+        const button = document.getElementById('summarize');
+        const box = document.getElementById('summary');
+        button.disabled = true;
+        box.innerHTML = '<p class="empty">요약 중…</p>';
+
+        try {
+          const res = await fetch('/api/tools/summarize_thread', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ arguments: { post_id: id, scope: 'all' } }),
+          });
+          const data = await res.json().catch(() => ({}));
+
+          if (!res.ok || !data.ok) {
+            const message = (data.error && data.error.message) || '요약에 실패했습니다.';
+            box.innerHTML = `<p class="empty">${esc(message)}</p>`;
+            return;
+          }
+
+          box.innerHTML =
+            `<div class="answer" style="white-space:pre-wrap">${esc(data.result.summary)}</div>`;
+        } finally {
+          button.disabled = false;
+        }
       };
 
       document.getElementById('comments').innerHTML = p.comments.length

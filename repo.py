@@ -209,9 +209,15 @@ def replace_chunks(post_id, chunks):
             )
 
 
-def all_chunks(tag=None, days=None, include_ai_tags=False):
+def all_chunks(tag=None, days=None, include_ai_tags=False, keyword=None):
     clauses, params = [], []
 
+    if keyword:
+        clauses.append(
+            "(instr(lower(p.title), lower(?)) > 0 "
+            "OR instr(lower(p.body), lower(?)) > 0)"
+        )
+        params.extend([keyword, keyword])
     if tag is not None:
         if include_ai_tags:
             clauses.append(

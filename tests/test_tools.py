@@ -70,6 +70,7 @@ def test_list_tools_exposes_schema():
     assert tools["search_posts"]["inputSchema"]["required"] == ["query"]
     assert "tag" in tools["search_posts"]["inputSchema"]["properties"]
     assert "days" in tools["search_posts"]["inputSchema"]["properties"]
+    assert "keyword" in tools["search_posts"]["inputSchema"]["properties"]
     assert "handler" not in tools["search_posts"]
 
 
@@ -156,7 +157,7 @@ def test_search_posts_returns_candidates(monkeypatch):
     monkeypatch.setattr(
         handlers.retriever,
         "search",
-        lambda query, k, tag=None, days=None, include_ai_tags=False: [
+        lambda query, k, tag=None, days=None, include_ai_tags=False, keyword=None: [
             {
                 "post_id": "p1",
                 "title": "문맥 교환",
@@ -184,6 +185,18 @@ def test_search_posts_filters_by_tag(db, monkeypatch):
 
     assert result["ok"] is True
     assert [r["title"] for r in result["result"]["results"]] == ["os 글"]
+
+
+def test_search_posts_keyword_filters_title_or_body(db, monkeypatch):
+    monkeypatch.setattr(llm, "embed", lambda texts: [[1.0, 0.0] for _ in texts])
+    add_post("문맥 교환 정리", ["os"], [1.0, 0.0])
+    add_post("네트워크 정리", ["network"], [1.0, 0.0])
+
+    result = registry.run(
+        "search_posts", {"query": "q", "keyword": "문맥", "limit": 5}
+    )
+
+    assert [r["title"] for r in result["result"]["results"]] == ["문맥 교환 정리"]
 
 
 def test_search_posts_normalizes_tag(db, monkeypatch):

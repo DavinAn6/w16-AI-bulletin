@@ -51,6 +51,7 @@ def search_posts(args):
         tag=tag,
         days=args.get("days"),
         include_ai_tags=args.get("include_ai_tags", False),
+        keyword=args.get("keyword"),
     )
     return {"count": len(results), "results": [_candidate(r) for r in results]}
 

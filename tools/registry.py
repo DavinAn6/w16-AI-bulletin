@@ -27,11 +27,12 @@ _CALLS = deque(maxlen=100)
 
 TOOLS = {
     "search_posts": {
-        "description": "게시판 글을 의미 기반으로 검색해 관련 글 후보를 찾는다. 중복 판정에는 쓰지 않는다.",
+        "description": "게시판 글을 키워드·태그·기간·의미로 검색해 관련 글 후보를 찾는다. 중복 판정에는 쓰지 않는다.",
         "input_schema": {
             "type": "object",
             "properties": {
                 "query": {"type": "string", "minLength": 1, "maxLength": 200},
+                "keyword": {"type": "string", "minLength": 1, "maxLength": 100},
                 "tag": {"type": "string", "minLength": 1, "maxLength": 30},
                 "days": {
                     "type": "integer",

@@ -161,7 +161,7 @@
 - `summarize_thread(scope=all)` → 본문 + 댓글 요약
 - AI 태그: 글 저장 시 `post_ai_tags` 생성, 표시 태그와 분리
 - `search_posts`/`detect_duplicate` 설명에 서로의 용도가 아님을 명시 (Agent 선택 보조)
-- 테스트 **155개 통과** (tool 32개 + AI 태그 6개 + 요약 범위 3개 추가)
+- 테스트 **156개 통과** (tool 33개 + AI 태그 6개 + 요약 범위 3개 추가)
 - 문서 검사 109개 OK
 
 ### AI 태그 파생 데이터 (2026-12-12)
@@ -173,6 +173,16 @@
 - `search_posts(tag=..., include_ai_tags=true)`로만 검색에 사용
 - 기존 글 재생성: `scripts/backfill_ai_tags.py`
 - 테스트 6개: 저장/실패 허용/표시 분리/필터/boolean 검증/API 생성
+
+### Day 4 보강: 키워드 검색 + AI 요약 버튼 (2026-12-12)
+
+- 과제의 `search_posts` "키워드, 태그, 기간" 요구에 맞춰 `keyword` 인자 추가
+  - 검색 전에 title/body 부분 문자열로 후보를 제한한 뒤 Dense 순위
+  - `keyword="문맥"` → "문맥 교환 정리"만 반환
+- 게시글 상세의 AI 요약 버튼을 `summarize_thread(post_id, scope="all")`에 연결
+  - placeholder "Day 3에 연결됩니다" 제거
+- 테스트 **156개 통과** (tool 33개)
+- 문서 검사 109개 OK
 
 ### 제목 명시 글 요약 (2026-12-12)
 

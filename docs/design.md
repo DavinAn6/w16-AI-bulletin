@@ -64,7 +64,7 @@ scripts/backfill_ai_tags.py  AI 태그 재생성
 seed/generate.py       LLM으로 seed 생성
 seed/load.py           날짜 shift + 적재
 static/                목록·상세·작성·도우미 (common.js 공용)
-tests/                 155개
+tests/                 156개
 docs/                  설계 · 함수 흐름 · 아키텍처 · ADR · 검증 · 백로그
 ```
 
@@ -161,8 +161,9 @@ post_ai_tags(post_id, tag, model, created_at)
 - 응답: `{ok:true, tool, result}` 또는 `{ok:false, tool, error:{code,message,details}}`
 - 에러 코드: `UNKNOWN_TOOL`, `INVALID_ARGUMENTS`, `POST_NOT_FOUND`, `LLM_BAD_OUTPUT`, `TOOL_FAILED`
 - 로그: deque(100) + stdout, `GET /api/tools/logs`
-- `search_posts`: `tag`·`days`가 있으면 검색 전에 태그·기간으로 청크를 제한. `include_ai_tags=true`면 AI 태그도 필터에 포함
+- `search_posts`: `keyword`·`tag`·`days`가 있으면 검색 전에 해당 조건으로 청크를 제한. `include_ai_tags=true`면 AI 태그도 필터에 포함
 - `search_posts`와 `detect_duplicate`는 분리 유지. 설명에 "중복 판정 아님/일반 검색 아님"을 명시해 Agent 선택을 돕는다.
+- 게시글 상세의 AI 요약 버튼은 `summarize_thread(post_id, scope="all")`을 호출한다.
 - `detect_duplicate`: `DUPLICATE_THRESHOLD`(0.80) 이상이면 `is_duplicate=true`, 후보는 항상 반환
 - `suggest_title`: LLM이 JSON 제목 후보를 제안, 중복 제거
 - `suggest_tags`: LLM이 JSON 태그를 제안 → `normalize_tags`로 정규화

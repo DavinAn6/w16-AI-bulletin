@@ -112,3 +112,7 @@ def test_static_pages_render(client):
     html = client.get("/assistant.html").get_data(as_text=True)
     assert "답변 근거" in html
     assert "참고 게시글" in html
+
+    post_html = client.get("/post.html").get_data(as_text=True)
+    assert "/api/tools/summarize_thread" in post_html
+    assert "Day 3에 연결됩니다" not in post_html

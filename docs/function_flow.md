@@ -132,7 +132,7 @@ app.api_run_tool(name)
    ├─ TOOLS[name] 확인               없으면 UNKNOWN_TOOL
    ├─ validate_arguments()           필수·타입·범위·미지 인자
    ├─ handler(args)
-   │  ├─ search_posts → retriever.search(tag, days, include_ai_tags)
+   │  ├─ search_posts → retriever.search(tag, days, keyword, include_ai_tags)
    │  ├─ get_post → repo.get_post()
    │  ├─ detect_duplicate → retriever.search() + config.DUPLICATE_THRESHOLD
    │  ├─ suggest_title → llm.chat() + _parse_titles()
@@ -242,7 +242,7 @@ python scripts/check_docs.py
 | `repo.title_exists(title)` | 제목 | bool | seed 중복 판정 |
 | `repo.add_comment(post_id, author, body)` | 댓글 | dict / None | 글 없으면 None |
 | `repo.replace_chunks(post_id, chunks)` | 청크 | — | delete+insert, 멱등 |
-| `repo.all_chunks(tag, days, include_ai_tags)` | 태그·기간 | 청크 목록 | 작성자 태그 또는 AI 태그 |
+| `repo.all_chunks(tag, days, include_ai_tags, keyword)` | 태그·기간·키워드 | 청크 목록 | 작성자/AI 태그, 기간, title/body 포함 |
 | `repo.weekly_stats(days)` | 기간 | 글·댓글 수, top tags | `Counter` |
 | `repo.replace_ai_tags(post_id, tags, model)` | 글·태그 | — | delete+insert, 정규화 |
 | `repo.ai_tags_for(post_id)` | 글 ID | AI 태그 목록 | 삽입 순서 |
@@ -283,7 +283,7 @@ python scripts/check_docs.py
 | `indexer.index_all(missing_only)` | bool | 총 청크 수 | — |
 | `indexer.submit(post_id)` | ID | 청크 수 | 동기, 큐 교체 지점 |
 | `retriever._dot(a, b)` | 벡터 2개 | 유사도 | L2 정규화 가정 |
-| `retriever.search(question, k, embed_fn, tag, days, include_ai_tags)` | 질문 | 글 단위 결과 | Dense 단일 순위, 태그·기간·AI 태그 필터 |
+| `retriever.search(question, k, embed_fn, tag, days, include_ai_tags, keyword)` | 질문 | 글 단위 결과 | Dense 단일 순위, 키워드·태그·기간·AI 태그 필터 |
 | `answer.build_prompt(question, results)` | 질문·결과 | 프롬프트 | 참고 번호 |
 | `text.strip_fences(text)` | 텍스트 | 텍스트 | ```json 제거 |
 | `answer._parse_output(raw)` | LLM 출력 | `(status, used_refs, answer)` | JSON → 정규식 폴백 |
@@ -310,7 +310,7 @@ python scripts/check_docs.py
 | `registry.call_log()` | — | 호출 목록 | 복사본 |
 | `registry.clear_call_log()` | — | — | 테스트용 |
 | `handlers._candidate(result)` | 검색 결과 | 요약 dict | snippet 160자 |
-| `handlers.search_posts(args)` | query·tag·days·include_ai_tags·limit | 결과 목록 | `retriever.search` |
+| `handlers.search_posts(args)` | query·keyword·tag·days·include_ai_tags·limit | 결과 목록 | `retriever.search` |
 | `handlers.get_post(args)` | post_id | 글+댓글 | 없으면 `POST_NOT_FOUND` |
 | `handlers.detect_duplicate(args)` | 제목·본문 | 중복 후보 | `DUPLICATE_THRESHOLD` |
 | `handlers._parse_tags(raw)` | LLM 출력 | 태그 목록 | JSON/배열 |
