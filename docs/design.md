@@ -23,6 +23,7 @@
 | 검색 | Dense 단일 (코사인) | [0012](adr/0012-dense-only-ranking.md) |
 | 답변 말투 | 1인칭 계획 귀속 | [0010](adr/0010-answer-voice-attribution.md) |
 | 참고 역할 | direct/case 분류 후 direct만 답변 | [0011](adr/0011-direct-case-grading.md) |
+| Tool | MCP 스타일 in-process registry | [0013](adr/0013-mcp-tool-registry.md) |
 
 - 개발 LLM: Ollama `qwen3:8b`
   - thinking 기본 off (`LLM_NO_THINK=1`). 이유: ① thinking이 `max_tokens`를 먼저 소모해 빈 응답이 났고, ② RAG 답변은 검색·인용이 핵심이라 thinking 이득이 작다.
@@ -49,13 +50,16 @@ rag/grade.py           direct/case 분류
 rag/answer.py          프롬프트 + 판정 + related/cases
 rag/eval.py            임계값 스윕
 rag/index.py           재인덱싱 CLI
+tools/registry.py      tool 정의·검증·실행·로그
+tools/handlers.py      tool 구현
+tools/errors.py        ToolError
 eval/questions.json    평가 질문 23개 (답 11 + 관련 2 + 무관 10)
 scripts/eval_retrieval.py 검색 평가 CLI
 scripts/check_docs.py     문서 링크·함수 카탈로그 검사
 seed/generate.py       LLM으로 seed 생성
 seed/load.py           날짜 shift + 적재
 static/                목록·상세·작성·도우미 (common.js 공용)
-tests/                 110개
+tests/                 130개
 docs/                  설계 · 함수 흐름 · 아키텍처 · ADR · 검증 · 백로그
 ```
 
@@ -84,6 +88,9 @@ chunks(id, post_id, chunk_index, text, embedding, model, created_at, source_type
 | POST | `/api/posts` | 작성 + 자동 인덱싱 | 완료 |
 | POST | `/api/posts/<id>/comments` | 댓글 + 재인덱싱 | 완료 |
 | POST | `/api/rag/ask` | 근거 기반 답변 | 완료 |
+| GET | `/api/tools` | tool 목록·스키마 | 완료 |
+| POST | `/api/tools/<name>` | tool 실행 | 완료 |
+| GET | `/api/tools/logs` | 최근 호출 로그 | 완료 |
 | POST | `/api/agent/run` | Agent 실행 | Day 5 |
 
 `/api/rag/ask` 응답:
@@ -136,11 +143,22 @@ chunks(id, post_id, chunk_index, text, embedding, model, created_at, source_type
 
 `RAG_GRADE=auto`는 로컬 LLM일 때 켜지고, 호스티드에서는 1콜과 eval로 비교한 뒤 끈다.
 
-## 8. MCP / Agent (Day 4~5 예정)
+## 8. MCP Tool / Agent
 
-- Tool 3개 이상: `search_posts`, `get_post`, `summarize_thread`, `suggest_tags`, `detect_duplicate`, `create_post_draft` 중 선택
-- 입력 검증, 구조화된 에러, 호출 로그 필수
-- Agent: 요청 유형 분류 → tool 선택 → 실행 → 결과 확인 → 반복
+### Tool (Day 4 완료)
+
+- 4개: `search_posts`, `get_post`, `detect_duplicate`, `suggest_tags`
+- 정의: `name`, `description`, `inputSchema` (JSON Schema 부분집합)
+- 검증: 필수·타입·문자열 길이·정수 범위·알 수 없는 인자
+- 응답: `{ok:true, tool, result}` 또는 `{ok:false, tool, error:{code,message,details}}`
+- 에러 코드: `UNKNOWN_TOOL`, `INVALID_ARGUMENTS`, `POST_NOT_FOUND`, `LLM_BAD_OUTPUT`, `TOOL_FAILED`
+- 로그: deque(100) + stdout, `GET /api/tools/logs`
+- `detect_duplicate`: `DUPLICATE_THRESHOLD`(0.80) 이상이면 `is_duplicate=true`, 후보는 항상 반환
+- `suggest_tags`: LLM이 JSON 태그를 제안 → `normalize_tags`로 정규화
+
+### Agent (Day 5 예정)
+
+- 요청 유형 분류 → tool 선택 → 실행 → 결과 확인 → 반복
 - 안전장치: `MAX_STEPS`, 같은 (tool, args) 반복 감지, 실패 사유 최종 답변 반영, tool 목록 표시, 실행 로그
 
 ## 9. 계획과 현황
@@ -150,7 +168,7 @@ chunks(id, post_id, chunk_index, text, embedding, model, created_at, source_type
 | 1 | 게시판 CRUD + 화면 + seed | 완료 |
 | 2 | LLM 통로 + 인덱싱 | 완료 |
 | 3 | RAG 검색 + 답변 + 출처 | 완료 |
-| 4 | MCP Tool | 예정 |
+| 4 | MCP Tool | 완료 |
 | 5 | Agent + 통합 시나리오 | 예정 |
 
 ## 10. 평가

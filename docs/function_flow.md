@@ -7,6 +7,7 @@
 | 레이어 | 파일 | 역할 |
 |---|---|---|
 | HTTP | `app.py` | 라우팅, 입력 검증, 응답 코드 |
+| Tool | `tools/*` | tool 정의·검증·실행·호출 로그 |
 | 도메인 | `rag/*`, `tags.py` | 문서 변환, 청킹, 인덱싱, 태그 정규화 |
 | 인프라 | `repo.py`, `llm.py` | SQL, LLM·임베딩 호출 |
 | 스크립트 | `seed/*`, `rag/index.py` | 배치 생성·적재·재인덱싱 |
@@ -102,10 +103,46 @@ app.api_rag_ask()
 app.api_agent_run()                 현재 501
   (예정)
   ├─ 요청 유형 분류
-  ├─ tool 선택 → tools.registry.run()
+  ├─ tools.registry.list_tools()    tool 목록
+  ├─ tools.registry.run()           tool 선택·검증·실행
   ├─ 결과를 messages에 추가
   ├─ MAX_STEPS까지 반복
   └─ { answer, tools_used, sources }
+```
+
+### Tool 목록 `GET /api/tools`
+
+```text
+app.api_list_tools()
+└─ registry.list_tools()
+   ← 200 { tools: [{name, description, inputSchema}] }
+```
+
+### Tool 실행 `POST /api/tools/<name>`
+
+```text
+app.api_run_tool(name)
+├─ JSON에서 arguments 추출
+└─ registry.run(name, arguments)
+   ├─ TOOLS[name] 확인               없으면 UNKNOWN_TOOL
+   ├─ validate_arguments()           필수·타입·범위·미지 인자
+   ├─ handler(args)
+   │  ├─ search_posts → retriever.search()
+   │  ├─ get_post → repo.get_post()
+   │  ├─ detect_duplicate → retriever.search() + config.DUPLICATE_THRESHOLD
+   │  └─ suggest_tags → llm.chat() + normalize_tags()
+   ├─ ToolError → {ok:false, error:{code,message,details}}
+   ├─ 예외 → TOOL_FAILED
+   └─ _log_call()                    deque(100) + stdout
+   ← 200 {ok:true,result} | 400/404/502 {ok:false,error}
+```
+
+### Tool 로그 `GET /api/tools/logs`
+
+```text
+app.api_tool_logs()
+└─ registry.call_log()
+   ← 200 { calls: [{at, tool, arguments, ok, error, duration_ms}] }
 ```
 
 ## 2. 배치 흐름
@@ -175,6 +212,9 @@ python scripts/check_docs.py
 | `app.api_get_post(post_id)` | 경로 | 200 글 / 404 | `repo.get_post` |
 | `app.api_create_post()` | JSON | 201 글 / 400 | `repo.create_post`, `indexer.submit` |
 | `app.api_add_comment(post_id)` | JSON | 201 댓글 / 400·404 | `repo.add_comment`, `indexer.submit` |
+| `app.api_list_tools()` | — | 200 tool 목록 | `registry.list_tools` |
+| `app.api_tool_logs()` | — | 200 호출 로그 | `registry.call_log` |
+| `app.api_run_tool(name)` | 경로·JSON | 200 / 400·404·502 | `registry.run` |
 | `app.api_rag_ask()` | JSON | 200 답변 / 400·502 | `answer.answer_question` |
 | `app.api_agent_run()` | JSON | 501 (Day 5) | — |
 | `app.main()` | — | 서버 실행 | `repo.init_db`, `app.run(5001)` |
@@ -240,6 +280,26 @@ python scripts/check_docs.py
 | `answer._insufficient(answer, max_score, related, cases)` | 답변·점수·관련 | 응답 dict | sources=[] |
 | `answer.answer_question(question, ..., grade_fn)` | 질문 | `{answer, sources, mode, related, cases, max_score}` | 임계값·grading |
 | `eval.sweep(rows, thresholds)` | 평가 행 | 임계값별 오류 수 | — |
+
+### `tools/`
+
+| 함수 | 입력 | 출력 | 비고 |
+|---|---|---|---|
+| `registry.list_tools()` | — | tool 정의 목록 | handler 제외, `inputSchema` |
+| `registry._validate_value(name, spec, value)` | 필드·스펙·값 | 검증된 값 | 타입·길이·범위 |
+| `registry.validate_arguments(schema, arguments)` | 스키마·인자 | 정리된 인자 | 필수·미지 인자 |
+| `registry._log_call(name, arguments, response, code, started)` | 호출 정보 | — | deque(100) + stdout |
+| `registry.run(name, arguments)` | 이름·인자 | `{ok, tool, result\|error}` | 검증·실행·로그 |
+| `registry.call_log()` | — | 호출 목록 | 복사본 |
+| `registry.clear_call_log()` | — | — | 테스트용 |
+| `handlers._candidate(result)` | 검색 결과 | 요약 dict | snippet 160자 |
+| `handlers.search_posts(args)` | query·limit | 결과 목록 | `retriever.search` |
+| `handlers.get_post(args)` | post_id | 글+댓글 | 없으면 `POST_NOT_FOUND` |
+| `handlers.detect_duplicate(args)` | 제목·본문 | 중복 후보 | `DUPLICATE_THRESHOLD` |
+| `handlers._parse_tags(raw)` | LLM 출력 | 태그 목록 | JSON/배열 |
+| `handlers.suggest_tags(args)` | 제목·본문 | 태그 후보 | `llm.chat` |
+
+`ToolError(code, message, details)`는 `tools/errors.py`에 있다. registry가 이 예외를 `{ok:false, error}`로 바꾼다.
 
 ### `seed/`
 

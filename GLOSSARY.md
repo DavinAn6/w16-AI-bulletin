@@ -33,6 +33,15 @@ _Avoid_: 조회, lookup
 **Grader (분류)** — 검색 결과가 질문에 직접 답하는지(direct) 사례인지(case) 판정하는 단계.
 _Avoid_: 필터, 랭커
 
+**MCP (Model Context Protocol)** — LLM 애플리케이션에 tool·리소스를 노출하는 규약. 이 프로젝트는 전송 계층 없이 스키마만 MCP 스타일로 맞췄다.
+_Avoid_: 플러그인 API
+
+**Tool** — Agent가 호출할 수 있는 함수. 이름·설명·`inputSchema`를 가진다.
+_Avoid_: API, 엔드포인트
+
+**inputSchema** — Tool 인자의 JSON Schema. registry가 이 스키마로 타입·필수·범위를 검증한다.
+_Avoid_: 파라미터 목록
+
 ## AI 기능
 
 **Tool** — 모델이 호출을 요청하고 서버가 실행하는 함수. 모델은 실행하지 않는다.

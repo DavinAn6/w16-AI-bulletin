@@ -15,6 +15,11 @@ flowchart LR
   A --> G[rag/grade.py]
   A --> T[rag/retriever.py]
   T --> R
+  F --> TR[tools/registry.py]
+  TR --> TH[tools/handlers.py]
+  TH --> T
+  TH --> R
+  TH --> L
   I --> L[llm.py]
   G --> L
   T --> L
@@ -28,6 +33,7 @@ flowchart LR
 - SQL은 `repo.py`만 만진다 (테스트의 마이그레이션 확인 제외).
 - LLM 호출은 `llm.py`만 만진다 (seed 생성 포함).
 - 검색·프롬프트·청킹은 `rag/` 안에 둔다.
+- Tool 정의·검증은 `tools/registry.py`, 구현은 `tools/handlers.py`에 둔다.
 
 ## 인덱싱 흐름 (Day 2)
 
@@ -78,6 +84,26 @@ sequenceDiagram
     L-->>F: answer
     F-->>U: answer + sources + related + cases
   end
+```
+
+## Tool 호출 흐름 (Day 4)
+
+```mermaid
+sequenceDiagram
+  participant A as Agent / HTTP
+  participant R as tools.registry
+  participant H as tools.handlers
+  participant D as SQLite
+  participant L as llm
+
+  A->>R: run(name, arguments)
+  R->>R: validate_arguments (필수·타입·범위)
+  R->>H: handler(args)
+  H->>D: repo.get_post / retriever
+  H->>L: embed / chat
+  H-->>R: result
+  R->>R: _log_call (deque + stdout)
+  R-->>A: {ok:true, result} / {ok:false, error}
 ```
 
 ## 데이터 모델

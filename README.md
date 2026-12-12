@@ -11,7 +11,7 @@
 | Day 1 | 게시판 (목록·상세·작성·댓글·태그 필터) | 완료 |
 | Day 2 | LLM 단일 통로, 문서 변환, 청킹, 임베딩, 인덱싱 | 완료 |
 | Day 3 | RAG 검색 + 답변 + 출처 + 근거 부족 응답 | 완료 |
-| Day 4 | MCP Tool 3개 이상 + 검증/에러/로그 | 예정 |
+| Day 4 | MCP Tool 3개 이상 + 검증/에러/로그 | 완료 |
 | Day 5 | Agent 루프 + 통합 시나리오 | 예정 |
 
 ## 기술 스택
@@ -25,7 +25,8 @@
 | LLM | Ollama `qwen3:8b` (개발) / Gemini (전환 가능) |
 | Embedding | `bge-m3` (1024차원) |
 | 검색 | Dense (코사인) |
-| Test | pytest (110개) |
+| Tool | MCP 스타일 in-process registry (4개) |
+| Test | pytest (130개) |
 
 ## 실행
 
@@ -59,7 +60,7 @@ ollama pull bge-m3
 ## 테스트
 
 ```bash
-.venv/bin/pytest -q     # 110 passed
+.venv/bin/pytest -q     # 130 passed
 ```
 
 테스트마다 임시 SQLite 파일을 쓰고 끝나면 사라진다. 실제 `board.db`는 바뀌지 않는다.
@@ -90,6 +91,10 @@ ai-board-helper/
 │   ├── answer.py          프롬프트 + 판정 + related/cases
 │   ├── eval.py            임계값 스윕
 │   └── index.py           재인덱싱 CLI
+├── tools/
+│   ├── registry.py        tool 정의·검증·실행·로그
+│   ├── handlers.py        tool 구현
+│   └── errors.py          구조화된 ToolError
 ├── eval/questions.json    평가 질문 23개
 ├── scripts/eval_retrieval.py  검색 평가 CLI
 ├── scripts/check_docs.py      문서 링크·함수 카탈로그 검사
@@ -98,7 +103,7 @@ ai-board-helper/
 │   ├── load.py            날짜 shift + DB 적재
 │   └── posts.json         seed 34개 (검수 완료)
 ├── static/                목록·상세·작성·도우미 (common.js 공용)
-├── tests/                 110개
+├── tests/                 130개
 └── docs/                  설계 · 함수 흐름 · 아키텍처 · ADR · 검증 · 백로그
 ```
 
@@ -111,6 +116,9 @@ ai-board-helper/
 | POST | `/api/posts` | 작성 + 자동 인덱싱 | ✅ |
 | POST | `/api/posts/<id>/comments` | 댓글 + 재인덱싱 | ✅ |
 | POST | `/api/rag/ask` | 근거 기반 답변 | ✅ |
+| GET | `/api/tools` | tool 목록·inputSchema | ✅ |
+| POST | `/api/tools/<name>` | tool 실행 | ✅ |
+| GET | `/api/tools/logs` | 최근 호출 로그 | ✅ |
 | POST | `/api/agent/run` | Agent 실행 | ⏳ Day 5 |
 
 `/api/rag/ask` 응답:
@@ -137,8 +145,8 @@ ai-board-helper/
 | 코드 | 의미 |
 |---|---|
 | 400 | 입력 검증 실패 |
-| 404 | 없는 글 |
-| 502 | 답변 생성 실패 (LLM/임베딩 오류) |
+| 404 | 없는 글 / 알 수 없는 tool |
+| 502 | 답변·tool 실행 실패 (LLM/임베딩 오류) |
 | 501 | 아직 구현되지 않은 Agent |
 
 ## 데이터
@@ -169,6 +177,35 @@ seed 34개는 **LLM 생성 후 검수**했고, load 시 **가장 최근 글이 �
 7. `partial`은 "게시판에는 직접 답이 없습니다" + 관련 내용, `answer`는 직접 답
 8. 1인칭 계획은 프롬프트 규칙으로 "~라고 합니다"에 귀속
 
+## Tool 구현 (Day 4)
+
+`tools/registry.py`가 tool 정의·검증·실행·로그를 맡는다. Agent는 이 registry를 직접 호출한다.
+
+| Tool | 입력 | 출력 |
+|---|---|---|
+| `search_posts` | `query`, `limit` | 검색 결과 (post_id, title, score, snippet) |
+| `get_post` | `post_id` | 글 + 댓글 |
+| `detect_duplicate` | `title`, `body`, `limit` | `is_duplicate`, `max_score`, 후보 |
+| `suggest_tags` | `title`, `body`, `limit` | 태그 후보 |
+
+- 검증: 필수·타입·길이·범위·알 수 없는 인자
+- 에러: `UNKNOWN_TOOL`, `INVALID_ARGUMENTS`, `POST_NOT_FOUND`, `LLM_BAD_OUTPUT`, `TOOL_FAILED`
+- 로그: 최근 100건, `GET /api/tools/logs`
+
+```bash
+curl http://localhost:5001/api/tools
+curl -X POST http://localhost:5001/api/tools/search_posts \
+  -H 'Content-Type: application/json' \
+  -d '{"arguments": {"query": "문맥 교환", "limit": 3}}'
+```
+
+응답 봉투:
+
+```json
+{"ok": true, "tool": "search_posts", "result": {"count": 3, "results": []}}
+{"ok": false, "tool": "search_posts", "error": {"code": "INVALID_ARGUMENTS", "message": "query 값이 필요합니다.", "details": {"field": "query", "reason": "required"}}}
+```
+
 ## 평가
 
 검색 품질을 `eval/questions.json` 23문항(답 11 + 관련 2 + 무관 10)으로 측정한다.
@@ -196,14 +233,17 @@ seed 34개는 **LLM 생성 후 검수**했고, load 시 **가장 최근 글이 �
 | [설계](docs/design.md) | 현재 기준 요약 (범위·구조·API·계획) |
 | [함수 흐름](docs/function_flow.md) | 요청·배치별 호출 순서와 함수 카탈로그 |
 | [아키텍처](docs/architecture.md) | Mermaid 다이어그램 |
-| [ADR](docs/adr/) | 결정의 정본 12개 (대체 포함, 대안·트레이드오프) |
+| [ADR](docs/adr/) | 결정의 정본 13개 (대체 포함, 대안·트레이드오프) |
 | [용어집](GLOSSARY.md) | 같은 것을 같은 단어로 |
 | [검증 기록](docs/verification.md) | 날짜별 테스트·수치 |
 | [백로그](docs/backlog.md) | 조건이 되면 할 일과 비범위 |
 
 ## 검증 요약
 
-- 테스트 **110개** 통과
+- 테스트 **130개** 통과
+- Tool 4개: 스키마 검증·구조화 에러·호출 로그 테스트 20개
+- `detect_duplicate`: "문맥 교환 성능..." → 0.8231, `is_duplicate=true`
+- `suggest_tags`: RAG 글 → `rag, embedding, chunk, overlap, experiment`
 - 모듈 경계 테스트: `flask`→`app.py`, `sqlite3`→`repo.py`, `openai`→`llm.py`
 - `scripts/check_docs.py`: 깨진 링크 0, 함수 카탈로그 80개 일치
 - seed 34개 / 댓글 45개 / 청크 87개
@@ -223,7 +263,10 @@ seed 34개는 **LLM 생성 후 검수**했고, load 시 **가장 최근 글이 �
 - **생성 품질 eval이 없음** — 1콜/2콜, 말투, 사례 혼입을 자동 측정하지 못함
 - 2콜 grading은 분류 호출이 추가됨 (`RAG_GRADE=auto`로 로컬에서만 켬)
 - top-3에 오탐이 1건 남음 (리랭커는 백로그)
-- MCP Tool과 Agent는 아직 없음 (Day 4~5)
+- Agent는 아직 없음 (Day 5)
+- Tool은 프로세스 안 registry라 실제 MCP 서버가 아님. 외부 클라이언트가 필요해지면 SDK로 감싼다
+- 호출 로그는 메모리(deque 100)라 재시작하면 사라짐
+- `suggest_tags`는 LLM 출력 품질에 의존하고, `detect_duplicate`의 0.80은 경고 기준임
 - 동시성: WAL + timeout으로 소규모 동시 요청은 확인. LLM 요청 큐/레이트리밋은 없음
 - 대규모 동시 쓰기, 큐 기반 인덱싱은 범위 밖 ([ADR-0004](docs/adr/0004-sync-indexing-separate-transaction.md))
 - 확장/보류 항목 전체는 [백로그](docs/backlog.md)

@@ -4,6 +4,7 @@ from flask import Flask, jsonify, request, send_from_directory
 
 import repo
 from rag import answer, indexer
+from tools import registry
 
 STATIC_DIR = Path(__file__).parent / "static"
 
@@ -100,6 +101,33 @@ def api_add_comment(post_id):
 
 
 # --- AI (Day 3 / Day 5) ---
+
+
+@app.get("/api/tools")
+def api_list_tools():
+    return jsonify({"tools": registry.list_tools()})
+
+
+@app.get("/api/tools/logs")
+def api_tool_logs():
+    return jsonify({"calls": registry.call_log()})
+
+
+@app.post("/api/tools/<name>")
+def api_run_tool(name):
+    data = request.get_json(silent=True)
+    arguments = data.get("arguments", {}) if isinstance(data, dict) else data
+    result = registry.run(name, arguments)
+
+    if result["ok"]:
+        return jsonify(result)
+
+    status = {
+        "INVALID_ARGUMENTS": 400,
+        "UNKNOWN_TOOL": 404,
+        "POST_NOT_FOUND": 404,
+    }.get(result["error"]["code"], 502)
+    return jsonify(result), status
 
 
 @app.post("/api/rag/ask")

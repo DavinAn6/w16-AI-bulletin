@@ -1,0 +1,87 @@
+"""Tool 구현. registry가 인자를 검증한 뒤 이 함수들을 호출한다."""
+
+import json
+
+import config
+import llm
+import repo
+from rag import retriever
+from rag.text import strip_fences
+from tags import normalize_tags
+from tools.errors import ToolError
+
+TAG_SYSTEM = """너는 학습 게시판의 태그 추천기다.
+제목과 본문을 읽고 태그 후보를 1~5개 제안한다.
+- 소문자, 공백 없이, # 없이
+- 본문에 실제로 등장하는 주제만
+- JSON만 출력: {"tags": ["rag", "embedding"]}"""
+
+
+def _candidate(result, snippet_len=160):
+    return {
+        "post_id": result["post_id"],
+        "title": result["title"],
+        "score": result["score"],
+        "source_type": result["source_type"],
+        "snippet": result["text"][:snippet_len],
+    }
+
+
+def search_posts(args):
+    results = retriever.search(args["query"], k=args["limit"])
+    return {"count": len(results), "results": [_candidate(r) for r in results]}
+
+
+def get_post(args):
+    post = repo.get_post(args["post_id"])
+    if post is None:
+        raise ToolError(
+            "POST_NOT_FOUND",
+            f"글을 찾을 수 없습니다: {args['post_id']}",
+            {"post_id": args["post_id"]},
+        )
+    return {"post": post}
+
+
+def detect_duplicate(args):
+    text = f"{args['title']}\n{args['body']}".strip()
+    results = retriever.search(text, k=args["limit"])
+    max_score = round(max((r["score"] for r in results), default=0.0), 4)
+    return {
+        "is_duplicate": max_score >= config.DUPLICATE_THRESHOLD,
+        "threshold": config.DUPLICATE_THRESHOLD,
+        "max_score": max_score,
+        "candidates": [_candidate(r) for r in results],
+    }
+
+
+def _parse_tags(raw):
+    text = strip_fences(raw)
+    try:
+        data = json.loads(text, strict=False)
+    except (json.JSONDecodeError, TypeError):
+        raise ToolError("LLM_BAD_OUTPUT", "태그 제안 응답을 해석하지 못했습니다.")
+
+    if isinstance(data, dict):
+        values = data.get("tags")
+    elif isinstance(data, list):
+        values = data
+    else:
+        values = None
+
+    if not isinstance(values, list):
+        raise ToolError("LLM_BAD_OUTPUT", "태그 제안 응답에 tags 배열이 없습니다.")
+    return normalize_tags(values)
+
+
+def suggest_tags(args):
+    body = args["body"] or "(없음)"
+    raw = llm.chat(
+        [
+            {"role": "system", "content": TAG_SYSTEM},
+            {"role": "user", "content": f"[제목] {args['title']}\n[본문]\n{body}"},
+        ],
+        max_tokens=150,
+    )
+    tags = _parse_tags(raw)
+    return {"tags": tags[: args["limit"]]}

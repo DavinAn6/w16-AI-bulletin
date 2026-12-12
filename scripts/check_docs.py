@@ -28,6 +28,9 @@ MODULES = {
     "index": "rag/index.py",
     "generate": "seed/generate.py",
     "load": "seed/load.py",
+    "registry": "tools/registry.py",
+    "handlers": "tools/handlers.py",
+    "errors": "tools/errors.py",
     "eval_retrieval": "scripts/eval_retrieval.py",
     "check_docs": "scripts/check_docs.py",
 }
