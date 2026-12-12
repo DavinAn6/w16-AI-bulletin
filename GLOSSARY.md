@@ -1,0 +1,45 @@
+# 용어집
+
+같은 것을 같은 단어로 부르기 위한 목록. 대화·코드·문서·발표에서 아래 표기를 쓴다.
+
+## 게시판
+
+**Post (게시글)** — 작성자가 제목·본문·태그를 붙여 올린 글.
+_Avoid_: 글, article, thread
+
+**Comment (댓글)** — 하나의 Post에 달린 짧은 글.
+_Avoid_: reply, 답글
+
+**Tag (태그)** — Post의 주제를 나타내는 짧은 키워드. 저장 시 소문자로 정규화된다.
+_Avoid_: category, label
+
+## RAG
+
+**Chunk (청크)** — RAG 검색 단위로 자른 텍스트 조각. Post 또는 Comment에서 파생된다.
+_Avoid_: 조각, 파트, segment
+
+**Embedding (임베딩)** — 텍스트를 의미 공간의 숫자 벡터로 바꾼 것. 같은 모델로 만든 것끼리만 비교한다.
+_Avoid_: 벡터값, feature
+
+**Indexing (인덱싱)** — Post/Comment를 Chunk와 Embedding으로 바꿔 저장하는 일. 파생 데이터이므로 언제든 다시 만들 수 있다.
+_Avoid_: 색인 작업, 전처리
+
+**RAG** — 검색한 근거를 프롬프트에 넣어 답하게 하는 방식. Retrieval-Augmented Generation.
+_Avoid_: 검색 AI, 지식 주입
+
+**Retrieval (검색)** — 질문 벡터와 가까운 Chunk를 찾는 단계.
+_Avoid_: 조회, lookup
+
+## AI 기능
+
+**Tool** — 모델이 호출을 요청하고 서버가 실행하는 함수. 모델은 실행하지 않는다.
+_Avoid_: 함수 호출, API
+
+**MCP** — Tool을 AI 앱과 주고받는 표준 규격. 모델과 무관하다.
+_Avoid_: 플러그인, 컨텍스트 전달
+
+**Agent** — 모델이 다음 단계를 정하고, 서버가 실행·기록하는 루프.
+_Avoid_: 봇, 자동화
+
+**Source (출처)** — 답변이 근거로 사용한 Post 또는 Comment.
+_Avoid_: 참고자료, 레퍼런스

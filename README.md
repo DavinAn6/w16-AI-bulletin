@@ -1,9 +1,30 @@
 # AI 게시판 도우미
 
-정글 AI 과정 과제 — 게시판 웹앱 위에 **RAG · MCP tool · Agent**를 붙이는 프로젝트.
+크래프톤 정글 Week 16 개인 과제. 학습 게시판을 만들고, 그 데이터를 근거로 답하는 AI 도우미(RAG, MCP, Agent)를 붙인다.
 
-- 진행 상황과 결정 사항: [`doc/2026-12-11-meeting.md`](doc/2026-12-11-meeting.md)
-- 현재 단계: **Day 1 (게시판 기본)**
+게시판은 AI 기능의 데이터 원천이 되도록 단순하게 유지한다. 목표는 게시판 자체가 아니라 RAG·MCP·Agent의 원리를 직접 구현하는 것이다.
+
+## 진행 상황
+
+| 단계 | 내용 | 상태 |
+|---|---|---|
+| Day 1 | 게시판 (목록·상세·작성·댓글·태그 필터) | 완료 |
+| Day 2 | LLM 단일 통로, 문서 변환, 청킹, 임베딩, 인덱싱 | 완료 |
+| Day 3 | RAG 검색 + 출처 + 근거 부족 응답 | 예정 |
+| Day 4 | MCP Tool 3개 이상 + 검증/에러/로그 | 예정 |
+| Day 5 | Agent 루프 + 통합 시나리오 | 예정 |
+
+## 기술 스택
+
+| 영역 | 기술 |
+|---|---|
+| Language | Python 3.14 |
+| Backend | Flask |
+| Frontend | HTML, CSS, JavaScript (fetch) |
+| Database | SQLite (`sqlite3`, ORM 없이 SQL) |
+| LLM | Ollama `qwen3:8b` (개발) / Gemini (전환 가능) |
+| Embedding | `bge-m3` (1024차원) |
+| Test | pytest (62개) |
 
 ## 실행
 
@@ -11,74 +32,125 @@
 python3 -m venv .venv
 .venv/bin/pip install -r requirements.txt
 
-cp .env.example .env      # 개발은 Ollama 기준으로 설정됨
-.venv/bin/python app.py   # http://localhost:5001
+cp .env.example .env
+
+# 로컬 모델 (최초 1회, 약 6.4GB)
+ollama pull qwen3:8b
+ollama pull bge-m3
+
+# seed 적재 + 인덱싱
+.venv/bin/python seed/load.py --reset
+.venv/bin/python -m rag.index --all
+
+# 실행
+.venv/bin/python app.py
 ```
 
-DB는 `board.db` (SQLite)에 자동 생성됩니다.
+접속: **http://localhost:5001**
+
+### 실행 함정
+
+- **macOS는 5000 포트를 AirPlay 수신기가 점유**한다. `localhost:5000`이 "액세스 거부"면 5001을 쓴다.
+- `seed/load.py --reset`은 기존 글/댓글/청크를 지운다.
+- `seed/generate.py`는 `seed/posts.json`을 덮어쓴다. 검수한 파일은 백업한다.
+- `board.db`, `.venv`, `.env`는 Git에 올리지 않는다.
 
 ## 테스트
 
 ```bash
-.venv/bin/pytest -q
+.venv/bin/pytest -q     # 62 passed
 ```
 
-테스트마다 임시 SQLite 파일을 쓰고 끝나면 사라집니다.
+테스트마다 임시 SQLite 파일을 쓰고 끝나면 사라진다. 실제 `board.db`는 바뀌지 않는다.
 
-## seed 데이터
+## 폴더 구조
 
-```bash
-# 1) LLM으로 30개 생성 (개발은 Ollama)
-.venv/bin/python seed/generate.py --count 30 --batch 5
-
-# 2) seed/posts.json 내용을 사람이 검수
-
-# 3) DB에 삽입
-.venv/bin/python seed/load.py --reset
-```
-
-`load`는 **가장 최근 글이 오늘이 되도록** 전체 날짜를 같은 간격만큼 shift합니다.
-그래서 "이번 주" 같은 시간 필터가 데모 때마다 살아 있습니다. (데모 전 재실행 권장)
-
-> 주의: `generate.py`는 `seed/posts.json`을 **덮어씁니다.** 검수·보강한 파일은 백업하세요.
-
-## 인덱싱
-
-```bash
-.venv/bin/python -m rag.index          # 청크 없는 글만
-.venv/bin/python -m rag.index --all    # 전체 재인덱싱
-.venv/bin/python -m rag.index --post <id>
-```
-
-글 작성·댓글 작성 시 자동으로 인덱싱됩니다. 인덱싱이 실패해도 글은 저장되고 로그만 남습니다.
-
-## 구조
-
-```
-app.py            Flask 엔트리 / API 라우트
-repo.py           모든 SQL (DB 교체 지점)
-schema.sql        posts · comments · chunks
-config.py         .env 로딩
-seed/             LLM 생성 + DB 삽입
-static/           목록 · 상세 · 작성 · AI 도우미
-doc/              회의록 / 결정 기록
+```text
+ai-board-helper/
+├── app.py                 Flask 앱, 라우트
+├── repo.py                모든 SQL (DB 교체 지점)
+├── schema.sql             posts · comments · chunks
+├── config.py              .env 로딩
+├── tags.py                태그 정규화
+├── llm.py                 chat() / embed() 단일 통로
+├── rag/
+│   ├── document.py        글/댓글 → RAG 문서 텍스트
+│   ├── chunker.py         문단·문장 경계 청킹
+│   ├── indexer.py         submit() / index_post() / index_all()
+│   └── index.py           재인덱싱 CLI
+├── seed/
+│   ├── generate.py        LLM으로 seed 생성
+│   ├── load.py            날짜 shift + DB 적재
+│   └── posts.json         seed 34개 (검수 완료)
+├── static/                목록·상세·작성·도우미
+├── tests/                 62개
+└── docs/                  아키텍처 · ADR · 검증 기록 · 회의록
 ```
 
 ## API
 
-| Method | Path | 상태 |
-|---|---|---|
-| GET | `/api/posts` | ✅ |
-| GET | `/api/posts/<id>` | ✅ |
-| POST | `/api/posts` | ✅ |
-| POST | `/api/posts/<id>/comments` | ✅ |
-| POST | `/api/rag/ask` | ⏳ Day 3 |
-| POST | `/api/agent/run` | ⏳ Day 5 |
+| Method | Path | 설명 | 상태 |
+|---|---|---|---|
+| GET | `/api/posts` | 목록 (태그 필터) | ✅ |
+| GET | `/api/posts/<id>` | 상세 (댓글 포함) | ✅ |
+| POST | `/api/posts` | 작성 + 자동 인덱싱 | ✅ |
+| POST | `/api/posts/<id>/comments` | 댓글 + 재인덱싱 | ✅ |
+| POST | `/api/rag/ask` | 근거 기반 답변 | ⏳ Day 3 |
+| POST | `/api/agent/run` | Agent 실행 | ⏳ Day 5 |
 
-## 다음 단계
+### 오류 응답
 
-- [x] Day 2: `llm.py` 단일 통로, 인덱싱(청킹·임베딩·저장), 증분 인덱싱
-- [ ] Day 3: RAG 검색 + 출처 + 근거 부족 응답
-- [ ] Day 4: tool 3개 이상 + 검증/에러/로그
-- [ ] Day 5: Agent 루프 + 통합 시나리오
-- [ ] README 확장 (구현 방식, 테스트 질문 5개, 한계)
+| 코드 | 의미 |
+|---|---|
+| 400 | 입력 검증 실패 |
+| 404 | 없는 글 |
+| 501 | 아직 구현되지 않은 AI 엔드포인트 |
+
+## 데이터
+
+- `posts`: 제목·본문·작성자·태그(JSON)·작성일
+- `comments`: 글 ID·작성자·본문·작성일
+- `chunks`: 글 ID·순서·텍스트·임베딩(JSON)·모델·`source_type`(post/comment)·`comment_id`
+
+seed 34개는 **LLM 생성 후 검수**했고, load 시 **가장 최근 글이 오늘이 되도록 날짜를 shift**한다. 그래서 "이번 주" 필터가 데모 때마다 살아 있다.
+
+## RAG 구현
+
+**인덱싱 (완료)**
+
+1. 글 → `[제목][태그][본문]`, 댓글 → `[글: 제목][댓글 작성자] 내용`
+2. 문단·문장 경계로 400~700자 청킹, 문장 overlap
+3. `bge-m3`로 임베딩, L2 정규화
+4. `chunks`에 저장, 글/댓글 작성 시 자동 재인덱싱
+
+**질의 (Day 3 예정)**
+
+1. 질문 임베딩 → 코사인 top-k
+2. 글 단위 중복 제거
+3. 임계값 미달이면 "근거 부족"
+4. 참고 글을 프롬프트에 넣고 답변 + 출처
+
+## 문서
+
+- [아키텍처](docs/architecture.md) — Mermaid 다이어그램
+- [ADR](docs/adr/) — 주요 설계 결정 5개
+- [용어집](GLOSSARY.md)
+- [검증 기록](docs/verification.md)
+- [회의록](docs/meetings/2026-12-11.md)
+
+## 검증 요약
+
+- 테스트 62개 통과
+- seed 34개 / 댓글 45개 / 청크 87개
+- 전체 재인덱싱 4.4초
+- 검색 확인: "문맥 교환 비용" → 0.756으로 거의 중복 질문 검출
+
+## 한계
+
+- 로컬 8B 모델이라 본문이 짧게 생성됨 → 긴 글 2개는 수동 보강
+- 검색 API와 임계값 판정은 아직 없음 (Day 3)
+- 대규모 동시 쓰기, 큐 기반 인덱싱은 범위 밖 (ADR-0004)
+
+## 배운 점
+
+Day 5 이후에 작성한다.
