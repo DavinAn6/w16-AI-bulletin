@@ -17,9 +17,9 @@ class FakeAI:
     def embed(self, texts):
         return [[0.1, 0.2, 0.3] for _ in texts]
 
-    def summarize(self, document):
+    def generate_text(self, instructions, text, *, max_output_tokens):
         self.summaries += 1
-        return {'summary': document, 'truncated': False}
+        return text
 
 
 @pytest.fixture

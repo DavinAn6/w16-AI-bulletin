@@ -7,6 +7,7 @@ from pymongo.errors import PyMongoError
 from app import posts
 from app.indexing import index_post, to_document
 from app.llm import AIError
+from app.summary import summarize_document
 
 logger = logging.getLogger(__name__)
 
@@ -56,6 +57,6 @@ def summarize_thread(db, post_id, ai_provider):
     cached = stored.get('summary_cache', {})
     if cached.get('version') == version:
         return dict(cached['result'], cached=True)
-    result = ai.summarize(document)
+    result = summarize_document(ai, document)
     db.posts.update_one({'_id': stored['_id']}, {'$set': {'summary_cache': {'version': version, 'result': result}}})
     return dict(result, cached=False)

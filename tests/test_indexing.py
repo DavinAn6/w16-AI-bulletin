@@ -24,11 +24,11 @@ class FakeAI:
             raise AIError('AI 연결에 실패했습니다.', 503)
         return [[0.1, 0.2, 0.3] for _ in texts]
 
-    def summarize(self, document):
+    def generate_text(self, instructions, text, *, max_output_tokens):
         if self.fail:
             raise AIError('AI 연결에 실패했습니다.', 503)
-        assert '[댓글]' in document
-        return {'summary': '질문과 댓글의 의견을 요약합니다.', 'truncated': False}
+        assert '[댓글]' in text
+        return '질문과 댓글의 의견을 요약합니다.'
 
 
 @pytest.fixture
