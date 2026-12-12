@@ -42,11 +42,14 @@ rag/chunker.py         문단·문장 청킹
 rag/indexer.py         submit() / index_post() / index_all()
 rag/retriever.py       질문 → 글 단위 top-k
 rag/answer.py          프롬프트 조립 + 답변 + 근거 검증
+rag/eval.py            임계값 스윕
 rag/index.py           재인덱싱 CLI
+eval/questions.json    평가 질문 20개 (답 10 + 무관 10)
+scripts/eval_retrieval.py  검색 평가 CLI
 seed/generate.py       LLM으로 seed 생성
 seed/load.py           날짜 shift + 적재
 static/                목록·상세·작성·도우미
-tests/                 75개
+tests/                 81개
 docs/                  설계 · 함수 흐름 · 아키텍처 · ADR · 검증
 ```
 
@@ -80,7 +83,7 @@ chunks(id, post_id, chunk_index, text, embedding, model, created_at, source_type
 
 ```json
 {
-  "answer": "문맥 교환 비용은 ... [참고 2]",
+  "answer": "문맥 교환 비용은 ...",
   "sources": [{"post_id": "...", "title": "...", "score": 0.756, "source_type": "post", "snippet": "..."}],
   "mode": "answer",
   "max_score": 0.756
@@ -109,9 +112,10 @@ chunks(id, post_id, chunk_index, text, embedding, model, created_at, source_type
 
 1. 질문 임베딩 → 코사인 유사도
 2. 글 단위로 묶어 대표 청크 1개씩, 상위 `TOP_K`(3) 글
-3. 최고 점수 < `MIN_SIMILARITY`(0.35) → LLM 없이 근거 부족 응답
+3. 최고 점수 < `MIN_SIMILARITY`(0.55) → LLM 없이 근거 부족 응답
 4. 참고 번호를 붙여 프롬프트 조립 → `llm.chat()`
-5. 답변에 `[참고 N]`이 없거나 거절 문구가 있으면 `insufficient`로 정규화
+5. LLM은 `{"used_refs": [...], "answer": "..."}` JSON으로 응답
+6. `used_refs`가 없거나 거절 문구가 있으면 `insufficient`로 정규화
 
 ## 8. MCP / Agent (Day 4~5 예정)
 
@@ -130,7 +134,15 @@ chunks(id, post_id, chunk_index, text, embedding, model, created_at, source_type
 | 4 | MCP Tool | 예정 |
 | 5 | Agent + 통합 시나리오 | 예정 |
 
-## 10. 환경
+## 10. 평가
+
+- `eval/questions.json`: 답이 있는 질문 10 + 무관한 질문 10
+- `scripts/eval_retrieval.py`: hit@1/hit@3, threshold별 false refusal/answer
+- 결과: hit@1 9/10, hit@3 10/10, 무관 최고 0.529 → **0.55에서 오류 0**
+- `MIN_SIMILARITY`는 0.35에서 0.55로 보정. 문항이 적어 과적합 위험은 있다.
+- **리랭커는 보류**: hit@3가 10/10이라 재정렬 이득이 없다. 코퍼스가 커져 hit@3가 떨어지면 도입한다.
+
+## 11. 환경
 
 | 항목 | 상태 |
 |---|---|

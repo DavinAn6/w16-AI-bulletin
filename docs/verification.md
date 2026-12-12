@@ -43,6 +43,16 @@
   - 수정 후: `mode=insufficient`, 출처 0개
 - 교훈: 유사도 임계값만으로 도메인 밖 질문을 완전히 거르지 못한다. 생성 후 근거 검증이 필요하다 ([ADR-0008](adr/0008-rag-answer-policy.md)).
 
+### 임계값 보정과 구조화 출력 (2026-12-12)
+
+- `eval/questions.json` 20문항(답 10, 무관 10), `scripts/eval_retrieval.py`로 평가
+- answerable: hit@1 9/10, hit@3 10/10, 최저 점수 0.624
+- unanswerable: 최고 점수 0.529
+- threshold 0.55에서 false refusal 0, false answer 0 → `MIN_SIMILARITY` 0.35 → 0.55
+- 구조화 출력(`{"used_refs": [...], "answer": "..."}`) 도입, JSON 파싱 실패 시 `[참고 N]` 폴백
+- 리랭커는 도입하지 않음: hit@3 10/10이라 검색이 병목이 아니다
+- 테스트 **81개 통과**
+
 ## 재현 방법
 
 ```bash

@@ -83,8 +83,9 @@ app.api_rag_ask()
    │  └─ 글 단위 대표 청크 top-k
    ├─ max_score < MIN_SIMILARITY   → 근거 부족 (LLM 호출 없음)
    ├─ build_prompt()                [참고 1..k] + 질문
-   ├─ llm.chat(max_tokens=800)
-   └─ _is_unsupported()             인용 없음/거절 → insufficient
+   ├─ llm.chat(max_tokens=800)      JSON {"used_refs", "answer"}
+   ├─ _parse_output()               JSON/코드펜스/[참고 N] 폴백
+   └─ used_refs 없음/거절 → insufficient, sources=[]
    ← 200 { answer, sources, mode, max_score }
      실패 시 502
 ```
@@ -209,8 +210,11 @@ python seed/load.py --reset
 | `retriever._dot(a, b)` | 벡터 2개 | 유사도 | L2 정규화 가정 |
 | `retriever.search(question, k, embed_fn)` | 질문 | 글 단위 결과 | 대표 청크 1개 |
 | `answer.build_prompt(question, results)` | 질문·결과 | 프롬프트 | 참고 번호 |
-| `answer._is_unsupported(text)` | 답변 | bool | 인용 없음/거절 검사 |
+| `answer._strip_fences(text)` | 텍스트 | 텍스트 | ```json 제거 |
+| `answer._parse_output(raw)` | LLM 출력 | `(used_refs, answer)` | JSON → 정규식 폴백 |
+| `answer._insufficient(answer, max_score)` | 답변·점수 | 응답 dict | sources=[] |
 | `answer.answer_question(question, ...)` | 질문 | `{answer, sources, mode, max_score}` | 임계값·정규화 |
+| `eval.sweep(rows, thresholds)` | 평가 행 | 임계값별 오류 수 | — |
 
 ### `seed/`
 
@@ -233,6 +237,7 @@ python seed/load.py --reset
 | `index.main()` (`rag/index.py`) | argparse | stdout | `repo.init_db`, `indexer.index_post`, `indexer.index_all` |
 | `generate.main()` (`seed/generate.py`) | argparse | `posts.json` | OpenAI, `strip_fences`, `parse_json_array`, `validate`, `dedupe_by_title` |
 | `load.main()` (`seed/load.py`) | argparse | stdout | `parse_dt`, `_check_year`, `shift_posts`, `repo.init_db`, `load_posts` |
+| `eval_retrieval.main()` (`scripts/`) | — | stdout | `retriever.search`, `sweep` |
 
 ## 4. 호출 그래프
 

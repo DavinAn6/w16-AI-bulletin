@@ -104,6 +104,72 @@ def test_answer_insufficient_below_threshold(db):
     assert called == []
 
 
+def test_answer_parses_json_used_refs(db):
+    add_post("A", [("a1", [1.0, 0.0])])
+
+    result = answer.answer_question(
+        "질문",
+        embed_fn=fake_embed([1.0, 0.0]),
+        chat_fn=lambda *a, **kw: '{"used_refs": [1], "answer": "근거 기반 답변"}',
+    )
+
+    assert result["mode"] == "answer"
+    assert result["answer"] == "근거 기반 답변"
+    assert len(result["sources"]) == 1
+
+
+def test_answer_json_empty_refs_is_insufficient(db):
+    add_post("A", [("a1", [1.0, 0.0])])
+
+    result = answer.answer_question(
+        "질문",
+        embed_fn=fake_embed([1.0, 0.0]),
+        chat_fn=lambda *a, **kw: '{"used_refs": [], "answer": "모르겠습니다"}',
+    )
+
+    assert result["mode"] == "insufficient"
+    assert result["sources"] == []
+    assert result["answer"] == "모르겠습니다"
+
+
+def test_answer_filters_out_of_range_refs(db):
+    add_post("A", [("a1", [1.0, 0.0])])
+
+    result = answer.answer_question(
+        "질문",
+        embed_fn=fake_embed([1.0, 0.0]),
+        chat_fn=lambda *a, **kw: '{"used_refs": [1, 9], "answer": "답"}',
+    )
+
+    assert len(result["sources"]) == 1
+
+
+def test_answer_parses_json_in_fences(db):
+    add_post("A", [("a1", [1.0, 0.0])])
+
+    result = answer.answer_question(
+        "질문",
+        embed_fn=fake_embed([1.0, 0.0]),
+        chat_fn=lambda *a, **kw: '```json\n{"used_refs": [1], "answer": "답"}\n```',
+    )
+
+    assert result["mode"] == "answer"
+    assert result["answer"] == "답"
+
+
+def test_answer_uses_only_selected_sources(db):
+    add_post("A", [("a1", [1.0, 0.0])])
+    add_post("B", [("b1", [0.9, 0.1])])
+
+    result = answer.answer_question(
+        "질문",
+        embed_fn=fake_embed([1.0, 0.0]),
+        chat_fn=lambda *a, **kw: '{"used_refs": [2], "answer": "B 근거"}',
+    )
+
+    assert [s["title"] for s in result["sources"]] == ["B"]
+
+
 def test_answer_refusal_is_normalized(db):
     add_post("A", [("a1", [1.0, 0.0])])
 
