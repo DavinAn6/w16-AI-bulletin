@@ -102,8 +102,12 @@
 | `app/main.py` | FastAPI 앱 생성, Routing, 요청 검증, 정적 파일 서빙 |
 | `app/db.py` | DB 연결, SQL 실행, 데이터 접근, Tag 정규화 |
 | `app/schema.sql` | Database Schema 정의 |
+| `app/llm.py` | Gemini Client, 텍스트 생성, Embedding 생성 및 검증 |
+| `app/rag.py` | RAG Document 변환, Chunk 분할, RAG Index 생성 |
 | `app/static/` | Frontend 화면 및 API 호출 |
 | `scripts/seed.py` | DB 초기화 및 Seed Data 적재 |
+| `scripts/build_index.py` | RAG Index 전체 재생성 |
+| `scripts/check_llm.py` | Gemini 모델 ID 확인 및 생성 호출 확인 |
 | `tests/` | 기능 및 동작 검증 |
 
 ### 3.3 데이터 접근 및 확장 구조
@@ -184,6 +188,22 @@ Schema는 `CREATE TABLE IF NOT EXISTS`를 사용하여 서버 시작 시 반복 
 | name | TEXT | NOT NULL |
 
 Composite Primary Key: `(post_id, name)`
+
+#### chunks
+
+RAG Index를 저장한다. 위 Entity Relationship 그림에는 아직 포함되어 있지 않으며, `posts`와 1:N 관계다.
+
+| Field | Type | Constraint |
+|---|---|---|
+| id | INTEGER | PK, AUTOINCREMENT |
+| post_id | INTEGER | FK → posts.id, NOT NULL |
+| chunk_index | INTEGER | NOT NULL, 0부터 시작 |
+| text | TEXT | NOT NULL |
+| embedding | BLOB | NOT NULL, 정규화한 float32 Vector |
+| embed_model | TEXT | NOT NULL |
+| dim | INTEGER | NOT NULL |
+
+Unique: `(post_id, chunk_index)`
 
 실제 SQL 정의는 [schema.sql](../app/schema.sql)을 기준으로 한다.
 
@@ -535,12 +555,13 @@ ID는 Database 적재 시 자동으로 부여한다.
 - AI 기능 검증 및 시연에 필요한 사례 데이터를 추가할 수 있다.
 
 > Seed Script 실행 시 기존 Post와 Comment가 삭제되고 ID가 초기화된다.
+> RAG Index(`chunks`)도 함께 삭제되므로 Seed 후에는 `python -m scripts.build_index`를 다시 실행한다.
 
 ---
 
 ## 8. RAG Specification
 
-> LMS 필수 요구사항 및 확정 기술을 정의한다. 세부 구현 방식은 미확정이다.
+> LMS 필수 요구사항과 확정 기술을 정의한다. RAG Index 생성(Day 2)까지 확정 및 구현했고, 검색과 답변 생성(Day 3)의 세부 방식은 미확정이다.
 
 ### 8.1 Objective
 
@@ -572,16 +593,93 @@ ID는 Database 적재 시 자동으로 부여한다.
 | Embedding Provider | Gemini API |
 | SDK | google-genai |
 | Vector Search | NumPy 직접 구현 |
-| LLM Model ID | 미확정 |
-| Embedding Model ID | 미확정 |
-| Document 구조 | 미확정 |
-| Metadata 구조 | 미확정 |
-| Chunk Size / Overlap | 미확정 |
-| Similarity Metric | 미확정 |
-| Top-k | 미확정 |
-| Vector 저장 방식 | 미확정 |
-| Index 갱신 정책 | 미확정 |
-| 근거 부족 판단 기준 | 미확정 |
+| LLM Model ID | `gemini-3.5-flash-lite` (`.env`의 `GEMINI_CHAT_MODEL`) |
+| Embedding Model ID | `gemini-embedding-001`, 768차원 (`.env`의 `GEMINI_EMBED_MODEL`) |
+| RAG Document 구조 | 8.5 참고 |
+| Metadata 구조 | `chunks.post_id`로 Post에 연결하고, 제목은 `posts`와 JOIN해 조회 |
+| Chunk Size / Overlap | 500자 / 100자 (초기값, 8.6 참고) |
+| Similarity Metric | Cosine Similarity. 저장 Vector를 정규화해 두므로 내적으로 계산한다 |
+| Vector 저장 방식 | SQLite `chunks.embedding` BLOB (float32) |
+| Index 갱신 정책 | 수동 전체 재생성 (8.8 참고) |
+| Top-k | 미확정 (Day 3) |
+| 근거 부족 판단 기준 | 미확정 (Day 3) |
+
+### 8.5 RAG Document
+
+Post 하나를 RAG Document 하나로 변환한다. 항목 이름을 붙여 합친다.
+
+```text
+제목: 프로세스와 스레드의 차이를 한 문장으로 정리하면?
+태그: os, process, thread
+본문:
+...
+댓글:
+- 첫 번째 댓글 본문
+- 두 번째 댓글 본문
+```
+
+| 항목 | 포함 | 이유 |
+|---|---|---|
+| 제목, Tag, 본문, Comment 본문 | O | LMS 필수 변환 대상 |
+| Post 작성자, 작성일 | X | 의미 검색에 도움이 되지 않는다. 날짜 기반 기능은 SQL로 처리한다 |
+| Comment 작성자 | X | 닉네임은 의미 정보 없이 Embedding에 잡음만 더한다. 댓글 흐름 분석은 원본 데이터를 조회하는 MCP Tool이 담당한다 |
+
+- Tag나 Comment가 없으면 해당 줄을 생략한다.
+
+### 8.6 Chunking
+
+| 항목 | 결정 |
+|---|---|
+| 방식 | 글자 수 기준 Sliding Window |
+| Chunk Size | 500자 (제목 머리줄 제외) |
+| Overlap | 100자 |
+| 종료 조건 | 현재 Chunk의 끝이 Document 끝에 도달하면 종료 |
+| 제목 머리줄 | 두 번째 이후 Chunk 앞에 `제목: ...` 줄 추가 |
+
+```text
+1,036자 Document
+[0 ─────── 500)
+          [400 ─────── 900)
+                    [800 ──── 1036)   ← 끝에 도달, 종료
+```
+
+- 근거: Seed 기준 Document 길이는 192~1,036자이고 중간값은 329자다. 500자를 기준으로 하면 33개 Post는 Chunk 1개가 되고, 긴 회고 글 3개만 나뉜다. 1,000자로 하면 1개 글만 나뉘어 긴 본문 분할을 검증하기 어렵다.
+- 종료 조건이 없으면 Overlap만으로 이루어진 Chunk가 추가로 생긴다.
+- 제목 머리줄이 있으면 두 번째 이후 Chunk만 검색되어도 어느 Post의 내용인지 알 수 있다.
+- 500 / 100은 초기값이다. Day 3에서 검색 품질을 확인한 뒤 조정할 수 있다.
+- 현재 Seed 결과: Post 36개 → Chunk 40개.
+
+### 8.7 Embedding
+
+| 항목 | 결정 |
+|---|---|
+| 함수 | `llm.embed(texts, task_type)` → `(n, 768)` 정규화 행렬 |
+| Task Type | Chunk 저장 시 `RETRIEVAL_DOCUMENT`, 질문 검색 시(Day 3) `RETRIEVAL_QUERY` |
+| Batch | 한 요청에 담는 최대 Chunk 수 20개 (Seed 기준 2회 호출) |
+| 검증 | 형태가 `(n, 768)`인지, NaN·Infinity가 없는지, 길이 0인 Vector가 없는지 확인 |
+| 정규화 | 길이를 1로 맞춘 뒤 저장 |
+| 재시도 | SDK `HttpRetryOptions(attempts=4)`: 최초 1회 + 재시도 3회, 지수 백오프 |
+
+- `gemini-embedding-001`은 3072보다 작은 차원으로 출력하면 직접 정규화해야 한다.
+- Batch 20은 TPM을 보장하는 값이 아니다. TPM은 분당 누적 Token 수로 제한한다. 현재 규모에서는 Token 기반 분할을 구현하지 않는다.
+- SDK 재시도는 기본으로 꺼져 있다. 직접 반복문을 작성하지 않고 SDK 설정으로 켠다. 이 설정은 같은 Client를 쓰는 텍스트 생성에도 적용된다.
+- `gemini-embedding-001`을 유지하는 이유: `task_type`으로 문서와 질문을 명시적으로 구분할 수 있고, 정규화를 직접 구현하며 Cosine Similarity 원리를 확인할 수 있다. 여러 입력을 한 번에 Embedding하는 기능은 `gemini-embedding-2`도 지원하므로 선택 근거가 아니다.
+
+### 8.8 RAG Index 생성 및 갱신
+
+```text
+python -m scripts.build_index
+
+1. 모든 Post 조회 → RAG Document → Chunk     (메모리)
+2. Embedding 생성 및 검증 (20개씩)           ← 실패 시 종료, 기존 Index 유지
+3. 하나의 Transaction에서
+   DELETE FROM chunks → INSERT 새 Chunk      ← 실패 시 Rollback, 기존 Index 유지
+```
+
+- 갱신 시점: 수동 전체 재생성. 새 Post·Comment 작성, Seed 재적재 후 실행한다.
+- 새 Comment가 추가되면 해당 Post의 RAG Document가 바뀌므로 기존 Chunk는 재생성 전까지 이전 내용을 가진다.
+- API 호출 중에는 DB 쓰기 Transaction을 열지 않는다.
+- 미확정: Post·Comment 작성 API에서 즉시 Index를 갱신할지는 Day 3에서 결정한다. 즉시 갱신하면 게시판 쓰기 API가 Gemini 호출 실패의 영향을 받는다.
 
 ---
 
@@ -769,6 +867,19 @@ HTTP Status와 Response JSON을 검증하여 Route, 입력 검증, DB 함수 및
 | Generation | 검색된 Context 기반 답변 |
 | Citation | 참고 Post ID 및 제목 표시 |
 | Insufficient Evidence | 관련 Post가 부족하면 근거 부족 명시 |
+
+RAG Index 테스트(`tests/test_rag.py`)는 실제 Gemini API를 호출하지 않는다. `llm.get_client()`만 가짜 Client로 바꾸므로 응답 파싱, Vector 검증, 정규화, 저장은 실제 코드로 실행된다.
+
+| 대상 | 검증 항목 |
+|---|---|
+| RAG Document | 제목·Tag·본문·Comment 포함, 작성자 제외, 빈 항목 생략 |
+| Chunking | 짧은 Document 1개, 긴 Document 분할·Overlap·제목 머리줄, 끝 도달 시 종료 |
+| Index 생성 | Post 연결, `chunk_index`, 768차원, 길이 1, 모델 정보, Task Type |
+| Batch | 한 요청 최대 20개 |
+| 재생성 | 기존 Index 교체, Embedding 최종 실패 시 기존 Index 유지 |
+| Vector 검증 | 차원 불일치, 길이 0 Vector 거부 |
+
+SDK 재시도 동작과 DB 저장 중 Rollback은 테스트하지 않는다.
 
 ### 11.4 MCP
 

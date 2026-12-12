@@ -20,8 +20,10 @@ def main() -> None:
     conn = db.connect()
     try:
         # 참조하는 테이블부터 지운다. AUTOINCREMENT 번호도 테이블과 함께 초기화된다.
+        # chunks(RAG Index)도 비워지므로 seed 후에는 scripts.build_index를 다시 실행한다.
         conn.executescript(
             """
+            DROP TABLE IF EXISTS chunks;
             DROP TABLE IF EXISTS post_tags;
             DROP TABLE IF EXISTS comments;
             DROP TABLE IF EXISTS posts;

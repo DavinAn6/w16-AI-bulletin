@@ -159,3 +159,20 @@ def create_comment(
         "body": body,
         "created_at": created_at,
     }
+
+
+def replace_chunks(conn: sqlite3.Connection, rows: list[tuple]) -> None:
+    """RAG Index 전체를 새 Chunk로 바꾼다.
+
+    rows: (post_id, chunk_index, text, embedding bytes, embed_model, dim) 목록.
+    삭제와 저장을 한 트랜잭션으로 묶는다. 저장 중 실패하면 삭제도 취소되어 기존 Index가 남는다.
+    """
+    with conn:
+        conn.execute("DELETE FROM chunks")
+        conn.executemany(
+            """
+            INSERT INTO chunks (post_id, chunk_index, text, embedding, embed_model, dim)
+            VALUES (?, ?, ?, ?, ?, ?)
+            """,
+            rows,
+        )
