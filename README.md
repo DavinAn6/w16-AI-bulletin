@@ -36,6 +36,24 @@ MONGODB_DB=living_qa
 
 상세 화면에서 AI 요약, AI 도우미에서 RAG 질의응답을 실행할 수 있습니다. 작성 화면의 AI 점검은 후속 단계입니다. 입력 오류 시 내용을 유지하고 오류를 안내하며, 처리 중에는 중복 제출을 막습니다. 글·댓글·태그·AI 응답은 `textContent`로 표시해 HTML로 실행하지 않습니다. 모바일에서는 안내 사이드바를 숨기고 한 열로 표시합니다.
 
+## 코드 구성과 책임
+
+| 파일 | 책임 |
+| --- | --- |
+| `app/routes.py` | HTTP 요청·JSON 해석, 서비스 호출, 응답 상태와 헤더 구성 |
+| `app/board_service.py` | 글·댓글 저장 후 색인 갱신, 요약 캐시 조회·저장 등 게시판 작업 흐름 |
+| `app/posts.py` | 게시글·댓글 입력 검증, MongoDB CRUD, API용 데이터 직렬화 |
+| `app/errors.py` | HTTP에 의존하지 않는 입력 오류·게시글 없음 예외 정의 |
+| `app/__init__.py` | Flask 앱 구성, 공통 예외를 HTTP 상태와 JSON 오류로 변환 |
+| `app/summary.py` | 요약 지침, 입력 6000토큰 제한과 출력 600토큰 설정 |
+| `app/rag.py` | 검색·context 구성, RAG 지침과 출처 스키마, 답변 검증, LangChain 체인 |
+| `app/llm.py` | 모델 클라이언트, 범용 텍스트·구조화 응답·embedding 호출, 외부 API 오류 처리 |
+| `app/indexing.py` | 문서 분할, embedding 색인 생성, 활성 버전 전환과 실패 복구 |
+
+`board_service`는 Flask 요청 문맥에 의존하지 않고 DB와 AI 제공 함수를 전달받습니다. 글·댓글은 먼저 저장하고 AI를 준비하므로 AI 설정 오류가 저장 성공을 취소하지 않습니다. 향후 MCP에서도 같은 작업 흐름을 호출할 수 있으며, MCP 연결 자체는 아직 구현하지 않았습니다.
+
+`ValidationError`와 `PostNotFoundError`는 Flask 경계에서 각각 400·404로 변환합니다. 잘못된 JSON은 HTTP 요청 처리 단계에서 거절합니다. 재색인 CLI의 잘못된 `--post-id`도 DB·AI 연결 전에 검사합니다.
+
 ## API
 
 | Method | 경로 | 결과 |
@@ -106,6 +124,8 @@ VECTOR_INDEX_NAME=post_chunks_vector
 
 입력은 최대 6000토큰, 출력은 최대 600토큰이며 reasoning은 `none`입니다. 긴 입력은 앞부분만 사용하고 `truncated=true`와 화면 안내를 제공합니다. 동일 내용·모델의 요약은 게시글의 `summary_cache`에서 재사용하고 댓글이 바뀌면 다시 생성합니다. SDK 자동 재시도는 끄고 요청당 timeout을 25초로 설정했습니다.
 
+`board_service.summarize_thread()`가 캐시를 관리하고, `summary.summarize_document()`가 요약 지침과 토큰 제한을 적용한 뒤 `AIService.generate_text()`를 호출합니다. 모델 클라이언트는 처음 필요할 때 생성하며, embedding 모델 설정 오류는 embedding 사용 시 검사하므로 요약만 실행할 때는 영향을 주지 않습니다.
+
 오류: 인증·연결·서버 키 미설정은 503, 요청 한도·크레딧 부족은 429, 시간 초과는 504, 나머지 OpenAI 오류나 불완전 요약은 502입니다. 원본 API 오류나 키는 응답에 노출하지 않습니다.
 
 ### 문서 분할과 embedding
@@ -145,7 +165,7 @@ VECTOR_INDEX_NAME=post_chunks_vector
      → 출처 검증 → 기존 JSON 응답 → 화면 표시
 ```
 
-RAG 내부 인터페이스는 LangChain으로 구성합니다. 브라우저와 Flask 사이의 `/api/rag/ask` 규격은 동일하며, LangChain이 이 HTTP 규격을 정의하는 것은 아닙니다. 기존 요약과 게시글 색인의 직접 OpenAI SDK 호출은 이번 전환 범위에서 유지했습니다.
+RAG 내부 인터페이스는 LangChain으로 구성합니다. 브라우저와 Flask 사이의 `/api/rag/ask` 규격은 동일하며, LangChain이 이 HTTP 규격을 정의하는 것은 아닙니다. 요약과 게시글 색인은 OpenAI SDK를 직접 호출합니다.
 
 | LangChain 구성요소 | 적용 위치와 역할 |
 | --- | --- |
@@ -153,10 +173,12 @@ RAG 내부 인터페이스는 LangChain으로 구성합니다. 브라우저와 F
 | `BaseRetriever` | `BoardRetriever`: 기존 Atlas 활성 버전 검색 규칙을 유지하는 커스텀 Retriever |
 | `Document` | 검색된 chunk 텍스트는 `page_content`, 글 ID·제목·점수는 `metadata` |
 | LCEL Runnable | `build_rag_chain()`: 질문 보존·Retriever 호출·답변 검증을 조합하고 `.invoke(question)`으로 실행 |
-| `ChatPromptTemplate` | 시스템 지침과 질문·검색 자료를 분리해 메시지 구성 |
-| `ChatOpenAI.with_structured_output()` | Responses API와 strict JSON schema로 출처 선택지를 포함한 응답 생성 |
+| `ChatPromptTemplate` | `rag.generate_answer()`: RAG 지침과 질문·검색 자료를 분리해 메시지 구성 |
+| `ChatOpenAI.with_structured_output()` | `AIService.generate_structured()`: RAG 모듈이 전달한 프롬프트·strict JSON schema와 출력 제한으로 응답 생성 |
 
 `langchain-core`와 `langchain-openai` 패키지를 사용합니다. 별도의 LangSmith 계정 설정은 추가하지 않았습니다. embedding 모델·차원·chunk 저장 형식을 바꾸지 않아 기존 검색 인덱스와 seed 벡터를 그대로 사용하며 재색인이 필요하지 않습니다.
+
+RAG의 출처 선택지와 출력 1200토큰 제한은 `rag.py`에서 정합니다. `llm.py`는 전달받은 정책으로 모델을 호출하고 응답 완료 여부·파싱 오류를 검사하며, 출처의 원문 일치와 근거 부족 판단은 `rag.py`가 담당합니다.
 
 `POST /api/rag/ask`는 1~1,000자의 질문을 받습니다.
 
@@ -249,3 +271,11 @@ AI 응답은 JSON schema로 `answer`, `insufficient_evidence`, `citations`를 �
 - 설치 버전: `langchain-core 1.9.4`, `langchain-openai 1.8.9`. `pip check` 통과.
 - 실행 중인 Flask의 실제 `/api/rag/ask`에서도 LCEL 전체 경로를 통과해 HTTP 200, 기존 응답 필드, 택배 상자 질문의 기대 출처를 확인했습니다.
 - 기존 활성 버전 필터·top-5·최소 점수 0.65·context 4000토큰·출처 ID/원문 검증·근거 부족 동작을 유지했습니다. API 경로와 프런트엔드 변경은 없습니다.
+
+### 책임 분리 리팩터링 검증 결과 (2026-12-12)
+
+- 최종 자동 테스트 **76개 통과, 외부 연동 3개 제외**. 앞의 검증 결과는 각 기능 구현 당시 기록입니다.
+- 게시판 서비스 분리: Flask 요청 문맥 없이 글·댓글 저장과 요약 캐시를 실행하고, AI 준비 실패 시 저장 성공을 유지하는지 확인했습니다.
+- 예외 분리: HTTP와 독립적인 입력·게시글 없음 예외, 기존 400·404 JSON 응답, 재색인 CLI의 잘못된 ID 사전 검사를 확인했습니다.
+- AI 정책 분리: 요약 입력·출력 제한, RAG 프롬프트·출처 스키마·출력 제한, 불완전 응답·파싱 오류 처리와 클라이언트 지연 초기화를 확인했습니다. embedding 설정 오류가 요약을 막지 않는 경우도 포함합니다.
+- 이번 리팩터링에서는 실제 OpenAI·Atlas 연동을 다시 실행하지 않았습니다. 기존 실제 연동·RAG 평가 기록은 위 항목에 보존했습니다.
