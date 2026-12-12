@@ -45,7 +45,7 @@ tests/                 62개
 docs/                  설계 · ADR · 검증
 ```
 
-전체 그림은 [아키텍처](architecture.md) 참고.
+전체 그림은 [아키텍처](architecture.md) 참고. 함수 단위 호출 순서는 [함수 흐름](function_flow.md)에 있다.
 
 ## 4. 데이터 모델
 

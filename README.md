@@ -84,7 +84,7 @@ ai-board-helper/
 │   └── posts.json         seed 34개 (검수 완료)
 ├── static/                목록·상세·작성·도우미
 ├── tests/                 62개
-└── docs/                  아키텍처 · ADR · 검증 기록
+└── docs/                  설계 · 함수 흐름 · 아키텍처 · ADR · 검증
 ```
 
 ## API
@@ -137,6 +137,7 @@ seed 34개는 **LLM 생성 후 검수**했고, load 시 **가장 최근 글이 �
 | 문서 | 역할 |
 |---|---|
 | [설계](docs/design.md) | 현재 기준 요약 (범위·구조·API·계획) |
+| [함수 흐름](docs/function_flow.md) | 요청·배치별 호출 순서와 함수 카탈로그 |
 | [아키텍처](docs/architecture.md) | Mermaid 다이어그램 |
 | [ADR](docs/adr/) | 결정의 정본 7개 (대안·트레이드오프 포함) |
 | [용어집](GLOSSARY.md) | 같은 것을 같은 단어로 |

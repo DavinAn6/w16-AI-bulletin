@@ -1,0 +1,257 @@
+# 함수 흐름
+
+코드가 실제로 어떤 순서로 호출되는지 정리한다. **함수의 시그니처·호출 관계가 바뀌면 이 문서도 함께 갱신한다.**
+
+## 0. 레이어
+
+| 레이어 | 파일 | 역할 |
+|---|---|---|
+| HTTP | `app.py` | 라우팅, 입력 검증, 응답 코드 |
+| 도메인 | `rag/*`, `tags.py` | 문서 변환, 청킹, 인덱싱, 태그 정규화 |
+| 인프라 | `repo.py`, `llm.py` | SQL, LLM·임베딩 호출 |
+| 스크립트 | `seed/*`, `rag/index.py` | 배치 생성·적재·재인덱싱 |
+
+## 1. 요청 흐름
+
+### 글 목록 `GET /api/posts`
+
+```text
+app.api_list_posts()
+├─ int_arg("limit"/"offset")       범위 클램프
+├─ repo.list_posts(limit, offset, tag)
+│  └─ db()                         연결 → commit → close
+└─ repo.count_posts(tag)
+   ← 200 { posts, total }
+```
+
+### 글 상세 `GET /api/posts/<id>`
+
+```text
+app.api_get_post(post_id)
+└─ repo.get_post(post_id)
+   ├─ db()
+   └─ comments 조회
+   ← 200 post | 404 {"error": "post not found"}
+```
+
+### 글 작성 `POST /api/posts` (인덱싱 포함)
+
+```text
+app.api_create_post()
+├─ 입력 검증                        title/body 필수, tags는 문자열 배열
+├─ repo.create_post()
+│  ├─ tags.normalize_tags()        trim → # 제거 → 소문자 → 중복 제거 → 최대 5
+│  └─ db()
+└─ rag.indexer.submit(post_id)     ← 지금은 동기, 나중에 큐 enqueue 자리
+   └─ index_post(post_id)
+      ├─ repo.get_post(post_id)    글 + 댓글
+      ├─ build_chunks(post)
+      │  ├─ build_post_text()      [제목][태그][본문]
+      │  ├─ chunk_text()           문단·문장 경계, overlap
+      │  │  ├─ _sentences()
+      │  │  └─ _hard_split()
+      │  └─ build_comment_text()   댓글 별도 청크, 15자 미만 제외
+      ├─ llm.embed(texts)          bge-m3, L2 정규화
+      │  ├─ _get_client()
+      │  └─ _l2()
+      └─ repo.replace_chunks()     delete + insert (멱등)
+   ← 201 post
+     인덱싱 실패 시: 로그만 남기고 201 유지 (글은 저장됨)
+```
+
+### 댓글 작성 `POST /api/posts/<id>/comments`
+
+```text
+app.api_add_comment(post_id)
+├─ 입력 검증                        body 필수
+├─ repo.add_comment()
+│  ├─ 글 존재 확인                  없으면 None
+│  └─ db()
+└─ rag.indexer.submit(post_id)     댓글 추가로 글 전체 재인덱싱 (멱등)
+   ← 201 comment | 404
+```
+
+### RAG 질의 `POST /api/rag/ask` (Day 3 예정)
+
+```text
+app.api_rag_ask()                   현재 501
+  (예정)
+  ├─ rag.retriever.search(question)
+  │  ├─ llm.embed(question)
+  │  ├─ 코사인 top-k
+  │  └─ 글 단위 중복 제거
+  ├─ 최고 점수 < MIN_SIMILARITY → 근거 부족 응답
+  ├─ 프롬프트 조립 (참고 1·2·3)
+  ├─ llm.chat()
+  └─ { answer, sources }
+```
+
+### Agent 실행 `POST /api/agent/run` (Day 5 예정)
+
+```text
+app.api_agent_run()                 현재 501
+  (예정)
+  ├─ 요청 유형 분류
+  ├─ tool 선택 → tools.registry.run()
+  ├─ 결과를 messages에 추가
+  ├─ MAX_STEPS까지 반복
+  └─ { answer, tools_used, sources }
+```
+
+## 2. 배치 흐름
+
+### 재인덱싱 CLI
+
+```text
+python -m rag.index --all --missing --post <id>
+└─ rag.index.main()
+   ├─ repo.init_db()
+   ├─ indexer.index_post(id)        --post
+   └─ indexer.index_all(missing_only)
+      ├─ repo.list_post_ids()
+      └─ repo.count_chunks()        missing 판정
+```
+
+### seed 생성
+
+```text
+python seed/generate.py --count 30 --batch 5
+└─ seed.generate.main()
+   ├─ OpenAI 호환 클라이언트로 배치 요청
+   ├─ strip_fences()                ```json 펜스 제거
+   ├─ parse_json_array()            앞뒤 설명이 섞여도 배열 추출 (strict=False)
+   ├─ validate()                    빈 값 제거, 태그 5·댓글 2 상한, 댓글 날짜 보정
+   ├─ dedupe_by_title()
+   └─ seed/posts.json 쓰기
+```
+
+### seed 적재
+
+```text
+python seed/load.py --reset
+└─ seed.load.main()
+   ├─ parse_dt()                    ISO → UTC datetime
+   ├─ _check_year()                 2000~2100 밖이면 제목 포함 에러
+   ├─ shift_posts()                 max(created_at)을 now로 이동, 간격 보존
+   ├─ repo.init_db()
+   └─ load_posts()
+      ├─ repo.reset_all()           --reset
+      ├─ repo.title_exists()        중복 건너뜀
+      └─ repo.insert_seed_post()    태그 정규화, _created_at 사용
+```
+
+## 3. 함수 카탈로그
+
+### `app.py`
+
+| 함수 | 입력 | 출력 | 호출 |
+|---|---|---|---|
+| `err(message, status)` | 메시지, 코드 | `(json, status)` | — |
+| `int_arg(name, default, lo, hi)` | 쿼리 이름 | 클램프된 정수 | — |
+| `index()` | — | `index.html` | — |
+| `api_list_posts()` | 쿼리 | 200 `{posts,total}` | `int_arg`, `repo.list_posts`, `repo.count_posts` |
+| `api_get_post(post_id)` | 경로 | 200 글 / 404 | `repo.get_post` |
+| `api_create_post()` | JSON | 201 글 / 400 | `repo.create_post`, `indexer.submit` |
+| `api_add_comment(post_id)` | JSON | 201 댓글 / 400·404 | `repo.add_comment`, `indexer.submit` |
+| `api_rag_ask()` | JSON | 501 (Day 3) | — |
+| `api_agent_run()` | JSON | 501 (Day 5) | — |
+| `main()` | — | 서버 실행 | `repo.init_db`, `app.run(5001)` |
+
+### `repo.py`
+
+| 함수 | 입력 | 출력 | 비고 |
+|---|---|---|---|
+| `db()` | — | contextmanager | commit/close, FK on |
+| `init_db()` | — | — | 스키마 + `source_type`/`comment_id` 마이그레이션 |
+| `now()` | — | ISO UTC | — |
+| `_post(row)` | Row | dict | tags JSON 파싱 |
+| `list_posts(limit, offset, tag)` | 정수, 태그 | 글 목록 | 태그 정규화, `json_each` 필터 |
+| `count_posts(tag)` | 태그 | 정수 | 태그 정규화 |
+| `get_post(post_id)` | ID | 글+댓글 / None | — |
+| `create_post(title, body, author, tags)` | 글 | dict | 태그 정규화 |
+| `title_exists(title)` | 제목 | bool | seed 중복 판정 |
+| `add_comment(post_id, author, body)` | 댓글 | dict / None | 글 없으면 None |
+| `replace_chunks(post_id, chunks)` | 청크 | — | delete+insert, 멱등 |
+| `all_chunks()` | — | 청크 목록 | — |
+| `count_chunks(post_id)` | ID | 정수 | missing 판정 |
+| `list_post_ids()` | — | ID 목록 | 최신순 |
+| `reset_all()` | — | — | 글·댓글·청크 삭제 |
+| `insert_seed_post(post)` | seed 항목 | 글 ID | 태그 정규화, `_created_at` 우선 |
+
+### `llm.py`
+
+| 함수 | 입력 | 출력 | 비고 |
+|---|---|---|---|
+| `_get_client()` | — | OpenAI 클라이언트 | lazy, `base_url` 교체 지점 |
+| `_l2(vec)` | 벡터 | 정규화 벡터 | — |
+| `_mock_vector(text)` | 텍스트 | 16차원 벡터 | 결정적, `MOCK_LLM=1` |
+| `embed(texts, model)` | 텍스트 목록 | 벡터 목록 | mock 또는 원격, L2 |
+| `chat(messages, model, **kw)` | 메시지 | 텍스트 | `LLM_NO_THINK=1`이면 `reasoning_effort="none"` |
+
+### `rag/` · `tags.py`
+
+| 함수 | 입력 | 출력 | 비고 |
+|---|---|---|---|
+| `tags.normalize_tags(tags)` | 태그 목록 | 정규화 목록 | 최대 5 |
+| `document.build_post_text(post)` | 글 | `[제목][태그][본문]` | — |
+| `document.build_comment_text(post, comment)` | 글·댓글 | 텍스트 / None | 15자 미만 None |
+| `chunker._sentences(text)` | 텍스트 | 문장 목록 | 문단 → 문장 |
+| `chunker._hard_split(text, max_len)` | 텍스트 | 조각 목록 | 긴 문장 강제 분할 |
+| `chunker.chunk_text(text, target, max_len, overlap)` | 텍스트 | 청크 목록 | 짧으면 1청크 |
+| `indexer._chunks_for(text, source_type, comment_id)` | 텍스트 | 청크 dict 목록 | — |
+| `indexer.build_chunks(post)` | 글+댓글 | 청크 dict 목록 | post + comment |
+| `indexer.index_post(post_id)` | ID | 청크 수 | 없으면 `ValueError` |
+| `indexer.index_all(missing_only)` | bool | 총 청크 수 | — |
+| `indexer.submit(post_id)` | ID | 청크 수 | 동기, 큐 교체 지점 |
+
+### `seed/`
+
+| 함수 | 입력 | 출력 | 비고 |
+|---|---|---|---|
+| `generate.strip_fences(text)` | 텍스트 | 텍스트 | ```json 제거 |
+| `generate.parse_json_array(text)` | 텍스트 | 배열 | `strict=False` |
+| `generate._one_hour_after(value)` | ISO | ISO | 댓글 날짜 보정 |
+| `generate.validate(items)` | 항목 목록 | 정제 목록 | 빈 값 제거, 상한 |
+| `generate.dedupe_by_title(items)` | 항목 목록 | 중복 제거 | — |
+| `load.parse_dt(value)` | ISO | datetime | tz 없으면 UTC |
+| `load._check_year(dt, label)` | datetime | — | 범위 밖 `ValueError` |
+| `load.shift_posts(posts, now)` | seed 목록 | `_created_at` 부여 | 간격 보존 |
+| `load.load_posts(posts, reset)` | 목록, bool | `(inserted, skipped)` | 중복 건너뜀 |
+
+### 스크립트 엔트리
+
+| 함수 | 입력 | 출력 | 호출 |
+|---|---|---|---|
+| `index.main()` (`rag/index.py`) | argparse | stdout | `repo.init_db`, `indexer.index_post`, `indexer.index_all` |
+| `generate.main()` (`seed/generate.py`) | argparse | `posts.json` | OpenAI, `strip_fences`, `parse_json_array`, `validate`, `dedupe_by_title` |
+| `load.main()` (`seed/load.py`) | argparse | stdout | `parse_dt`, `_check_year`, `shift_posts`, `repo.init_db`, `load_posts` |
+
+## 4. 호출 그래프
+
+```mermaid
+flowchart TD
+  A[app.api_create_post] --> B[repo.create_post]
+  B --> C[tags.normalize_tags]
+  A --> D[indexer.submit]
+  D --> E[indexer.index_post]
+  E --> F[repo.get_post]
+  E --> G[indexer.build_chunks]
+  G --> H[document.build_post_text]
+  G --> I[chunker.chunk_text]
+  G --> J[document.build_comment_text]
+  E --> K[llm.embed]
+  E --> L[repo.replace_chunks]
+```
+
+## 5. 문서 갱신 규칙
+
+| 바뀐 것 | 함께 갱신할 문서 |
+|---|---|
+| 함수 시그니처·호출 관계 | 이 문서(`function_flow.md`) |
+| API·데이터 모델·범위 | `design.md`, `README.md` |
+| 모듈·레이어 구조 | `architecture.md` |
+| 테스트 수·검증 결과 | `verification.md`, `README.md` |
+| 설계 결정 | `adr/` (기존 ADR 상태 변경 또는 새 ADR) |
+| 새 용어 | `GLOSSARY.md` |
+
+커밋 전에 **문서 간 링크와 수치**(테스트 개수, 청크 수)가 서로 맞는지 확인한다.
