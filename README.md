@@ -84,7 +84,7 @@ ai-board-helper/
 │   └── posts.json         seed 34개 (검수 완료)
 ├── static/                목록·상세·작성·도우미
 ├── tests/                 62개
-└── docs/                  아키텍처 · ADR · 검증 기록 · 배운 점
+└── docs/                  아키텍처 · ADR · 검증 기록
 ```
 
 ## API
@@ -141,7 +141,6 @@ seed 34개는 **LLM 생성 후 검수**했고, load 시 **가장 최근 글이 �
 | [ADR](docs/adr/) | 결정의 정본 7개 (대안·트레이드오프 포함) |
 | [용어집](GLOSSARY.md) | 같은 것을 같은 단어로 |
 | [검증 기록](docs/verification.md) | 날짜별 테스트·수치 |
-| [배운 점](docs/learnings.md) | 오해와 교훈 |
 
 ## 검증 요약
 

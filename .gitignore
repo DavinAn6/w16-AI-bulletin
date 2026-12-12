@@ -1,3 +1,6 @@
+# 개인 노트 (Git에 올리지 않음)
+docs/learnings.md
+
 .env
 *.db
 .venv/
