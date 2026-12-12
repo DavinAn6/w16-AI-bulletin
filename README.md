@@ -25,8 +25,8 @@
 | LLM | Ollama `qwen3:8b` (개발) / Gemini (전환 가능) |
 | Embedding | `bge-m3` (1024차원) |
 | 검색 | Dense (코사인) |
-| Tool | MCP 스타일 in-process registry (6개) |
-| Test | pytest (140개) |
+| Tool | MCP 스타일 in-process registry (7개) |
+| Test | pytest (145개) |
 
 ## 실행
 
@@ -60,7 +60,7 @@ ollama pull bge-m3
 ## 테스트
 
 ```bash
-.venv/bin/pytest -q     # 140 passed
+.venv/bin/pytest -q     # 145 passed
 ```
 
 테스트마다 임시 SQLite 파일을 쓰고 끝나면 사라진다. 실제 `board.db`는 바뀌지 않는다.
@@ -89,7 +89,7 @@ ai-board-helper/
 │   ├── retriever.py       Dense 단일 순위
 │   ├── grade.py           direct/case 분류
 │   ├── answer.py          프롬프트 + 판정 + related/cases
-│   ├── summary.py         제목 명시 댓글 요약
+│   ├── summary.py         제목 명시 글 요약 (scope)
 │   ├── eval.py            임계값 스윕
 │   └── index.py           재인덱싱 CLI
 ├── tools/
@@ -104,7 +104,7 @@ ai-board-helper/
 │   ├── load.py            날짜 shift + DB 적재
 │   └── posts.json         seed 34개 (검수 완료)
 ├── static/                목록·상세·작성·도우미 (common.js 공용)
-├── tests/                 140개
+├── tests/                 145개
 └── docs/                  설계 · 함수 흐름 · 아키텍처 · ADR · 검증 · 백로그
 ```
 
@@ -169,7 +169,7 @@ seed 34개는 **LLM 생성 후 검수**했고, load 시 **가장 최근 글이 �
 
 **질의 (완료)**
 
-1. **제목 명시 댓글 요약**: 질문에 글 제목 + 댓글/요약 의도가 있으면 해당 글의 댓글만 요약
+1. **제목 명시 글 요약**: 질문에 글 제목 + 요약 의도가 있으면 요청 범위(본문/댓글/전체)를 요약
 2. 질문 임베딩 → 코사인으로 **Dense 순위**
 3. 글 단위 대표 청크 top-3 (dense 최고 점수)
 4. **Dense 최고 점수** < `MIN_SIMILARITY`(0.55) → LLM 없이 근거 부족 (`related`는 유지)
@@ -191,6 +191,7 @@ seed 34개는 **LLM 생성 후 검수**했고, load 시 **가장 최근 글이 �
 | `suggest_title` | `body`, `title`, `limit` | 제목 후보 |
 | `suggest_tags` | `title`, `body`, `limit` | 태그 후보 |
 | `weekly_report` | `days` | 최근 N일 글·댓글 수, top tags |
+| `summarize_thread` | `post_id`, `scope` | 본문/댓글/전체 요약 |
 
 - 검증: 필수·타입·길이·범위·알 수 없는 인자
 - 에러: `UNKNOWN_TOOL`, `INVALID_ARGUMENTS`, `POST_NOT_FOUND`, `LLM_BAD_OUTPUT`, `TOOL_FAILED`
@@ -244,14 +245,14 @@ curl -X POST http://localhost:5001/api/tools/search_posts \
 
 ## 검증 요약
 
-- 테스트 **140개** 통과
-- Tool 6개: 스키마 검증·구조화 에러·호출 로그 테스트 28개
+- 테스트 **145개** 통과
+- Tool 7개: 스키마 검증·구조화 에러·호출 로그 테스트 31개
 - `search_posts`: `tag` 필터 (`#OS` → `os`), `days=7` 기간 필터
 - `weekly_report`: 최근 7일 글·댓글 수 + 상위 태그
 - `suggest_title`: 문맥 교환 글 → 제목 후보 2개
 - `detect_duplicate`: "문맥 교환 성능..." → 0.8231, `is_duplicate=true`
 - `suggest_tags`: RAG 글 → `rag, embedding, chunk, overlap, experiment`
-- 제목 명시 댓글 요약: 타깃 글의 댓글만 사용, `sources`도 타깃 글
+- 제목 명시 요약: `scope=post/comments/all`로 본문·댓글·전체 요약, `sources`는 해당 글
 - 모듈 경계 테스트: `flask`→`app.py`, `sqlite3`→`repo.py`, `openai`→`llm.py`
 - `scripts/check_docs.py`: 깨진 링크 0, 함수 카탈로그 80개 일치
 - seed 34개 / 댓글 45개 / 청크 87개
@@ -277,7 +278,7 @@ curl -X POST http://localhost:5001/api/tools/search_posts \
 - `suggest_title`·`suggest_tags`는 LLM 출력 품질에 의존하고, `detect_duplicate`의 0.80은 경고 기준임
 - `search_posts.days`는 **글 작성일** 기준이다. 댓글 작성일 기준 검색은 별도 기능
 - `weekly_report`의 `days=7`은 **최근 7일**이지 월~일 달력 주가 아님
-- 제목 명시 댓글 요약은 질문에 제목이 정확히(구두점 무시) 포함될 때만 동작. "이 글"만 있으면 generic RAG로 감
+- 제목 명시 요약은 질문에 제목이 정확히(구두점 무시) 포함될 때만 동작. "이 글"만 있으면 generic RAG로 감
 - 동시성: WAL + timeout으로 소규모 동시 요청은 확인. LLM 요청 큐/레이트리밋은 없음
 - 대규모 동시 쓰기, 큐 기반 인덱싱은 범위 밖 ([ADR-0004](docs/adr/0004-sync-indexing-separate-transaction.md))
 - 확장/보류 항목 전체는 [백로그](docs/backlog.md)

@@ -78,7 +78,7 @@ app.api_add_comment(post_id)
 app.api_rag_ask()
 ├─ 입력 검증                        question 필수
 └─ rag.answer.answer_question()
-   ├─ summary.answer_post_summary()  제목+댓글 요약이면 여기서 반환
+   ├─ summary.answer_post_summary()  제목+요약 의도면 본문/댓글/전체 요약으로 반환
    ├─ rag.retriever.search()
    │  ├─ llm.embed([question])
    │  ├─ _dot(qvec, chunk)          코사인
@@ -133,7 +133,8 @@ app.api_run_tool(name)
    │  ├─ detect_duplicate → retriever.search() + config.DUPLICATE_THRESHOLD
    │  ├─ suggest_title → llm.chat() + _parse_titles()
    │  ├─ suggest_tags → llm.chat() + normalize_tags()
-   │  └─ weekly_report → repo.weekly_stats()
+   │  ├─ weekly_report → repo.weekly_stats()
+   │  └─ summarize_thread → summary.summarize(scope)
    ├─ ToolError → {ok:false, error:{code,message,details}}
    ├─ 예외 → TOOL_FAILED
    └─ _log_call()                    deque(100) + stdout
@@ -305,6 +306,7 @@ python scripts/check_docs.py
 | `handlers._parse_titles(raw)` | LLM 출력 | 제목 목록 | JSON/배열, 중복 제거 |
 | `handlers.suggest_title(args)` | 본문·제목 | 제목 후보 | `llm.chat` |
 | `handlers.weekly_report(args)` | 기간 | 주간 집계 | `repo.weekly_stats` |
+| `handlers.summarize_thread(args)` | post_id·scope | 요약 | `summary.summarize` |
 
 ### `rag/summary.py`
 
@@ -313,9 +315,10 @@ python scripts/check_docs.py
 | `summary._normalize(text)` | 텍스트 | 정규화 텍스트 | 소문자·구두점 제거 |
 | `summary.find_named_post(question)` | 질문 | 글 / None | 제목이 질문에 포함된 가장 긴 글 |
 | `summary._comments_text(post)` | 글 | 댓글 텍스트 | 작성자 prefix |
-| `summary.summarize_comments(post, chat_fn)` | 글 | 요약 | 댓글 없으면 안내 |
-| `summary._response(post, answer)` | 글·요약 | RAG 응답 dict | sources=해당 글 |
-| `summary.answer_post_summary(question, chat_fn)` | 질문 | 응답 / None | 댓글+요약 의도일 때만 |
+| `summary._scope_from_question(q)` | 질문 | post/comments/all | 명시 단어로 범위 결정 |
+| `summary.summarize(post, scope, chat_fn)` | 글·범위 | 요약 | 본문/댓글/전체 |
+| `summary._response(post, answer, scope)` | 글·요약 | RAG 응답 dict | sources=해당 글 |
+| `summary.answer_post_summary(question, chat_fn)` | 질문 | 응답 / None | 제목+요약 의도일 때만 |
 
 `ToolError(code, message, details)`는 `tools/errors.py`에 있다. registry가 이 예외를 `{ok:false, error}`로 바꾼다.
 

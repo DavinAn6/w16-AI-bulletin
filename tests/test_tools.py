@@ -65,6 +65,7 @@ def test_list_tools_exposes_schema():
         "suggest_title",
         "suggest_tags",
         "weekly_report",
+        "summarize_thread",
     }
     assert tools["search_posts"]["inputSchema"]["required"] == ["query"]
     assert "tag" in tools["search_posts"]["inputSchema"]["properties"]
@@ -342,3 +343,46 @@ def test_suggest_title_bad_output_is_error(monkeypatch):
 
     assert result["ok"] is False
     assert result["error"]["code"] == "LLM_BAD_OUTPUT"
+
+
+def test_summarize_thread_summarizes_all(db, monkeypatch):
+    post = repo.create_post(
+        title="요약 글", body="본문 고유 내용", author="a", tags=["os"]
+    )
+    repo.add_comment(post_id=post["id"], author="b", body="댓글 고유 내용")
+    prompts = []
+
+    def fake_chat(messages, **kw):
+        prompts.append(messages[1]["content"])
+        return "요약 결과"
+
+    monkeypatch.setattr(llm, "chat", fake_chat)
+
+    result = registry.run(
+        "summarize_thread", {"post_id": post["id"], "scope": "all"}
+    )
+
+    assert result["ok"] is True
+    assert result["result"]["summary"] == "요약 결과"
+    assert result["result"]["scope"] == "all"
+    assert "본문 고유 내용" in prompts[0]
+    assert "댓글 고유 내용" in prompts[0]
+
+
+def test_summarize_thread_missing_post_returns_error(db):
+    result = registry.run("summarize_thread", {"post_id": "missing"})
+
+    assert result["ok"] is False
+    assert result["error"]["code"] == "POST_NOT_FOUND"
+
+
+def test_summarize_thread_rejects_bad_scope(db):
+    post = repo.create_post(title="t", body="b", author="a", tags=["os"])
+
+    result = registry.run(
+        "summarize_thread", {"post_id": post["id"], "scope": "everything"}
+    )
+
+    assert result["ok"] is False
+    assert result["error"]["code"] == "INVALID_ARGUMENTS"
+    assert result["error"]["details"] == {"field": "scope", "reason": "enum"}

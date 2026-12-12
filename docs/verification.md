@@ -147,8 +147,8 @@
 
 ### Day 4 — MCP Tool (2026-12-12)
 
-- Tool 6개: `search_posts`, `get_post`, `detect_duplicate`, `suggest_title`, `suggest_tags`, `weekly_report`
-- 입력 검증: 필수·타입·문자열 길이·정수 범위·알 수 없는 인자
+- Tool 7개: `search_posts`, `get_post`, `detect_duplicate`, `suggest_title`, `suggest_tags`, `weekly_report`, `summarize_thread`
+- 입력 검증: 필수·타입·문자열 길이·정수 범위·enum·알 수 없는 인자
 - 구조화된 에러: `UNKNOWN_TOOL`, `INVALID_ARGUMENTS`, `POST_NOT_FOUND`, `LLM_BAD_OUTPUT`, `TOOL_FAILED`
 - 호출 로그: deque(100) + stdout, `GET /api/tools/logs`
 - `search_posts` "문맥 교환 비용" → 0.6805 / 0.6700 / 0.6030
@@ -158,18 +158,22 @@
 - `suggest_title` 문맥 교환 글 → "문맥 교환 비용이 비싼 이유 정리" 등 3개
 - `suggest_tags` RAG 글 → `rag, embedding, chunk, overlap, experiment`
 - `weekly_report(days=7)` → `post_count`, `comment_count`, `top_tags`
-- 테스트 **140개 통과** (tool 28개 추가)
-- 문서 검사 101개 OK
+- `summarize_thread(scope=all)` → 본문 + 댓글 요약
+- 테스트 **145개 통과** (tool 31개 추가)
+- 문서 검사 103개 OK
 
-### 제목 명시 댓글 요약 (2026-12-12)
+### 제목 명시 글 요약 (2026-12-12)
 
 - "프로젝트 회고: 협업 방식 개선 전략 이라는 게시글 댓글 내용 정리해줘"
 - 검색 1위는 타깃 글(0.6954)이었지만, 2콜 grading이 타깃을 direct에서 제외
 - 다른 글("리뷰 미팅...")의 댓글만 direct로 남아 그 댓글로 답변, `sources`도 다른 글
-- 수정: 제목 + 댓글/요약 의도면 `rag/summary.py`가 해당 글의 댓글만 요약
+- 수정: 제목 + 요약 의도면 `rag/summary.py`가 요청 범위를 요약
+  - `댓글`/`코멘트` → comments
+  - `본문`/`글 내용` → post
+  - 둘 다 또는 범위 없음 → all
 - 결과: `sources`가 타깃 글로 고정되고, 다른 글의 댓글은 프롬프트에 들어가지 않음
-- 댓글이 없으면 LLM 호출 없이 "이 글에는 댓글이 없습니다."
-- 테스트 2개 추가, [ADR-0014](adr/0014-named-post-comment-summary.md)
+- 댓글 범위에서 댓글이 없으면 LLM 호출 없이 "이 글에는 댓글이 없습니다."
+- 테스트 5개 추가(본문·전체·tool scope), [ADR-0014](adr/0014-named-post-summary.md)
 
 ## 재현 방법
 

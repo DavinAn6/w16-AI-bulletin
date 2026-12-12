@@ -6,8 +6,8 @@ import repo
 from rag import answer, retriever
 
 
-def add_post(title, chunks):
-    post = repo.create_post(title=title, body="본문", author="a", tags=["os"])
+def add_post(title, chunks, body="본문"):
+    post = repo.create_post(title=title, body=body, author="a", tags=["os"])
     repo.replace_chunks(
         post["id"],
         [
@@ -126,6 +126,57 @@ def test_named_post_comment_summary_without_comments(db):
     assert result["mode"] == "answer"
     assert "댓글이 없습니다" in result["answer"]
     assert [s["title"] for s in result["sources"]] == [target["title"]]
+
+
+def test_named_post_body_summary_uses_body_only(db):
+    target = add_post(
+        "본문 요약 대상 글", [("본문", [1.0, 0.0])], body="본문 고유 내용입니다."
+    )
+    repo.add_comment(
+        post_id=target["id"], author="student04", body="댓글 고유 내용입니다."
+    )
+
+    prompts = []
+
+    def fake_chat(messages, **kw):
+        prompts.append(messages[1]["content"])
+        return "본문 요약"
+
+    result = answer.answer_question(
+        "본문 요약 대상 글 이라는 게시글 본문 요약해줘",
+        embed_fn=fake_embed([1.0, 0.0]),
+        chat_fn=fake_chat,
+    )
+
+    assert result["answer"] == "본문 요약"
+    assert [s["title"] for s in result["sources"]] == [target["title"]]
+    assert "본문 고유 내용입니다" in prompts[0]
+    assert "댓글 고유 내용입니다" not in prompts[0]
+
+
+def test_named_post_all_summary_includes_body_and_comments(db):
+    target = add_post(
+        "전체 요약 대상 글", [("본문", [1.0, 0.0])], body="본문 고유 내용입니다."
+    )
+    repo.add_comment(
+        post_id=target["id"], author="student04", body="댓글 고유 내용입니다."
+    )
+
+    prompts = []
+
+    def fake_chat(messages, **kw):
+        prompts.append(messages[1]["content"])
+        return "전체 요약"
+
+    result = answer.answer_question(
+        "전체 요약 대상 글 이라는 게시글 요약해줘",
+        embed_fn=fake_embed([1.0, 0.0]),
+        chat_fn=fake_chat,
+    )
+
+    assert result["answer"] == "전체 요약"
+    assert "본문 고유 내용입니다" in prompts[0]
+    assert "댓글 고유 내용입니다" in prompts[0]
 
 
 def test_answer_returns_sources_above_threshold(db):

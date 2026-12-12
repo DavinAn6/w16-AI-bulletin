@@ -135,6 +135,23 @@ TOOLS = {
         },
         "handler": handlers.weekly_report,
     },
+    "summarize_thread": {
+        "description": "글 ID로 본문·댓글·전체를 요약한다.",
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "post_id": {"type": "string", "minLength": 1, "maxLength": 64},
+                "scope": {
+                    "type": "string",
+                    "enum": ["post", "comments", "all"],
+                    "default": "all",
+                },
+            },
+            "required": ["post_id"],
+            "additionalProperties": False,
+        },
+        "handler": handlers.summarize_thread,
+    },
 }
 
 
@@ -171,6 +188,12 @@ def _validate_value(name, spec, value):
                 "INVALID_ARGUMENTS",
                 f"{name}이(가) 너무 깁니다.",
                 {"field": name, "reason": "maxLength"},
+            )
+        if "enum" in spec and value not in spec["enum"]:
+            raise ToolError(
+                "INVALID_ARGUMENTS",
+                f"{name}은(는) {spec['enum']} 중 하나여야 합니다.",
+                {"field": name, "reason": "enum"},
             )
         return value
 

@@ -24,7 +24,7 @@
 | 답변 말투 | 1인칭 계획 귀속 | [0010](adr/0010-answer-voice-attribution.md) |
 | 참고 역할 | direct/case 분류 후 direct만 답변 | [0011](adr/0011-direct-case-grading.md) |
 | Tool | MCP 스타일 in-process registry | [0013](adr/0013-mcp-tool-registry.md) |
-| 댓글 요약 | 제목 명시 시 generic RAG보다 먼저 | [0014](adr/0014-named-post-comment-summary.md) |
+| 글 요약 | 제목 명시 시 본문/댓글/전체 | [0014](adr/0014-named-post-summary.md) |
 
 - 개발 LLM: Ollama `qwen3:8b`
   - thinking 기본 off (`LLM_NO_THINK=1`). 이유: ① thinking이 `max_tokens`를 먼저 소모해 빈 응답이 났고, ② RAG 답변은 검색·인용이 핵심이라 thinking 이득이 작다.
@@ -49,7 +49,7 @@ rag/indexer.py         submit() / index_post() / index_all()
 rag/retriever.py       Dense 단일 순위
 rag/grade.py           direct/case 분류
 rag/answer.py          프롬프트 + 판정 + related/cases
-rag/summary.py         제목 명시 댓글 요약
+rag/summary.py         제목 명시 글 요약 (scope)
 rag/eval.py            임계값 스윕
 rag/index.py           재인덱싱 CLI
 tools/registry.py      tool 정의·검증·실행·로그
@@ -61,7 +61,7 @@ scripts/check_docs.py     문서 링크·함수 카탈로그 검사
 seed/generate.py       LLM으로 seed 생성
 seed/load.py           날짜 shift + 적재
 static/                목록·상세·작성·도우미 (common.js 공용)
-tests/                 140개
+tests/                 145개
 docs/                  설계 · 함수 흐름 · 아키텍처 · ADR · 검증 · 백로그
 ```
 
@@ -134,7 +134,7 @@ chunks(id, post_id, chunk_index, text, embedding, model, created_at, source_type
 
 **질의 (완료)**
 
-1. **제목 명시 댓글 요약**: 질문에 글 제목 + 댓글/요약 의도가 있으면 해당 글의 댓글만 요약 ([ADR-0014](adr/0014-named-post-comment-summary.md))
+1. **제목 명시 글 요약**: 질문에 글 제목 + 요약 의도가 있으면 요청 범위(본문/댓글/전체)를 요약 ([ADR-0014](adr/0014-named-post-summary.md))
 2. 질문 임베딩 → 코사인으로 **Dense 순위**
 3. 글 단위 대표 청크 top-k (dense 최고 점수)
 4. 임계값은 **Dense 최고 점수** < `MIN_SIMILARITY`(0.55) → LLM 없이 근거 부족 (`related`는 유지)
@@ -150,7 +150,7 @@ chunks(id, post_id, chunk_index, text, embedding, model, created_at, source_type
 
 ### Tool (Day 4 완료)
 
-- 6개: `search_posts`, `get_post`, `detect_duplicate`, `suggest_title`, `suggest_tags`, `weekly_report`
+- 7개: `search_posts`, `get_post`, `detect_duplicate`, `suggest_title`, `suggest_tags`, `weekly_report`, `summarize_thread`
 - 정의: `name`, `description`, `inputSchema` (JSON Schema 부분집합)
 - 검증: 필수·타입·문자열 길이·정수 범위·알 수 없는 인자
 - 응답: `{ok:true, tool, result}` 또는 `{ok:false, tool, error:{code,message,details}}`
@@ -161,6 +161,7 @@ chunks(id, post_id, chunk_index, text, embedding, model, created_at, source_type
 - `suggest_title`: LLM이 JSON 제목 후보를 제안, 중복 제거
 - `suggest_tags`: LLM이 JSON 태그를 제안 → `normalize_tags`로 정규화
 - `weekly_report`: 최근 N일 글·댓글 수와 상위 태그를 SQL로 집계
+- `summarize_thread`: 글 ID로 본문/댓글/전체 요약 (`scope`)
 
 ### Agent (Day 5 예정)
 

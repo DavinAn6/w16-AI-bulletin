@@ -12,6 +12,7 @@ def test_list_tools_api(client):
         "suggest_title",
         "suggest_tags",
         "weekly_report",
+        "summarize_thread",
     }
 
 

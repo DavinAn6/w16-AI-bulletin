@@ -1,8 +1,8 @@
-"""특정 글의 댓글 요약.
+"""특정 글의 본문·댓글 요약.
 
 generic RAG는 질문에 포함된 글 제목을 정확히 해석하지 못하고 다른 글의
-댓글을 근거로 쓸 수 있다. 제목이 명시된 댓글 요약 요청은 글을 먼저 찾아
-그 글의 댓글만 요약한다.
+댓글을 근거로 쓸 수 있다. 제목이 명시된 요약 요청은 글을 먼저 찾아
+요청한 범위(본문/댓글/전체)만 요약한다.
 """
 
 import re
@@ -10,14 +10,17 @@ import re
 import llm
 import repo
 
-SUMMARY_SYSTEM = """너는 게시판 글의 댓글 흐름을 정리한다.
-- 아래 댓글만 근거로 답한다.
-- 작성자별 의견, 동의/반대, 제안을 구분한다.
+SUMMARY_SYSTEM = """너는 학습 게시판의 글과 댓글을 요약한다.
+- 주어진 범위 밖의 내용은 쓰지 않는다.
+- 본문은 핵심 주장, 근거, 결론을 정리한다.
+- 댓글은 작성자별 의견, 동의/반대, 제안을 구분한다.
 - 없는 내용을 지어내지 않는다.
 - 한국어로 3~6문장으로 정리한다."""
 
-COMMENT_WORDS = ("댓글", "코멘트")
 SUMMARY_WORDS = ("요약", "정리", "흐름", "내용", "반응")
+COMMENT_WORDS = ("댓글", "코멘트")
+POST_WORDS = ("본문", "글 내용", "본문 요약")
+SCOPES = ("post", "comments", "all")
 
 
 def _normalize(text):
@@ -44,29 +47,47 @@ def _comments_text(post):
     )
 
 
-def summarize_comments(post, chat_fn=None):
+def _scope_from_question(normalized):
+    has_comments = any(word in normalized for word in COMMENT_WORDS)
+    has_post = any(word in normalized for word in POST_WORDS)
+    if has_comments and has_post:
+        return "all"
+    if has_comments:
+        return "comments"
+    if has_post:
+        return "post"
+    return "all"
+
+
+def summarize(post, scope="all", chat_fn=None):
+    if scope not in SCOPES:
+        raise ValueError(f"unknown scope: {scope}")
+
     comments = post.get("comments") or []
-    if not comments:
+    if scope == "comments" and not comments:
         return "이 글에는 댓글이 없습니다."
+
+    parts = [f"[글 제목] {post['title']}"]
+    if scope in ("post", "all"):
+        parts.append(f"[본문]\n{post['body']}")
+    if scope in ("comments", "all"):
+        if comments:
+            parts.append(f"[댓글 {len(comments)}개]\n{_comments_text(post)}")
+        else:
+            parts.append("[댓글]\n(없음)")
 
     chat_fn = chat_fn or llm.chat
     answer = chat_fn(
         [
             {"role": "system", "content": SUMMARY_SYSTEM},
-            {
-                "role": "user",
-                "content": (
-                    f"[글 제목] {post['title']}\n"
-                    f"[댓글 {len(comments)}개]\n{_comments_text(post)}"
-                ),
-            },
+            {"role": "user", "content": "\n\n".join(parts)},
         ],
         max_tokens=500,
     )
-    return (answer or "").strip() or "댓글 요약을 생성하지 못했습니다."
+    return (answer or "").strip() or "요약을 생성하지 못했습니다."
 
 
-def _response(post, answer):
+def _response(post, answer, scope):
     return {
         "answer": answer,
         "sources": [
@@ -82,13 +103,12 @@ def _response(post, answer):
         "related": [],
         "cases": [],
         "max_score": 0.0,
+        "scope": scope,
     }
 
 
 def answer_post_summary(question, chat_fn=None):
     q = _normalize(question)
-    if not any(word in q for word in COMMENT_WORDS):
-        return None
     if not any(word in q for word in SUMMARY_WORDS):
         return None
 
@@ -96,4 +116,5 @@ def answer_post_summary(question, chat_fn=None):
     if post is None:
         return None
 
-    return _response(post, summarize_comments(post, chat_fn=chat_fn))
+    scope = _scope_from_question(q)
+    return _response(post, summarize(post, scope, chat_fn=chat_fn), scope)

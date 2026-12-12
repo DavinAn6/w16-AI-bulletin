@@ -5,7 +5,7 @@ import json
 import config
 import llm
 import repo
-from rag import retriever
+from rag import retriever, summary as summary_rag
 from rag.text import strip_fences
 from tags import normalize_tags
 from tools.errors import ToolError
@@ -108,6 +108,22 @@ def suggest_tags(args):
 
 def weekly_report(args):
     return repo.weekly_stats(args["days"])
+
+
+def summarize_thread(args):
+    post = repo.get_post(args["post_id"])
+    if post is None:
+        raise ToolError(
+            "POST_NOT_FOUND",
+            f"글을 찾을 수 없습니다: {args['post_id']}",
+            {"post_id": args["post_id"]},
+        )
+    return {
+        "post_id": post["id"],
+        "title": post["title"],
+        "scope": args["scope"],
+        "summary": summary_rag.summarize(post, args["scope"]),
+    }
 
 
 def _parse_titles(raw):
