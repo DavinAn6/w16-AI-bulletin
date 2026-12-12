@@ -14,11 +14,10 @@ import sys
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from openai import OpenAI
-
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import config  # noqa: E402
+import llm  # noqa: E402
 from rag.text import strip_fences  # noqa: E402
 from tags import normalize_tags  # noqa: E402
 
@@ -132,8 +131,6 @@ def main():
     ap.add_argument("--model", default=config.LLM_MODEL)
     args = ap.parse_args()
 
-    client = OpenAI(api_key=config.LLM_API_KEY, base_url=config.LLM_BASE_URL)
-
     collected = []
     attempt = 0
     while len(collected) < args.count:
@@ -142,16 +139,16 @@ def main():
         attempt += 1
         print(f"[{len(collected)}/{args.count}] {topic} · {need}개 요청 (model={args.model})")
 
-        resp = client.chat.completions.create(
-            model=args.model,
-            temperature=0.9,
-            messages=[
+        raw = llm.chat(
+            [
                 {"role": "system", "content": "너는 게시판 seed 데이터 생성기다. JSON만 출력한다."},
                 {"role": "user", "content": PROMPT.format(n=need, topic=topic) + "\n/no_think"},
             ],
+            model=args.model,
+            temperature=0.9,
         )
         try:
-            items = validate(parse_json_array(resp.choices[0].message.content))
+            items = validate(parse_json_array(raw))
         except (ValueError, json.JSONDecodeError) as exc:
             print(f"  파싱 실패: {exc} (건너뜀)")
             if attempt > args.count * 2:

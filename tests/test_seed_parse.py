@@ -1,13 +1,54 @@
 """seed 생성 스크립트의 순수 함수 (C)."""
 
+import json
+import sys
+
 import pytest
 
+import llm
+import seed.generate as generate
 from seed.generate import dedupe_by_title, parse_json_array, validate
 
 
 def test_parse_json_array_with_noise():
     text = '여기 결과입니다:\n[{"title": "t"}]\n이상입니다.'
     assert parse_json_array(text) == [{"title": "t"}]
+
+
+def test_main_uses_llm_gateway(tmp_path, monkeypatch):
+    payload = json.dumps(
+        [
+            {
+                "title": "t",
+                "body": "b",
+                "tags": ["os"],
+                "created_at": "2026-08-05T09:00:00",
+            }
+        ],
+        ensure_ascii=False,
+    )
+    calls = {}
+
+    def fake_chat(messages, **kwargs):
+        calls["kwargs"] = kwargs
+        return payload
+
+    # 예전 구현처럼 OpenAI 클라이언트를 직접 만들면 네트워크 대신 바로 실패한다.
+    monkeypatch.setattr(
+        generate, "OpenAI", lambda **kw: pytest.fail("direct client"), raising=False
+    )
+    monkeypatch.setattr(llm, "chat", fake_chat)
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        ["generate.py", "--count", "1", "--out", str(tmp_path / "posts.json")],
+    )
+
+    generate.main()
+
+    saved = json.loads((tmp_path / "posts.json").read_text(encoding="utf-8"))
+    assert saved[0]["title"] == "t"
+    assert calls["kwargs"]["temperature"] == 0.9
 
 
 def test_parse_json_array_raises_without_array():

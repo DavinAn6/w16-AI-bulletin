@@ -51,7 +51,7 @@
 - threshold 0.55에서 false refusal 0, false answer 0 → `MIN_SIMILARITY` 0.35 → 0.55
 - 구조화 출력(`{"status", "used_refs", "answer"}`) 도입, JSON 파싱 실패 시 `[참고 N]` 폴백
 - 리랭커는 보류: hit@3 11/11이지만 top-3 오탐 1건
-- 테스트 **109개 통과**
+- 테스트 **115개 통과**
 
 ### 관련 글과 3단계 판정 (2026-12-12)
 
@@ -63,14 +63,14 @@
   - 답변: "게시판에는 직접 답이 없습니다. 참고 1에서 Quick Sort는 ..."
 - API에 `related` 추가: 답을 못 해도 검색 상위 글을 보여준다.
 - eval 23문항(답 11, 관련 2, 무관 10): answerable hit@3 11/11, related hit@3 2/2, unrelated 최고 0.529, 0.55에서 오류 0, 오탐 1건.
-- 테스트 **109개 통과**.
+- 테스트 **115개 통과**.
 
 ### 동시성 (2026-12-12)
 
 - SQLite **WAL 모드** + `busy_timeout` 10초 적용
 - 8 writer(40글) + 8 reader(160회) 동시 요청: **0.24초, 에러 0**
 - 쓰기는 여전히 직렬이다. 실제 병목은 LLM 큐(로컬 8B)와 스레드 점유.
-- 테스트 **109개 통과**
+- 테스트 **115개 통과**
 
 ### 하이브리드 검색 (2026-12-12)
 
@@ -80,7 +80,7 @@
   - 이후: 정답 "프로젝트 회고" 1위, 관련 "모바일 앱 배포" 2위, 오탐 3위
   - `sources`에서 오탐이 빠짐. `related`에는 남음.
 - eval 23문항: answerable hit@1 10/11, hit@3 11/11, related 2/2, unrelated 최고 0.529, 0.55에서 오류 0, avoid 1건.
-- 테스트 **109개 통과**
+- 테스트 **115개 통과**
 
 ### 답변 말투와 귀속 (2026-12-12)
 
@@ -91,14 +91,14 @@
   - `할 계획입니다` → `할 계획이라고 합니다`
   - `할 계획이며` → `할 계획이라고 하며`
 - 수정 후: "… 개선할 계획이라고 하며, … 필요하다고 합니다."
-- 테스트 **109개 통과**
+- 테스트 **115개 통과**
 
 ### 2콜 direct/case grading (2026-12-12)
 
 - "시간 동기화" 답변에 로그인 장애 글의 "검토 중/개선할 계획"이 섞였다.
 - `RAG_GRADE=auto`(로컬 on): 분류 콜 → `direct [1]`, `case [2,3]`
 - 답변은 direct만: "NTP/UTC … 클라이언트 타임존 주의"
-- `sources` 1 / `cases` 2 / `related` 3, 테스트 **109개 통과**
+- `sources` 1 / `cases` 2 / `related` 3, 테스트 **115개 통과**
 - 분류가 `"참고 1"` 문자열을 내서 숫자 파싱을 보강했고, 계획 표현은 case로 강등한다.
 - 2콜 도입 후 `_attribute_voice` 후처리는 제거했다. 프롬프트 말투 규칙만 유지한다.
 
@@ -112,7 +112,18 @@
 - `tests/test_rag.py`의 미사용 `pytest` import 제거
 - `tests/test_rag_text.py`의 미사용 `config` import, `scripts/eval_retrieval.py`의 불필요한 `repo` import 제거
 - 아키텍처 다이어그램에 grading 단계 추가
-- 테스트 **109개 통과**
+- 테스트 **115개 통과**
+
+### 모듈 경계 정리 + 문서 검사 도구 (2026-12-12)
+
+- `scripts/check_docs.py` 추가: 함수를 **`모듈.함수` 키**로 비교해 동명 함수를 구분하고, 상대 링크도 검사한다.
+  - 이전 검사는 이름 집합이라 `main` 5개를 1개로 셌다.
+  - 카탈로그 `app`·`repo`·`llm` 행에도 모듈 접두사를 붙여 형식을 통일했다.
+  - `app.api_rag_ask()`의 낡은 "501 (Day 3)" 표기를 실제 동작(200 답변)으로 수정했다.
+- `static/common.js`: 3개 HTML에 중복된 `esc()`를 하나로 모았다.
+- `seed/generate.py`: 직접 `OpenAI` 클라이언트를 만들던 것을 `llm.chat()`으로 바꿔 LLM 단일 통로를 지켰다.
+- `tests/test_boundaries.py`: `flask`·`sqlite3`·`openai` import를 각각 `app.py`·`repo.py`·`llm.py`로 제한하는 경계 테스트 추가
+- 테스트 **115개 통과** (문서 검사 4 + seed gateway 1 + 경계 1 추가)
 
 ## 재현 방법
 
@@ -120,4 +131,5 @@
 .venv/bin/python seed/load.py --reset
 .venv/bin/python -m rag.index --all
 .venv/bin/pytest -q
+.venv/bin/python scripts/check_docs.py
 ```

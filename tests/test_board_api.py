@@ -95,8 +95,19 @@ def test_agent_endpoint_is_not_implemented(client):
 
 def test_static_pages_render(client):
     assert client.get("/").status_code == 200
-    for page in ["post.html", "write.html", "assistant.html", "style.css"]:
+    for page in [
+        "post.html",
+        "write.html",
+        "assistant.html",
+        "style.css",
+        "common.js",
+        "date.js",
+    ]:
         assert client.get(f"/{page}").status_code == 200, page
+
+    for page in ["", "post.html", "assistant.html"]:
+        html = client.get(f"/{page}").get_data(as_text=True)
+        assert "/common.js" in html, page
 
     html = client.get("/assistant.html").get_data(as_text=True)
     assert "참고 게시글" in html

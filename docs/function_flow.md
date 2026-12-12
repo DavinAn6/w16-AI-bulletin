@@ -129,7 +129,7 @@ python -m rag.index --all --missing --post <id>
 ```text
 python seed/generate.py --count 30 --batch 5
 └─ seed.generate.main()
-   ├─ OpenAI 호환 클라이언트로 배치 요청
+   ├─ llm.chat()                     배치 요청 (temperature=0.9)
    ├─ text.strip_fences()           ```json 펜스 제거 (rag/text.py)
    ├─ parse_json_array()            앞뒤 설명이 섞여도 배열 추출 (strict=False)
    ├─ validate()                    빈 값 제거, 태그 5·댓글 2 상한, 댓글 날짜 보정
@@ -152,53 +152,65 @@ python seed/load.py --reset
       └─ repo.insert_seed_post()    태그 정규화, _created_at 사용
 ```
 
+### 문서 검사
+
+```text
+python scripts/check_docs.py
+└─ check_docs.main()
+   ├─ defined_functions()          AST → {모듈.함수: 파일:줄}
+   ├─ catalog_entries()            문서 표 행 → (모듈, 함수)
+   ├─ compare()                    누락 / 초과 (경로 포함 키)
+   └─ link_problems()              README·GLOSSARY·docs 상대 링크
+      문제가 있으면 exit 1
+```
+
 ## 3. 함수 카탈로그
 
 ### `app.py`
 
 | 함수 | 입력 | 출력 | 호출 |
 |---|---|---|---|
-| `err(message, status)` | 메시지, 코드 | `(json, status)` | — |
-| `int_arg(name, default, lo, hi)` | 쿼리 이름 | 클램프된 정수 | — |
-| `index()` | — | `index.html` | — |
-| `api_list_posts()` | 쿼리 | 200 `{posts,total}` | `int_arg`, `repo.list_posts`, `repo.count_posts` |
-| `api_get_post(post_id)` | 경로 | 200 글 / 404 | `repo.get_post` |
-| `api_create_post()` | JSON | 201 글 / 400 | `repo.create_post`, `indexer.submit` |
-| `api_add_comment(post_id)` | JSON | 201 댓글 / 400·404 | `repo.add_comment`, `indexer.submit` |
-| `api_rag_ask()` | JSON | 501 (Day 3) | — |
-| `api_agent_run()` | JSON | 501 (Day 5) | — |
-| `main()` | — | 서버 실행 | `repo.init_db`, `app.run(5001)` |
+| `app.err(message, status)` | 메시지, 코드 | `(json, status)` | — |
+| `app.int_arg(name, default, lo, hi)` | 쿼리 이름 | 클램프된 정수 | — |
+| `app.index()` | — | `index.html` | — |
+| `app.api_list_posts()` | 쿼리 | 200 `{posts,total}` | `int_arg`, `repo.list_posts`, `repo.count_posts` |
+| `app.api_get_post(post_id)` | 경로 | 200 글 / 404 | `repo.get_post` |
+| `app.api_create_post()` | JSON | 201 글 / 400 | `repo.create_post`, `indexer.submit` |
+| `app.api_add_comment(post_id)` | JSON | 201 댓글 / 400·404 | `repo.add_comment`, `indexer.submit` |
+| `app.api_rag_ask()` | JSON | 200 답변 / 400·502 | `answer.answer_question` |
+| `app.api_agent_run()` | JSON | 501 (Day 5) | — |
+| `app.main()` | — | 서버 실행 | `repo.init_db`, `app.run(5001)` |
 
 ### `repo.py`
 
 | 함수 | 입력 | 출력 | 비고 |
 |---|---|---|---|
-| `db()` | — | contextmanager | busy_timeout 10s, commit/close, FK on |
-| `init_db()` | — | — | WAL + 스키마 + `source_type`/`comment_id` 마이그레이션 |
-| `now()` | — | ISO UTC | — |
-| `_post(row)` | Row | dict | tags JSON 파싱 |
-| `list_posts(limit, offset, tag)` | 정수, 태그 | 글 목록 | 태그 정규화, `json_each` 필터 |
-| `count_posts(tag)` | 태그 | 정수 | 태그 정규화 |
-| `get_post(post_id)` | ID | 글+댓글 / None | — |
-| `create_post(title, body, author, tags)` | 글 | dict | 태그 정규화 |
-| `title_exists(title)` | 제목 | bool | seed 중복 판정 |
-| `add_comment(post_id, author, body)` | 댓글 | dict / None | 글 없으면 None |
-| `replace_chunks(post_id, chunks)` | 청크 | — | delete+insert, 멱등 |
-| `all_chunks()` | — | 청크 목록 | — |
-| `count_chunks(post_id)` | ID | 정수 | missing 판정 |
-| `list_post_ids()` | — | ID 목록 | 최신순 |
-| `reset_all()` | — | — | 글·댓글·청크 삭제 |
-| `insert_seed_post(post)` | seed 항목 | 글 ID | 태그 정규화, `_created_at` 우선 |
+| `repo.db()` | — | contextmanager | busy_timeout 10s, commit/close, FK on |
+| `repo.init_db()` | — | — | WAL + 스키마 + `source_type`/`comment_id` 마이그레이션 |
+| `repo.now()` | — | ISO UTC | — |
+| `repo._post(row)` | Row | dict | tags JSON 파싱 |
+| `repo.list_posts(limit, offset, tag)` | 정수, 태그 | 글 목록 | 태그 정규화, `json_each` 필터 |
+| `repo.count_posts(tag)` | 태그 | 정수 | 태그 정규화 |
+| `repo.get_post(post_id)` | ID | 글+댓글 / None | — |
+| `repo.create_post(title, body, author, tags)` | 글 | dict | 태그 정규화 |
+| `repo.title_exists(title)` | 제목 | bool | seed 중복 판정 |
+| `repo.add_comment(post_id, author, body)` | 댓글 | dict / None | 글 없으면 None |
+| `repo.replace_chunks(post_id, chunks)` | 청크 | — | delete+insert, 멱등 |
+| `repo.all_chunks()` | — | 청크 목록 | — |
+| `repo.count_chunks(post_id)` | ID | 정수 | missing 판정 |
+| `repo.list_post_ids()` | — | ID 목록 | 최신순 |
+| `repo.reset_all()` | — | — | 글·댓글·청크 삭제 |
+| `repo.insert_seed_post(post)` | seed 항목 | 글 ID | 태그 정규화, `_created_at` 우선 |
 
 ### `llm.py`
 
 | 함수 | 입력 | 출력 | 비고 |
 |---|---|---|---|
-| `_get_client()` | — | OpenAI 클라이언트 | lazy, `base_url` 교체 지점 |
-| `_l2(vec)` | 벡터 | 정규화 벡터 | — |
-| `_mock_vector(text)` | 텍스트 | 16차원 벡터 | 결정적, `MOCK_LLM=1` |
-| `embed(texts, model)` | 텍스트 목록 | 벡터 목록 | mock 또는 원격, L2 |
-| `chat(messages, model, **kw)` | 메시지 | 텍스트 | `LLM_NO_THINK=1`이면 `reasoning_effort="none"` |
+| `llm._get_client()` | — | OpenAI 클라이언트 | lazy, `base_url` 교체 지점 |
+| `llm._l2(vec)` | 벡터 | 정규화 벡터 | — |
+| `llm._mock_vector(text)` | 텍스트 | 16차원 벡터 | 결정적, `MOCK_LLM=1` |
+| `llm.embed(texts, model)` | 텍스트 목록 | 벡터 목록 | mock 또는 원격, L2 |
+| `llm.chat(messages, model, **kw)` | 메시지 | 텍스트 | `LLM_NO_THINK=1`이면 `reasoning_effort="none"` |
 
 ### `rag/` · `tags.py`
 
@@ -254,9 +266,20 @@ python seed/load.py --reset
 | 함수 | 입력 | 출력 | 호출 |
 |---|---|---|---|
 | `index.main()` (`rag/index.py`) | argparse | stdout | `repo.init_db`, `indexer.index_post`, `indexer.index_all` |
-| `generate.main()` (`seed/generate.py`) | argparse | `posts.json` | OpenAI, `text.strip_fences`, `parse_json_array`, `validate`, `dedupe_by_title` |
+| `generate.main()` (`seed/generate.py`) | argparse | `posts.json` | `llm.chat`, `text.strip_fences`, `parse_json_array`, `validate`, `dedupe_by_title` |
 | `load.main()` (`seed/load.py`) | argparse | stdout | `parse_dt`, `_check_year`, `shift_posts`, `repo.init_db`, `load_posts` |
 | `eval_retrieval.main()` (`scripts/`) | — | stdout | `retriever.search`, `sweep` |
+| `check_docs.main()` (`scripts/`) | — | stdout, exit 1 | `defined_functions`, `catalog_entries`, `compare`, `link_problems`, `check` |
+
+### 검사 도구
+
+| 함수 | 입력 | 출력 | 비고 |
+|---|---|---|---|
+| `check_docs.defined_functions()` | — | `{모듈.함수: 위치}` | AST, 최상위 함수 |
+| `check_docs.catalog_entries(text)` | 문서 텍스트 | `(모듈, 함수)` 집합 | 표 행만 |
+| `check_docs.compare(defined, documented)` | 키 집합 | `(누락, 초과)` | `모듈.함수` 키 |
+| `check_docs.link_problems()` | — | 문제 목록 | 상대 링크 |
+| `check_docs.check()` | — | 문제 목록 | 함수 + 링크 |
 
 ## 4. 호출 그래프
 

@@ -51,11 +51,12 @@ rag/answer.py          프롬프트 + 판정 + related/cases
 rag/eval.py            임계값 스윕
 rag/index.py           재인덱싱 CLI
 eval/questions.json    평가 질문 23개 (답 11 + 관련 2 + 무관 10)
-scripts/eval_retrieval.py  검색 평가 CLI
+scripts/eval_retrieval.py 검색 평가 CLI
+scripts/check_docs.py     문서 링크·함수 카탈로그 검사
 seed/generate.py       LLM으로 seed 생성
 seed/load.py           날짜 shift + 적재
-static/                목록·상세·작성·도우미
-tests/                 109개
+static/                목록·상세·작성·도우미 (common.js 공용)
+tests/                 115개
 docs/                  설계 · 함수 흐름 · 아키텍처 · ADR · 검증 · 백로그
 ```
 
@@ -157,6 +158,7 @@ chunks(id, post_id, chunk_index, text, embedding, model, created_at, source_type
 
 - `eval/questions.json`: 답 11 + 관련 2 + 무관 10 = 23문항
 - `scripts/eval_retrieval.py`: hit@1/hit@3, threshold별 false refusal/answer, related retrieved, avoid(오탐)
+- `scripts/check_docs.py`: 문서 링크 + `모듈.함수` 카탈로그 (경로 기준)
 - 결과: answerable hit@1 10/11, hit@3 11/11, 무관 최고 0.529 → **0.55에서 오류 0**
 - "시간 동기화" 오탐은 top-3에 1건. 2콜 grading으로 답변에서 제외.
 - **생성 품질 eval은 아직 없다.** 1콜/2콜, 말투, 사례 혼입을 측정해야 한다.

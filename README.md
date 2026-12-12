@@ -25,7 +25,7 @@
 | LLM | Ollama `qwen3:8b` (개발) / Gemini (전환 가능) |
 | Embedding | `bge-m3` (1024차원) |
 | 검색 | Dense + BM25 + RRF |
-| Test | pytest (109개) |
+| Test | pytest (115개) |
 
 ## 실행
 
@@ -59,10 +59,16 @@ ollama pull bge-m3
 ## 테스트
 
 ```bash
-.venv/bin/pytest -q     # 109 passed
+.venv/bin/pytest -q     # 115 passed
 ```
 
 테스트마다 임시 SQLite 파일을 쓰고 끝나면 사라진다. 실제 `board.db`는 바뀌지 않는다.
+
+문서 링크와 함수 카탈로그도 같이 검사한다.
+
+```bash
+.venv/bin/python scripts/check_docs.py
+```
 
 ## 폴더 구조
 
@@ -87,12 +93,13 @@ ai-board-helper/
 │   └── index.py           재인덱싱 CLI
 ├── eval/questions.json    평가 질문 23개
 ├── scripts/eval_retrieval.py  검색 평가 CLI
+├── scripts/check_docs.py      문서 링크·함수 카탈로그 검사
 ├── seed/
 │   ├── generate.py        LLM으로 seed 생성
 │   ├── load.py            날짜 shift + DB 적재
 │   └── posts.json         seed 34개 (검수 완료)
-├── static/                목록·상세·작성·도우미
-├── tests/                 109개
+├── static/                목록·상세·작성·도우미 (common.js 공용)
+├── tests/                 115개
 └── docs/                  설계 · 함수 흐름 · 아키텍처 · ADR · 검증 · 백로그
 ```
 
@@ -197,7 +204,9 @@ seed 34개는 **LLM 생성 후 검수**했고, load 시 **가장 최근 글이 �
 
 ## 검증 요약
 
-- 테스트 **109개** 통과
+- 테스트 **115개** 통과
+- 모듈 경계 테스트: `flask`→`app.py`, `sqlite3`→`repo.py`, `openai`→`llm.py`
+- `scripts/check_docs.py`: 깨진 링크 0, 함수 카탈로그 80개 일치
 - seed 34개 / 댓글 45개 / 청크 87개
 - 도메인 질문: "문맥 교환 비용" → `mode=answer`, 출처 2개
 - 관련 질문: "O(nlogn) 알고리즘 알려줘" → `mode=partial`, 출처 2개, related 3개

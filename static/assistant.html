@@ -30,9 +30,8 @@
     <div id="sources" class="sources empty">아직 없음</div>
   </main>
 
+  <script src="/common.js"></script>
   <script>
-    const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-
     async function ask() {
       const question = document.getElementById('q').value.trim();
       if (!question) return;

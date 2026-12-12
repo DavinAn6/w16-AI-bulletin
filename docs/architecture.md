@@ -10,11 +10,25 @@ flowchart LR
   F --> R[repo.py]
   R --> D[(SQLite board.db)]
   F --> I[rag/indexer.py]
+  I --> R
+  F --> A[rag/answer.py]
+  A --> G[rag/grade.py]
+  A --> T[rag/retriever.py]
+  T --> M[rag/bm25.py]
+  T --> R
   I --> L[llm.py]
+  G --> L
+  T --> L
   L -->|임베딩| O[Ollama bge-m3]
   L -->|채팅| Q[qwen3:8b / Gemini]
-  I --> R
 ```
+
+의존 규칙:
+
+- HTTP/JSON은 `app.py`만 만진다.
+- SQL은 `repo.py`만 만진다 (테스트의 마이그레이션 확인 제외).
+- LLM 호출은 `llm.py`만 만진다 (seed 생성 포함).
+- 검색·프롬프트·청킹은 `rag/` 안에 둔다.
 
 ## 인덱싱 흐름 (Day 2)
 
