@@ -17,6 +17,14 @@ SUMMARY_SYSTEM = """너는 학습 게시판의 글과 댓글을 요약한다.
 - 없는 내용을 지어내지 않는다.
 - 한국어로 3~6문장으로 정리한다."""
 
+SCOPE_INSTRUCTIONS = {
+    "post": "이번 요청은 본문 요약이다. 본문만 쓰고, 댓글 요약 섹션이나 '[댓글 요약]' 제목을 쓰지 않는다.",
+    "comments": "이번 요청은 댓글 요약이다. 댓글만 쓰고, 본문 요약 섹션이나 '[글 요약]' 제목을 쓰지 않는다.",
+    "all": "본문과 댓글을 각각 '[본문 요약]', '[댓글 요약]' 섹션으로 나눠 쓴다.",
+}
+
+SECTION_RE = re.compile(r"\[(?:글|본문|댓글)[^\]]*\]")
+
 SUMMARY_WORDS = ("요약", "정리", "흐름", "내용", "반응")
 COMMENT_WORDS = ("댓글", "코멘트")
 POST_WORDS = ("본문", "글 내용", "본문 요약")
@@ -45,6 +53,24 @@ def _comments_text(post):
         f"- {comment['author']}: {comment['body']}"
         for comment in post.get("comments") or []
     )
+
+
+def _section(text, label):
+    match = re.search(rf"\[{label}[^\]]*\]", text)
+    if match is None:
+        return None
+    start = match.end()
+    next_heading = SECTION_RE.search(text, start)
+    end = next_heading.start() if next_heading else len(text)
+    return text[start:end].strip()
+
+
+def _strip_scope_sections(text, scope):
+    if scope == "comments":
+        return _section(text, "댓글") or text
+    if scope == "post":
+        return _section(text, "글") or _section(text, "본문") or text
+    return text
 
 
 def _scope_from_question(normalized):
@@ -79,12 +105,16 @@ def summarize(post, scope="all", chat_fn=None):
     chat_fn = chat_fn or llm.chat
     answer = chat_fn(
         [
-            {"role": "system", "content": SUMMARY_SYSTEM},
+            {
+                "role": "system",
+                "content": f"{SUMMARY_SYSTEM}\n{SCOPE_INSTRUCTIONS[scope]}",
+            },
             {"role": "user", "content": "\n\n".join(parts)},
         ],
         max_tokens=500,
     )
-    return (answer or "").strip() or "요약을 생성하지 못했습니다."
+    answer = (answer or "").strip() or "요약을 생성하지 못했습니다."
+    return _strip_scope_sections(answer, scope)
 
 
 def _response(post, answer, scope):

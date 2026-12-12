@@ -3,7 +3,7 @@
 import config
 import llm
 import repo
-from rag import answer, retriever
+from rag import answer, retriever, summary
 
 
 def add_post(title, chunks, body="본문"):
@@ -177,6 +177,37 @@ def test_named_post_all_summary_includes_body_and_comments(db):
     assert result["answer"] == "전체 요약"
     assert "본문 고유 내용입니다" in prompts[0]
     assert "댓글 고유 내용입니다" in prompts[0]
+
+
+def test_comments_scope_strips_post_section(db):
+    post = repo.create_post(title="요약 대상", body="본문 고유", author="a", tags=[])
+    repo.add_comment(post_id=post["id"], author="b", body="댓글 고유")
+    post = repo.get_post(post["id"])
+    raw = "[글 요약]\n본문 요약\n\n[댓글 요약]\n댓글 요약"
+
+    result = summary.summarize(post, scope="comments", chat_fn=lambda *a, **kw: raw)
+
+    assert result == "댓글 요약"
+
+
+def test_post_scope_strips_comment_section(db):
+    post = repo.create_post(title="요약 대상", body="본문 고유", author="a", tags=[])
+    raw = "[글 요약]\n본문 요약\n\n[댓글 요약]\n댓글 요약"
+
+    result = summary.summarize(post, scope="post", chat_fn=lambda *a, **kw: raw)
+
+    assert result == "본문 요약"
+
+
+def test_all_scope_keeps_both_sections(db):
+    post = repo.create_post(title="요약 대상", body="본문 고유", author="a", tags=[])
+    repo.add_comment(post_id=post["id"], author="b", body="댓글 고유")
+    raw = "[글 요약]\n본문 요약\n\n[댓글 요약]\n댓글 요약"
+
+    result = summary.summarize(post, scope="all", chat_fn=lambda *a, **kw: raw)
+
+    assert "본문 요약" in result
+    assert "댓글 요약" in result
 
 
 def test_answer_returns_sources_above_threshold(db):

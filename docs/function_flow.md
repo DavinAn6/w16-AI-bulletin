@@ -327,6 +327,8 @@ python scripts/check_docs.py
 | `summary._normalize(text)` | 텍스트 | 정규화 텍스트 | 소문자·구두점 제거 |
 | `summary.find_named_post(question)` | 질문 | 글 / None | 제목이 질문에 포함된 가장 긴 글 |
 | `summary._comments_text(post)` | 글 | 댓글 텍스트 | 작성자 prefix |
+| `summary._section(text, label)` | 텍스트·라벨 | 섹션 본문 / None | `[라벨 ...]` 추출 |
+| `summary._strip_scope_sections(text, scope)` | 텍스트·범위 | 범위 밖 섹션 제거 | comments·post |
 | `summary._scope_from_question(q)` | 질문 | post/comments/all | 명시 단어로 범위 결정 |
 | `summary.summarize(post, scope, chat_fn)` | 글·범위 | 요약 | 본문/댓글/전체 |
 | `summary._response(post, answer, scope)` | 글·요약 | RAG 응답 dict | sources=해당 글 |

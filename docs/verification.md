@@ -160,8 +160,8 @@
 - `weekly_report(days=7)` → `post_count`, `comment_count`, `top_tags`
 - `summarize_thread(scope=all)` → 본문 + 댓글 요약
 - AI 태그: 글 저장 시 `post_ai_tags` 생성, 표시 태그와 분리
-- 테스트 **151개 통과** (tool 31개 + AI 태그 6개 추가)
-- 문서 검사 107개 OK
+- 테스트 **154개 통과** (tool 31개 + AI 태그 6개 + 요약 범위 3개 추가)
+- 문서 검사 109개 OK
 
 ### AI 태그 파생 데이터 (2026-12-12)
 
@@ -184,7 +184,8 @@
   - 둘 다 또는 범위 없음 → all
 - 결과: `sources`가 타깃 글로 고정되고, 다른 글의 댓글은 프롬프트에 들어가지 않음
 - 댓글 범위에서 댓글이 없으면 LLM 호출 없이 "이 글에는 댓글이 없습니다."
-- 테스트 5개 추가(본문·전체·tool scope), [ADR-0014](adr/0014-named-post-summary.md)
+- `scope` 프롬프트를 명시하고, 모델이 `[글 요약]`을 섞어도 `_strip_scope_sections`로 범위 밖 섹션 제거
+- 테스트 8개 추가(본문·전체·tool scope·섹션 제거 3), [ADR-0014](adr/0014-named-post-summary.md)
 
 ## 재현 방법
 

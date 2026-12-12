@@ -26,7 +26,7 @@
 | Embedding | `bge-m3` (1024차원) |
 | 검색 | Dense (코사인) |
 | Tool | MCP 스타일 in-process registry (7개) |
-| Test | pytest (151개) |
+| Test | pytest (154개) |
 
 ## 실행
 
@@ -60,7 +60,7 @@ ollama pull bge-m3
 ## 테스트
 
 ```bash
-.venv/bin/pytest -q     # 151 passed
+.venv/bin/pytest -q     # 154 passed
 ```
 
 테스트마다 임시 SQLite 파일을 쓰고 끝나면 사라진다. 실제 `board.db`는 바뀌지 않는다.
@@ -106,7 +106,7 @@ ai-board-helper/
 │   ├── load.py            날짜 shift + DB 적재
 │   └── posts.json         seed 34개 (검수 완료)
 ├── static/                목록·상세·작성·도우미 (common.js 공용)
-├── tests/                 151개
+├── tests/                 154개
 └── docs/                  설계 · 함수 흐름 · 아키텍처 · ADR · 검증 · 백로그
 ```
 
@@ -263,7 +263,7 @@ post_ai_tags      ← AI 파생 태그. 화면에 표시하지 않고 검색에�
 
 ## 검증 요약
 
-- 테스트 **151개** 통과
+- 테스트 **154개** 통과
 - Tool 7개: 스키마 검증·구조화 에러·호출 로그 테스트 31개
 - AI 태그 6개: 생성·저장·표시 분리·AI 태그 필터·실패 허용
 - `search_posts`: `tag` 필터 (`#OS` → `os`), `days=7` 기간 필터, `include_ai_tags`
@@ -272,6 +272,7 @@ post_ai_tags      ← AI 파생 태그. 화면에 표시하지 않고 검색에�
 - `detect_duplicate`: "문맥 교환 성능..." → 0.8231, `is_duplicate=true`
 - `suggest_tags`: RAG 글 → `rag, embedding, chunk, overlap, experiment`
 - 제목 명시 요약: `scope=post/comments/all`로 본문·댓글·전체 요약, `sources`는 해당 글
+- 요약 범위 밖 섹션 제거: 댓글 요약 요청에 `[글 요약]`이 섞여도 댓글만 반환
 - 모듈 경계 테스트: `flask`→`app.py`, `sqlite3`→`repo.py`, `openai`→`llm.py`
 - `scripts/check_docs.py`: 깨진 링크 0, 함수 카탈로그 80개 일치
 - seed 34개 / 댓글 45개 / 청크 87개
