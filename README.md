@@ -84,7 +84,7 @@ ai-board-helper/
 │   └── posts.json         seed 34개 (검수 완료)
 ├── static/                목록·상세·작성·도우미
 ├── tests/                 62개
-└── docs/                  아키텍처 · ADR · 검증 기록 · 회의록
+└── docs/                  아키텍처 · ADR · 검증 기록 · 배운 점
 ```
 
 ## API

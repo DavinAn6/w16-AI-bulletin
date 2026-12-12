@@ -1,6 +1,6 @@
 # 설계
 
-현재 구현의 기준이 되는 요약 문서. 결정의 이유는 [ADR](adr/), 논의 과정은 [회의록](meetings/)에 있다.
+현재 구현의 기준이 되는 요약 문서. 결정의 이유와 대안은 [ADR](adr/), 오해와 교훈은 [배운 점](learnings.md)에 있다.
 
 ## 1. 범위
 
@@ -42,7 +42,7 @@ seed/generate.py       LLM으로 seed 생성
 seed/load.py           날짜 shift + 적재
 static/                목록·상세·작성·도우미
 tests/                 62개
-docs/                  설계 · ADR · 검증 · 회의록
+docs/                  설계 · ADR · 검증 · 배운 점
 ```
 
 전체 그림은 [아키텍처](architecture.md) 참고.
