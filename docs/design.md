@@ -21,6 +21,7 @@
 | 청킹 | 문단·문장 경계 우선 | [0007](adr/0007-chunking-paragraph-sentence.md) |
 | RAG 답변 | 글 단위 top-k + 3단계 근거 판정 | [0008](adr/0008-rag-answer-policy.md) |
 | 검색 | Dense + BM25 + RRF | [0009](adr/0009-hybrid-search.md) |
+| 답변 말투 | 1인칭 계획 귀속 | [0010](adr/0010-answer-voice-attribution.md) |
 
 - 개발 LLM: Ollama `qwen3:8b`
   - thinking 기본 off (`LLM_NO_THINK=1`). 이유: ① thinking이 `max_tokens`를 먼저 소모해 빈 응답이 났고, ② RAG 답변은 검색·인용이 핵심이라 thinking 이득이 작다.
@@ -51,7 +52,7 @@ scripts/eval_retrieval.py  검색 평가 CLI
 seed/generate.py       LLM으로 seed 생성
 seed/load.py           날짜 shift + 적재
 static/                목록·상세·작성·도우미
-tests/                 93개
+tests/                 96개
 docs/                  설계 · 함수 흐름 · 아키텍처 · ADR · 검증 · 백로그
 ```
 
@@ -126,6 +127,7 @@ chunks(id, post_id, chunk_index, text, embedding, model, created_at, source_type
 6. LLM은 `{"status", "used_refs", "answer"}` JSON으로 응답
 7. `none`/`used_refs` 없음 → `insufficient`, `related`는 유지
 8. `partial`은 "게시판에는 직접 답이 없습니다" + 관련 내용, `answer`는 직접 답
+9. 1인칭 계획은 `_attribute_voice()`로 "~라고 합니다"에 귀속 ([ADR-0010](adr/0010-answer-voice-attribution.md))
 
 ## 8. MCP / Agent (Day 4~5 예정)
 

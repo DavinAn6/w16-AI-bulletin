@@ -25,7 +25,7 @@
 | LLM | Ollama `qwen3:8b` (개발) / Gemini (전환 가능) |
 | Embedding | `bge-m3` (1024차원) |
 | 검색 | Dense + BM25 + RRF |
-| Test | pytest (93개) |
+| Test | pytest (96개) |
 
 ## 실행
 
@@ -59,7 +59,7 @@ ollama pull bge-m3
 ## 테스트
 
 ```bash
-.venv/bin/pytest -q     # 93 passed
+.venv/bin/pytest -q     # 96 passed
 ```
 
 테스트마다 임시 SQLite 파일을 쓰고 끝나면 사라진다. 실제 `board.db`는 바뀌지 않는다.
@@ -90,7 +90,7 @@ ai-board-helper/
 │   ├── load.py            날짜 shift + DB 적재
 │   └── posts.json         seed 34개 (검수 완료)
 ├── static/                목록·상세·작성·도우미
-├── tests/                 93개
+├── tests/                 96개
 └── docs/                  설계 · 함수 흐름 · 아키텍처 · ADR · 검증 · 백로그
 ```
 
@@ -157,6 +157,7 @@ seed 34개는 **LLM 생성 후 검수**했고, load 시 **가장 최근 글이 �
 6. LLM은 `{"status", "used_refs", "answer"}` JSON으로 응답
 7. `none`/`used_refs` 없음 → `insufficient`, `related`는 유지
 8. `partial`은 "게시판에는 직접 답이 없습니다" + 관련 내용, `answer`는 직접 답
+9. 1인칭 계획은 "~라고 합니다"로 귀속 (`_attribute_voice`)
 
 ## 평가
 
@@ -185,14 +186,14 @@ seed 34개는 **LLM 생성 후 검수**했고, load 시 **가장 최근 글이 �
 | [설계](docs/design.md) | 현재 기준 요약 (범위·구조·API·계획) |
 | [함수 흐름](docs/function_flow.md) | 요청·배치별 호출 순서와 함수 카탈로그 |
 | [아키텍처](docs/architecture.md) | Mermaid 다이어그램 |
-| [ADR](docs/adr/) | 결정의 정본 9개 (대안·트레이드오프 포함) |
+| [ADR](docs/adr/) | 결정의 정본 10개 (대안·트레이드오프 포함) |
 | [용어집](GLOSSARY.md) | 같은 것을 같은 단어로 |
 | [검증 기록](docs/verification.md) | 날짜별 테스트·수치 |
 | [백로그](docs/backlog.md) | 조건이 되면 할 일과 비범위 |
 
 ## 검증 요약
 
-- 테스트 **93개** 통과
+- 테스트 **96개** 통과
 - seed 34개 / 댓글 45개 / 청크 87개
 - 도메인 질문: "문맥 교환 비용" → `mode=answer`, 0.756, 출처 2개
 - 관련 질문: "O(nlogn) 알고리즘 알려줘" → `mode=partial`, 출처 2개, related 3개

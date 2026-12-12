@@ -220,6 +220,7 @@ python seed/load.py --reset
 | `answer.build_prompt(question, results)` | 질문·결과 | 프롬프트 | 참고 번호 |
 | `answer._strip_fences(text)` | 텍스트 | 텍스트 | ```json 제거 |
 | `answer._parse_output(raw)` | LLM 출력 | `(status, used_refs, answer)` | JSON → 정규식 폴백 |
+| `answer._attribute_voice(text)` | 답변 | 답변 | 1인칭 계획 귀속 |
 | `answer._related(results)` | 결과 | related 목록 | 점수·snippet |
 | `answer._insufficient(answer, max_score, related)` | 답변·점수·관련 | 응답 dict | sources=[] |
 | `answer.answer_question(question, ...)` | 질문 | `{answer, sources, mode, related, max_score}` | 임계값·정규화 |

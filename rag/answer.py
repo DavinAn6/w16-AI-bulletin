@@ -24,6 +24,9 @@ SYSTEM = """너는 학습 게시판 도우미다.
   - "partial": 참고 글이 관련은 있지만 질문에 완전히 답하지는 못한다. 특히 질문이 목록·비교·일반 지식을 요구하는데 참고에 그 내용이 없으면 partial이다.
   - "none": 참고 글이 질문과 무관하다.
 - partial일 때 answer는 "게시판에는 직접 답이 없습니다"로 시작하고, 참고에 있는 관련 내용만 요약한다.
+- 답변은 질문자에게 설명하는 말투로 쓴다.
+- 참고 글의 1인칭 경험·계획("저는", "검토 중이며", "~할 계획입니다")을 그대로 옮기지 말고, 필요하면 "그 글에서는 ~라고 합니다"처럼 작성자에게 귀속한다.
+- 참고 글이 특정 장애 사례라면 일반 해결책처럼 일반화하지 말고 사례임을 밝힌다.
 - used_refs에는 실제로 사용한 참고 번호만 넣는다. 없으면 [].
 - answer는 한국어로 간결하게 쓴다."""
 
@@ -73,6 +76,27 @@ def _parse_output(raw):
             used.append(n)
     status = "answer" if used else "none"
     return status, used, text
+
+
+VOICE_REPLACEMENTS = (
+    ("할 계획이며", "할 계획이라고 하며"),
+    ("할 예정이며", "할 예정이라고 하며"),
+    ("할 계획이고", "할 계획이라고 하고"),
+    ("할 예정이고", "할 예정이라고 하고"),
+    ("할 계획입니다", "할 계획이라고 합니다"),
+    ("할 예정입니다", "할 예정이라고 합니다"),
+    ("검토 중이며", "검토 중이라고 하며"),
+    ("검토 중입니다", "검토 중이라고 합니다"),
+    ("저는", "그 글의 작성자는"),
+    ("우리 팀은", "그 글의 작성자 측은"),
+)
+
+
+def _attribute_voice(text):
+    """참고 글의 1인칭 계획을 답변자의 계획처럼 읽히지 않게 귀속한다."""
+    for old, new in VOICE_REPLACEMENTS:
+        text = text.replace(old, new)
+    return text
 
 
 def build_prompt(question, results):
@@ -128,6 +152,7 @@ def answer_question(question, *, k=None, min_score=None, embed_fn=None, chat_fn=
     )
 
     status, used, answer = _parse_output(raw)
+    answer = _attribute_voice(answer)
 
     if status == "none" or not used:
         return _insufficient(answer, max_score, related)

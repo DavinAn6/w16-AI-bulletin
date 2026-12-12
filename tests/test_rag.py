@@ -227,6 +227,25 @@ def test_parse_output_normalizes_invalid_status():
     assert text == "x"
 
 
+def test_voice_plan_is_attributed():
+    text = "토큰 발급 시 UTC 타임스탬프를 사용하는 방식으로 개선할 계획입니다."
+    assert (
+        answer._attribute_voice(text)
+        == "토큰 발급 시 UTC 타임스탬프를 사용하는 방식으로 개선할 계획이라고 합니다."
+    )
+
+
+def test_voice_connective_plan_is_attributed():
+    text = "토큰을 UTC로 사용하는 방식으로 개선할 계획이며, 검증을 추가할 예정입니다."
+    out = answer._attribute_voice(text)
+    assert "계획이라고 하며" in out
+    assert "예정이라고 합니다" in out
+
+
+def test_voice_keeps_normal_text():
+    assert answer._attribute_voice("NTP를 사용합니다.") == "NTP를 사용합니다."
+
+
 def test_answer_refusal_is_normalized(db):
     add_post("A", [("a1", [1.0, 0.0])])
 
