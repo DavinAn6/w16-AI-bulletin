@@ -20,7 +20,9 @@
 | seed 날짜 | 절대 날짜 + load 시 shift | [0006](adr/0006-seed-date-shift.md) |
 | 청킹 | 문단·문장 경계 우선 | [0007](adr/0007-chunking-paragraph-sentence.md) |
 
-- 개발 LLM: Ollama `qwen3:8b` (thinking off, `LLM_NO_THINK=1`)
+- 개발 LLM: Ollama `qwen3:8b`
+  - thinking 기본 off (`LLM_NO_THINK=1`). 이유: ① thinking이 `max_tokens`를 먼저 소모해 빈 응답이 났고, ② RAG 답변은 검색·인용이 핵심이라 thinking 이득이 작다.
+  - 판단 작업(중복·논쟁)은 `chat(..., reasoning_effort="low")`로 호출별로 켤 수 있다.
 - 임베딩: `bge-m3` (1024차원, L2 정규화)
 - 프론트: 바닐라 HTML/CSS/JS
 - 작업 순서: **테스트 케이스 먼저 → 구현**
