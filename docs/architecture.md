@@ -46,17 +46,22 @@ sequenceDiagram
   participant U as 사용자
   participant F as Flask
   participant R as retriever
+  participant G as grade
   participant L as llm
 
   U->>F: POST /api/rag/ask
   F->>R: search(question)
   R->>L: embed(question)
-  R->>R: 코사인 top-k + 글 단위 중복 제거
-  R-->>F: chunks + score
-  F->>F: 임계값 미달이면 근거 부족 응답
-  F->>L: chat(prompt + chunks)
+  R->>R: Dense + BM25 → RRF
+  R-->>F: top-k
+  F->>F: max(dense) < 0.55 → 근거 부족
+  F->>G: grade_refs(question, top-k)
+  G->>L: direct/case 분류 (제목+스니펫)
+  G-->>F: direct / case
+  F->>F: direct 없으면 partial
+  F->>L: chat(prompt + direct)
   L-->>F: answer
-  F-->>U: answer + sources
+  F-->>U: answer + sources + cases
 ```
 
 ## 데이터 모델

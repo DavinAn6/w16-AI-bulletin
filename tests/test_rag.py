@@ -1,7 +1,5 @@
 """RAG 검색·답변·API (Day 3)."""
 
-import pytest
-
 import config
 import llm
 import repo
@@ -225,6 +223,19 @@ def test_parse_output_normalizes_invalid_status():
     assert status == "answer"
     assert used == [1]
     assert text == "x"
+
+
+def test_empty_answer_is_insufficient(db):
+    add_post("A", [("a1", [1.0, 0.0])])
+
+    result = answer.answer_question(
+        "질문",
+        embed_fn=fake_embed([1.0, 0.0]),
+        chat_fn=lambda *a, **kw: '{"status": "answer", "used_refs": [1], "answer": ""}',
+    )
+
+    assert result["mode"] == "insufficient"
+    assert result["sources"] == []
 
 
 def test_grading_sends_only_direct_refs(db, monkeypatch):

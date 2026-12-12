@@ -43,6 +43,7 @@ llm.py                 chat() / embed() 단일 통로
 rag/document.py        글·댓글 → 문서 텍스트
 rag/chunker.py         문단·문장 청킹
 rag/bm25.py            한국어 토큰화 + BM25
+rag/text.py            코드 펜스 제거
 rag/indexer.py         submit() / index_post() / index_all()
 rag/retriever.py       Dense + BM25 + RRF
 rag/grade.py           direct/case 분류
@@ -54,7 +55,7 @@ scripts/eval_retrieval.py  검색 평가 CLI
 seed/generate.py       LLM으로 seed 생성
 seed/load.py           날짜 shift + 적재
 static/                목록·상세·작성·도우미
-tests/                 107개
+tests/                 109개
 docs/                  설계 · 함수 흐름 · 아키텍처 · ADR · 검증 · 백로그
 ```
 

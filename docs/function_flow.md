@@ -212,7 +212,7 @@ python seed/load.py --reset
 | `chunker.chunk_text(text, target, max_len, overlap)` | 텍스트 | 청크 목록 | 짧으면 1청크 |
 | `bm25.strip_particle(token)` | 토큰 | 토큰 | 조사 제거 |
 | `bm25.tokenize(text)` | 텍스트 | 토큰 목록 | 불용어 제거 |
-| `bm25.scores(query, docs, docs_tokens)` | 질문·문서 | BM25 점수 | 전수 계산 |
+| `bm25.scores(query, docs)` | 질문·문서 | BM25 점수 | 전수 계산 |
 | `grade.enabled()` | — | bool | RAG_GRADE/모델 위치 |
 | `grade._format(question, results)` | 질문·결과 | 분류 프롬프트 | 제목+100자 |
 | `grade._valid(values, n)` | 값 목록 | 인덱스 목록 | "참고 1" 파싱 |
@@ -229,7 +229,7 @@ python seed/load.py --reset
 | `retriever._bm25_ranking(question, chunks)` | 질문 | 청크 순위 | BM25 |
 | `retriever.search(question, k, embed_fn)` | 질문 | 글 단위 결과 | Dense+BM25 RRF |
 | `answer.build_prompt(question, results)` | 질문·결과 | 프롬프트 | 참고 번호 |
-| `answer._strip_fences(text)` | 텍스트 | 텍스트 | ```json 제거 |
+| `text.strip_fences(text)` | 텍스트 | 텍스트 | ```json 제거 |
 | `answer._parse_output(raw)` | LLM 출력 | `(status, used_refs, answer)` | JSON → 정규식 폴백 |
 | `answer._related(results)` | 결과 | related 목록 | 점수·snippet |
 | `answer._insufficient(answer, max_score, related, cases)` | 답변·점수·관련 | 응답 dict | sources=[] |

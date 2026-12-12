@@ -9,6 +9,7 @@ import re
 
 import config
 import llm
+from rag.text import strip_fences
 
 SYSTEM = """너는 검색 결과를 분류한다.
 - direct: 질문에 **일반적으로 적용할 수 있는** 해결 방법이나 설명.
@@ -18,13 +19,7 @@ SYSTEM = """너는 검색 결과를 분류한다.
 - 무관한 것은 둘 다에 넣지 않는다.
 JSON만 출력한다: {"direct": [1], "case": [2]}"""
 
-
-def _strip_fences(text):
-    text = (text or "").strip()
-    if text.startswith("```"):
-        text = re.sub(r"^```[A-Za-z]*\s*", "", text)
-        text = re.sub(r"\s*```$", "", text)
-    return text.strip()
+PLAN_MARKERS = ("검토 중", "개선할 계획", "할 예정", "개선할 예정", "도입할 계획")
 
 
 def enabled():
@@ -62,7 +57,7 @@ def _valid(values, n):
 
 
 def _parse(raw, n):
-    text = _strip_fences(raw)
+    text = strip_fences(raw)
     try:
         data = json.loads(text, strict=False)
     except (json.JSONDecodeError, TypeError):
@@ -74,13 +69,7 @@ def _parse(raw, n):
 
     direct = _valid(data.get("direct"), n)
     case = [i for i in _valid(data.get("case"), n) if i not in direct]
-
-    if not direct and not case:
-        return list(range(1, n + 1)), []
     return direct, case
-
-
-PLAN_MARKERS = ("검토 중", "개선할 계획", "할 예정", "개선할 예정", "도입할 계획")
 
 
 def _demote_plans(direct, case, results):

@@ -22,6 +22,10 @@ def test_parse_reference_labels():
     assert grade._parse('{"direct": ["참고 1"], "case": ["참고 2"]}', 3) == ([1], [2])
 
 
+def test_parse_empty_classification_is_no_direct():
+    assert grade._parse('{"direct": [], "case": []}', 3) == ([], [])
+
+
 def test_plan_marker_is_demoted():
     results = [
         {"title": "정답", "text": "NTP와 UTC로 맞춘다"},

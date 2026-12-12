@@ -25,7 +25,7 @@
 | LLM | Ollama `qwen3:8b` (개발) / Gemini (전환 가능) |
 | Embedding | `bge-m3` (1024차원) |
 | 검색 | Dense + BM25 + RRF |
-| Test | pytest (107개) |
+| Test | pytest (109개) |
 
 ## 실행
 
@@ -59,7 +59,7 @@ ollama pull bge-m3
 ## 테스트
 
 ```bash
-.venv/bin/pytest -q     # 107 passed
+.venv/bin/pytest -q     # 109 passed
 ```
 
 테스트마다 임시 SQLite 파일을 쓰고 끝나면 사라진다. 실제 `board.db`는 바뀌지 않는다.
@@ -78,6 +78,7 @@ ai-board-helper/
 │   ├── document.py        글/댓글 → RAG 문서 텍스트
 │   ├── chunker.py         문단·문장 경계 청킹
 │   ├── bm25.py            한국어 토큰화 + BM25
+│   ├── text.py            코드 펜스 제거
 │   ├── indexer.py         submit() / index_post() / index_all()
 │   ├── retriever.py       Dense + BM25 + RRF
 │   ├── grade.py           direct/case 분류
@@ -91,7 +92,7 @@ ai-board-helper/
 │   ├── load.py            날짜 shift + DB 적재
 │   └── posts.json         seed 34개 (검수 완료)
 ├── static/                목록·상세·작성·도우미
-├── tests/                 107개
+├── tests/                 109개
 └── docs/                  설계 · 함수 흐름 · 아키텍처 · ADR · 검증 · 백로그
 ```
 
@@ -196,7 +197,7 @@ seed 34개는 **LLM 생성 후 검수**했고, load 시 **가장 최근 글이 �
 
 ## 검증 요약
 
-- 테스트 **107개** 통과
+- 테스트 **109개** 통과
 - seed 34개 / 댓글 45개 / 청크 87개
 - 도메인 질문: "문맥 교환 비용" → `mode=answer`, 출처 2개
 - 관련 질문: "O(nlogn) 알고리즘 알려줘" → `mode=partial`, 출처 2개, related 3개

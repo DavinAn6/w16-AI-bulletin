@@ -10,6 +10,7 @@ import re
 import config
 import llm
 from rag import grade, retriever
+from rag.text import strip_fences
 
 SYSTEM = """너는 학습 게시판 도우미다.
 - 아래 [참고] 글에 있는 내용만 근거로 답한다.
@@ -32,17 +33,9 @@ REFUSAL_MARK = "근거를 찾지 못했습니다"
 VALID_STATUS = {"answer", "partial", "none"}
 
 
-def _strip_fences(text):
-    text = (text or "").strip()
-    if text.startswith("```"):
-        text = re.sub(r"^```[A-Za-z]*\s*", "", text)
-        text = re.sub(r"\s*```$", "", text)
-    return text.strip()
-
-
 def _parse_output(raw):
     """(status, used_refs, answer)를 반환한다. JSON이 아니면 [참고 N] 정규식으로 폴백."""
-    text = _strip_fences(raw)
+    text = strip_fences(raw)
 
     try:
         data = json.loads(text, strict=False)
@@ -63,7 +56,10 @@ def _parse_output(raw):
         if status not in VALID_STATUS:
             status = "answer" if used else "none"
 
-        answer = (data.get("answer") or "").strip() or INSUFFICIENT
+        answer = (data.get("answer") or "").strip()
+        if not answer:
+            status = "none"
+            answer = INSUFFICIENT
         return status, used, answer
 
     used = []

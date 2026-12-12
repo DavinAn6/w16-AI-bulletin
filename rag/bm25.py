@@ -41,13 +41,12 @@ def tokenize(text):
     return tokens
 
 
-def scores(query, docs, docs_tokens=None):
+def scores(query, docs):
     """docs: [{"id": ..., "text": ...}] → {id: bm25 score}"""
     if not docs:
         return {}
 
-    if docs_tokens is None:
-        docs_tokens = [tokenize(d["text"]) for d in docs]
+    docs_tokens = [tokenize(d["text"]) for d in docs]
 
     query_tokens = tokenize(query)
     if not query_tokens:
