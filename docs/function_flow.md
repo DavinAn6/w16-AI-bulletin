@@ -83,7 +83,7 @@ app.api_rag_ask()
    │  ├─ _bm25_ranking()            bm25.scores()
    │  ├─ RRF(1/(60+rank)) 융합
    │  └─ 글 단위 대표 청크 top-k
-   ├─ max_score < MIN_SIMILARITY   → 근거 부족 (LLM 호출 없음)
+   ├─ max_score < MIN_SIMILARITY   → 근거 부족 + related (LLM 호출 없음)
    ├─ RAG_GRADE=on?
    │  ├─ grade.grade_refs()        direct/case 분류 (제목+100자)
    │  ├─ 계획 표현은 case로 강등

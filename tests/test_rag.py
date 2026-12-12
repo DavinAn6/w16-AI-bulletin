@@ -99,6 +99,7 @@ def test_answer_insufficient_below_threshold(db):
 
     assert result["mode"] == "insufficient"
     assert result["sources"] == []
+    assert [r["title"] for r in result["related"]] == ["A"]
     assert called == []
 
 
@@ -416,3 +417,4 @@ def test_api_insufficient(client, monkeypatch):
 
     assert data["mode"] == "insufficient"
     assert data["sources"] == []
+    assert [r["title"] for r in data["related"]] == ["API 글"]

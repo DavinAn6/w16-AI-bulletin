@@ -125,6 +125,15 @@
 - `tests/test_boundaries.py`: `flask`·`sqlite3`·`openai` import를 각각 `app.py`·`repo.py`·`llm.py`로 제한하는 경계 테스트 추가
 - 테스트 **115개 통과** (문서 검사 4 + seed gateway 1 + 경계 1 추가)
 
+### 임계값 미달에도 related 유지 (2026-12-12)
+
+- "O(nlogn)인 알고리즘 뭐가 있어?" → max_score 0.5311 < 0.55
+- 이전: `mode=insufficient`, `related=[]` → 화면에 "정보 없음"만 표시
+- 원인: 임계값 미달 조기 반환에서 `related`를 버렸다. README의 "답을 못 해도 related 표시"와 어긋남
+- 수정: 검색 결과가 있으면 임계값과 무관하게 `related`를 만든다
+- 결과: `mode=insufficient` + related 3개 (시간복잡도 분석 실수 사례 등)
+- LLM 호출은 여전히 없음. 기존 테스트 2개를 강화해 회귀를 막는다
+
 ## 재현 방법
 
 ```bash

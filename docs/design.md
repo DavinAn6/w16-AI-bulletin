@@ -128,7 +128,7 @@ chunks(id, post_id, chunk_index, text, embedding, model, created_at, source_type
 1. 질문 임베딩 → 코사인으로 **Dense 순위**
 2. **BM25**로 키워드 순위 (희귀어 가중)
 3. 청크별 **RRF**(`1/(60+rank)`) 융합 → 글 단위 대표 청크 top-k
-4. 임계값은 **Dense 최고 점수** < `MIN_SIMILARITY`(0.55) → LLM 없이 근거 부족
+4. 임계값은 **Dense 최고 점수** < `MIN_SIMILARITY`(0.55) → LLM 없이 근거 부족 (`related`는 유지)
 5. `RAG_GRADE`가 켜져 있으면 **분류 콜**: direct/case (`검토 중` 등 계획 표현은 case로 강등)
 6. **direct만** 참고로 넣고 답변 생성 → `{"status", "used_refs", "answer"}`
 7. `none`/`used_refs` 없음 → `insufficient`, `related`/`cases` 유지

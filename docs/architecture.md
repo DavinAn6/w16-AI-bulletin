@@ -68,14 +68,17 @@ sequenceDiagram
   R->>L: embed(question)
   R->>R: Dense + BM25 → RRF
   R-->>F: top-k
-  F->>F: max(dense) < 0.55 → 근거 부족
-  F->>G: grade_refs(question, top-k)
-  G->>L: direct/case 분류 (제목+스니펫)
-  G-->>F: direct / case
-  F->>F: direct 없으면 partial
-  F->>L: chat(prompt + direct)
-  L-->>F: answer
-  F-->>U: answer + sources + cases
+  alt max(dense) < 0.55
+    F-->>U: 근거 부족 + related
+  else
+    F->>G: grade_refs(question, top-k)
+    G->>L: direct/case 분류 (제목+스니펫)
+    G-->>F: direct / case
+    F->>F: direct 없으면 partial
+    F->>L: chat(prompt + direct)
+    L-->>F: answer
+    F-->>U: answer + sources + related + cases
+  end
 ```
 
 ## 데이터 모델

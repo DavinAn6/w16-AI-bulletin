@@ -116,11 +116,11 @@ def answer_question(
     min_score = config.MIN_SIMILARITY if min_score is None else min_score
     results = retriever.search(question, k=k, embed_fn=embed_fn)
     max_score = round(max((r["score"] for r in results), default=0.0), 4)
+    related = _related(results)
 
     if not results or max_score < min_score:
-        return _insufficient(INSUFFICIENT, max_score, [])
+        return _insufficient(INSUFFICIENT, max_score, related)
 
-    related = _related(results)
     cases = []
     answer_results = results
 

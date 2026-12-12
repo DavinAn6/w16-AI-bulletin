@@ -163,7 +163,7 @@ seed 34개는 **LLM 생성 후 검수**했고, load 시 **가장 최근 글이 �
 1. 질문 임베딩 → 코사인으로 **Dense 순위**
 2. **BM25**로 키워드 순위 (희귀어 가중)
 3. 청크별 **RRF**(`1/(60+rank)`) 융합 → 글 단위 대표 청크 top-3
-4. **Dense 최고 점수** < `MIN_SIMILARITY`(0.55) → LLM 없이 근거 부족
+4. **Dense 최고 점수** < `MIN_SIMILARITY`(0.55) → LLM 없이 근거 부족 (`related`는 유지)
 5. `RAG_GRADE`가 켜져 있으면 **direct/case 분류** (계획 표현은 case로 강등)
 6. **direct만** 넣고 답변 생성 → `{"status", "used_refs", "answer"}`
 7. `none`/`used_refs` 없음 → `insufficient`, `related`/`cases` 유지
@@ -212,6 +212,7 @@ seed 34개는 **LLM 생성 후 검수**했고, load 시 **가장 최근 글이 �
 - 관련 질문: "O(nlogn) 알고리즘 알려줘" → `mode=partial`, 출처 2개, related 3개
 - 무관 질문: "비트코인 시세" → `mode=insufficient`, 출처 0개
 - "시간 동기화": direct 댓글만 sources, 로그인 장애 계획은 cases로 분리
+- 임계값 미달 질문도 `related` 표시: "O(nlogn)인 알고리즘 뭐가 있어?" → related 3개
 - 검색 평가: answerable hit@3 11/11, 0.55에서 오류 0
 
 ## 한계
