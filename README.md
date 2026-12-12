@@ -21,10 +21,11 @@
 | Language | Python 3.14 |
 | Backend | Flask |
 | Frontend | HTML, CSS, JavaScript (fetch) |
-| Database | SQLite (`sqlite3`, ORM 없이 SQL) |
+| Database | SQLite (`sqlite3`, ORM 없이 SQL, WAL) |
 | LLM | Ollama `qwen3:8b` (개발) / Gemini (전환 가능) |
 | Embedding | `bge-m3` (1024차원) |
-| Test | pytest (87개) |
+| 검색 | Dense + BM25 + RRF |
+| Test | pytest (93개) |
 
 ## 실행
 
@@ -58,7 +59,7 @@ ollama pull bge-m3
 ## 테스트
 
 ```bash
-.venv/bin/pytest -q     # 87 passed
+.venv/bin/pytest -q     # 93 passed
 ```
 
 테스트마다 임시 SQLite 파일을 쓰고 끝나면 사라진다. 실제 `board.db`는 바뀌지 않는다.
@@ -76,19 +77,20 @@ ai-board-helper/
 ├── rag/
 │   ├── document.py        글/댓글 → RAG 문서 텍스트
 │   ├── chunker.py         문단·문장 경계 청킹
+│   ├── bm25.py            한국어 토큰화 + BM25
 │   ├── indexer.py         submit() / index_post() / index_all()
-│   ├── retriever.py       질문 → 글 단위 top-k
+│   ├── retriever.py       Dense + BM25 + RRF
 │   ├── answer.py          프롬프트 + 3단계 판정 + related
 │   ├── eval.py            임계값 스윕
 │   └── index.py           재인덱싱 CLI
-├── eval/questions.json    평가 질문 22개
+├── eval/questions.json    평가 질문 23개
 ├── scripts/eval_retrieval.py  검색 평가 CLI
 ├── seed/
 │   ├── generate.py        LLM으로 seed 생성
 │   ├── load.py            날짜 shift + DB 적재
 │   └── posts.json         seed 34개 (검수 완료)
 ├── static/                목록·상세·작성·도우미
-├── tests/                 87개
+├── tests/                 93개
 └── docs/                  설계 · 함수 흐름 · 아키텍처 · ADR · 검증 · 백로그
 ```
 
@@ -147,17 +149,18 @@ seed 34개는 **LLM 생성 후 검수**했고, load 시 **가장 최근 글이 �
 
 **질의 (완료)**
 
-1. 질문 임베딩 → 코사인 유사도
-2. **글 단위로 묶어** 대표 청크 1개씩, 상위 3글
-3. 최고 점수 < `MIN_SIMILARITY`(0.55) → LLM 없이 근거 부족
-4. 참고 번호를 붙여 프롬프트 조립 → 답변
-5. LLM은 `{"status", "used_refs", "answer"}` JSON으로 응답
-6. `none`/`used_refs` 없음 → `insufficient`, `related`는 유지
-7. `partial`은 "게시판에는 직접 답이 없습니다" + 관련 내용, `answer`는 직접 답
+1. 질문 임베딩 → 코사인으로 **Dense 순위**
+2. **BM25**로 키워드 순위 (희귀어 가중)
+3. 청크별 **RRF**(`1/(60+rank)`) 융합 → 글 단위 대표 청크 top-3
+4. **Dense 최고 점수** < `MIN_SIMILARITY`(0.55) → LLM 없이 근거 부족
+5. 참고 번호를 붙여 프롬프트 조립 → 답변
+6. LLM은 `{"status", "used_refs", "answer"}` JSON으로 응답
+7. `none`/`used_refs` 없음 → `insufficient`, `related`는 유지
+8. `partial`은 "게시판에는 직접 답이 없습니다" + 관련 내용, `answer`는 직접 답
 
 ## 평가
 
-검색 품질을 `eval/questions.json` 22문항(답 10 + 관련 2 + 무관 10)으로 측정한다.
+검색 품질을 `eval/questions.json` 23문항(답 11 + 관련 2 + 무관 10)으로 측정한다.
 
 ```bash
 .venv/bin/python scripts/eval_retrieval.py
@@ -165,10 +168,11 @@ seed 34개는 **LLM 생성 후 검수**했고, load 시 **가장 최근 글이 �
 
 | 항목 | 결과 |
 |---|---|
-| answerable 10 | hit@1 9, hit@3 10, 최저 0.624 |
+| answerable 11 | hit@1 10, hit@3 11, 최저 0.624 |
 | related 2 | hit@3 2 |
 | unrelated 10 | 최고 0.529 |
 | threshold 0.55 | false refusal 0, false answer 0 |
+| 오탐(avoid) | 1건 (top-3에는 남고 sources에서는 제외) |
 
 이 결과로 `MIN_SIMILARITY`를 0.35에서 0.55로 올렸다. 문항이 적어 과적합 위험은 있다.
 
@@ -181,24 +185,27 @@ seed 34개는 **LLM 생성 후 검수**했고, load 시 **가장 최근 글이 �
 | [설계](docs/design.md) | 현재 기준 요약 (범위·구조·API·계획) |
 | [함수 흐름](docs/function_flow.md) | 요청·배치별 호출 순서와 함수 카탈로그 |
 | [아키텍처](docs/architecture.md) | Mermaid 다이어그램 |
-| [ADR](docs/adr/) | 결정의 정본 8개 (대안·트레이드오프 포함) |
+| [ADR](docs/adr/) | 결정의 정본 9개 (대안·트레이드오프 포함) |
 | [용어집](GLOSSARY.md) | 같은 것을 같은 단어로 |
 | [검증 기록](docs/verification.md) | 날짜별 테스트·수치 |
 | [백로그](docs/backlog.md) | 조건이 되면 할 일과 비범위 |
 
 ## 검증 요약
 
-- 테스트 **87개** 통과
+- 테스트 **93개** 통과
 - seed 34개 / 댓글 45개 / 청크 87개
 - 도메인 질문: "문맥 교환 비용" → `mode=answer`, 0.756, 출처 2개
 - 관련 질문: "O(nlogn) 알고리즘 알려줘" → `mode=partial`, 출처 2개, related 3개
 - 무관 질문: "비트코인 시세" → `mode=insufficient`, 출처 0개
-- 검색 평가: answerable hit@3 10/10, 0.55에서 오류 0
+- "시간 동기화" → 하이브리드로 정답 1위, 오탐은 source에서 제외
+- 검색 평가: answerable hit@3 11/11, 0.55에서 오류 0
 
 ## 한계
 
 - 로컬 8B 모델이라 본문이 짧게 생성됨 → 긴 글 2개는 수동 보강
-- 평가 문항이 22개뿐이라 임계값 과적합 위험이 있음
+- 평가 문항이 23개뿐이라 임계값 과적합 위험이 있음
+- 하이브리드 토크나이저는 형태소 분석이 아니라 휴리스틱 → 복합명사에 약할 수 있음
+- top-3에 오탐이 1건 남음 (리랭커는 백로그)
 - MCP Tool과 Agent는 아직 없음 (Day 4~5)
 - 동시성: WAL + timeout으로 소규모 동시 요청은 확인. LLM 요청 큐/레이트리밋은 없음
 - 대규모 동시 쓰기, 큐 기반 인덱싱은 범위 밖 ([ADR-0004](docs/adr/0004-sync-indexing-separate-transaction.md))

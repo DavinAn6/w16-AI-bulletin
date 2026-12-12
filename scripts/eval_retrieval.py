@@ -27,20 +27,24 @@ def main():
     for item in data:
         results = retriever.search(item["question"], k=3)
         titles = [r["title"] for r in results]
-        max_score = results[0]["score"] if results else 0.0
+        max_score = max((r["score"] for r in results), default=0.0)
         expected = item.get("expected")
+        avoid = item.get("avoid")
         label = item.get("label") or ("answerable" if expected else "unrelated")
         hit1 = bool(expected) and bool(titles) and expected in titles[0]
         hit3 = bool(expected) and any(expected in t for t in titles)
+        avoid_hit = bool(avoid) and any(avoid in t for t in titles)
         rows.append(
             {
                 "question": item["question"],
                 "label": label,
                 "expected": expected,
+                "avoid": avoid,
                 "max_score": max_score,
                 "titles": titles,
                 "hit1": hit1,
                 "hit3": hit3,
+                "avoid_hit": avoid_hit,
             }
         )
 
@@ -51,6 +55,8 @@ def main():
         else:
             mark = "     "
         print(f"  [{r['label']:10s}] {r['max_score']:.3f} {mark} | {r['question']}")
+        if r["avoid_hit"]:
+            print(f"        ⚠ 오탐 포함: {r['avoid']}")
         if r["expected"] and not r["hit3"]:
             print(f"        기대: {r['expected']} / 실제: {r['titles']}")
 
@@ -71,6 +77,7 @@ def main():
         f"unrelated {len(unrelated)}개 | max_score "
         f"{min(r['max_score'] for r in unrelated):.3f} ~ {max(r['max_score'] for r in unrelated):.3f}"
     )
+    print(f"오탐(avoid) 포함: {sum(r['avoid_hit'] for r in rows)}건")
 
     print()
     print("threshold  false_refusal  false_answer  related_retrieved")

@@ -12,6 +12,7 @@
 
   {"question": "O(nlogn)인 알고리즘 알려줘", "label": "related", "expected": "시간복잡도 분석 실수 사례"},
   {"question": "Merge Sort 메모리 문제 겪은 사람 있어?", "label": "related", "expected": "시간복잡도 분석 실수 사례"},
+  {"question": "시간 동기화 어떻게 해결해?", "label": "answerable", "expected": "프로젝트 회고", "avoid": "디버깅의 시간"},
 
   {"question": "오늘 점심 메뉴 추천해줘", "label": "unrelated", "expected": null},
   {"question": "내일 서울 날씨 알려줘", "label": "unrelated", "expected": null},

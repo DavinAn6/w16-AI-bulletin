@@ -45,13 +45,13 @@
 
 ### 임계값 보정과 구조화 출력 (2026-12-12)
 
-- `eval/questions.json` 22문항(답 10, 관련 2, 무관 10), `scripts/eval_retrieval.py`로 평가
-- answerable: hit@1 9/10, hit@3 10/10, 최저 점수 0.624
+- `eval/questions.json` 23문항(답 11, 관련 2, 무관 10), `scripts/eval_retrieval.py`로 평가
+- answerable: hit@1 10/11, hit@3 11/11, 최저 점수 0.624
 - unanswerable: 최고 점수 0.529
 - threshold 0.55에서 false refusal 0, false answer 0 → `MIN_SIMILARITY` 0.35 → 0.55
-- 구조화 출력(`{"used_refs": [...], "answer": "..."}`) 도입, JSON 파싱 실패 시 `[참고 N]` 폴백
-- 리랭커는 도입하지 않음: hit@3 10/10이라 검색이 병목이 아니다
-- 테스트 **81개 통과**
+- 구조화 출력(`{"status", "used_refs", "answer"}`) 도입, JSON 파싱 실패 시 `[참고 N]` 폴백
+- 리랭커는 보류: hit@3 11/11이지만 top-3 오탐 1건
+- 테스트 **93개 통과**
 
 ### 관련 글과 3단계 판정 (2026-12-12)
 
@@ -62,15 +62,25 @@
   - 수정 후: `mode=partial`, `sources=2`, `related=3`
   - 답변: "게시판에는 직접 답이 없습니다. 참고 1에서 Quick Sort는 ..."
 - API에 `related` 추가: 답을 못 해도 검색 상위 글을 보여준다.
-- eval 22문항(답 10, 관련 2, 무관 10): answerable hit@3 10/10, related hit@3 2/2, unrelated 최고 0.529, 0.55에서 오류 0.
-- 테스트 **87개 통과**.
+- eval 23문항(답 11, 관련 2, 무관 10): answerable hit@3 11/11, related hit@3 2/2, unrelated 최고 0.529, 0.55에서 오류 0, 오탐 1건.
+- 테스트 **93개 통과**.
 
 ### 동시성 (2026-12-12)
 
 - SQLite **WAL 모드** + `busy_timeout` 10초 적용
 - 8 writer(40글) + 8 reader(160회) 동시 요청: **0.24초, 에러 0**
 - 쓰기는 여전히 직렬이다. 실제 병목은 LLM 큐(로컬 8B)와 스레드 점유.
-- 테스트 **87개 통과**
+- 테스트 **93개 통과**
+
+### 하이브리드 검색 (2026-12-12)
+
+- Dense(코사인) + BM25 + RRF 적용
+- "시간 동기화 어떻게 해결해?"
+  - 이전: 오탐 "디버깅의 시간 낭비"가 2위
+  - 이후: 정답 "프로젝트 회고" 1위, 관련 "모바일 앱 배포" 2위, 오탐 3위
+  - `sources`에서 오탐이 빠짐. `related`에는 남음.
+- eval 23문항: answerable hit@1 10/11, hit@3 11/11, related 2/2, unrelated 최고 0.529, 0.55에서 오류 0, avoid 1건.
+- 테스트 **93개 통과**
 
 ## 재현 방법
 

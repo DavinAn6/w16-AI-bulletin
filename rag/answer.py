@@ -110,9 +110,9 @@ def _insufficient(answer, max_score, related):
 def answer_question(question, *, k=None, min_score=None, embed_fn=None, chat_fn=None):
     min_score = config.MIN_SIMILARITY if min_score is None else min_score
     results = retriever.search(question, k=k, embed_fn=embed_fn)
-    max_score = round(results[0]["score"], 4) if results else 0.0
+    max_score = round(max((r["score"] for r in results), default=0.0), 4)
 
-    if not results or results[0]["score"] < min_score:
+    if not results or max_score < min_score:
         return _insufficient(INSUFFICIENT, max_score, [])
 
     related = _related(results)

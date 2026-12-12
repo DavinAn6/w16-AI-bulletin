@@ -20,6 +20,7 @@
 | seed 날짜 | 절대 날짜 + load 시 shift | [0006](adr/0006-seed-date-shift.md) |
 | 청킹 | 문단·문장 경계 우선 | [0007](adr/0007-chunking-paragraph-sentence.md) |
 | RAG 답변 | 글 단위 top-k + 3단계 근거 판정 | [0008](adr/0008-rag-answer-policy.md) |
+| 검색 | Dense + BM25 + RRF | [0009](adr/0009-hybrid-search.md) |
 
 - 개발 LLM: Ollama `qwen3:8b`
   - thinking 기본 off (`LLM_NO_THINK=1`). 이유: ① thinking이 `max_tokens`를 먼저 소모해 빈 응답이 났고, ② RAG 답변은 검색·인용이 핵심이라 thinking 이득이 작다.
@@ -39,17 +40,18 @@ tags.py                태그 정규화
 llm.py                 chat() / embed() 단일 통로
 rag/document.py        글·댓글 → 문서 텍스트
 rag/chunker.py         문단·문장 청킹
+rag/bm25.py            한국어 토큰화 + BM25
 rag/indexer.py         submit() / index_post() / index_all()
-rag/retriever.py       질문 → 글 단위 top-k
+rag/retriever.py       Dense + BM25 + RRF
 rag/answer.py          프롬프트 + 3단계 판정 + related
 rag/eval.py            임계값 스윕
 rag/index.py           재인덱싱 CLI
-eval/questions.json    평가 질문 22개 (답 10 + 관련 2 + 무관 10)
+eval/questions.json    평가 질문 23개 (답 11 + 관련 2 + 무관 10)
 scripts/eval_retrieval.py  검색 평가 CLI
 seed/generate.py       LLM으로 seed 생성
 seed/load.py           날짜 shift + 적재
 static/                목록·상세·작성·도우미
-tests/                 87개
+tests/                 93개
 docs/                  설계 · 함수 흐름 · 아키텍처 · ADR · 검증 · 백로그
 ```
 
@@ -116,13 +118,14 @@ chunks(id, post_id, chunk_index, text, embedding, model, created_at, source_type
 
 **질의 (완료)**
 
-1. 질문 임베딩 → 코사인 유사도
-2. 글 단위로 묶어 대표 청크 1개씩, 상위 `TOP_K`(3) 글
-3. 최고 점수 < `MIN_SIMILARITY`(0.55) → LLM 없이 근거 부족
-4. 참고 번호를 붙여 프롬프트 조립 → `llm.chat()`
-5. LLM은 `{"status", "used_refs", "answer"}` JSON으로 응답
-6. `none`/`used_refs` 없음 → `insufficient`, `related`는 유지
-7. `partial`은 "게시판에는 직접 답이 없습니다" + 관련 내용, `answer`는 직접 답
+1. 질문 임베딩 → 코사인으로 **Dense 순위**
+2. **BM25**로 키워드 순위 (희귀어 가중)
+3. 청크별 **RRF**(`1/(60+rank)`) 융합 → 글 단위 대표 청크 top-k
+4. 임계값은 **Dense 최고 점수** < `MIN_SIMILARITY`(0.55) → LLM 없이 근거 부족
+5. 참고 번호를 붙여 프롬프트 조립 → `llm.chat()`
+6. LLM은 `{"status", "used_refs", "answer"}` JSON으로 응답
+7. `none`/`used_refs` 없음 → `insufficient`, `related`는 유지
+8. `partial`은 "게시판에는 직접 답이 없습니다" + 관련 내용, `answer`는 직접 답
 
 ## 8. MCP / Agent (Day 4~5 예정)
 
@@ -143,11 +146,11 @@ chunks(id, post_id, chunk_index, text, embedding, model, created_at, source_type
 
 ## 10. 평가
 
-- `eval/questions.json`: 답 10 + 관련 2 + 무관 10 = 22문항
-- `scripts/eval_retrieval.py`: hit@1/hit@3, threshold별 false refusal/answer, related retrieved
-- 결과: answerable hit@1 9/10, hit@3 10/10, 무관 최고 0.529 → **0.55에서 오류 0**
-- `MIN_SIMILARITY`는 0.35에서 0.55로 보정. 문항이 적어 과적합 위험은 있다.
-- **리랭커는 보류**: hit@3가 10/10이라 재정렬 이득이 없다. 코퍼스가 커져 hit@3가 떨어지면 도입한다.
+- `eval/questions.json`: 답 11 + 관련 2 + 무관 10 = 23문항
+- `scripts/eval_retrieval.py`: hit@1/hit@3, threshold별 false refusal/answer, related retrieved, avoid(오탐)
+- 결과: answerable hit@1 10/11, hit@3 11/11, 무관 최고 0.529 → **0.55에서 오류 0**
+- "시간 동기화" 오탐은 top-3에 1건 남았다 (`related` 3위, `sources`에서는 제외).
+- **리랭커는 보류**: hit@3는 좋지만 top-3 정밀도에 오탐이 있다. 코퍼스가 커지거나 오탐이 늘면 도입한다.
 
 확장·보류 항목과 트리거는 [백로그](backlog.md)에 정리한다.
 

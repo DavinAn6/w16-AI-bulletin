@@ -30,6 +30,15 @@ _Avoid_: 검색 AI, 지식 주입
 **Retrieval (검색)** — 질문 벡터와 가까운 Chunk를 찾는 단계.
 _Avoid_: 조회, lookup
 
+**BM25** — 단어 빈도와 희귀도(IDF)로 문서를 점수화하는 키워드 검색. 임베딩이 아니다.
+_Avoid_: 키워드 벡터
+
+**Hybrid search (하이브리드 검색)** — Dense(임베딩)와 BM25를 함께 쓰고 RRF로 융합하는 검색.
+_Avoid_: 혼합 검색
+
+**RRF (Reciprocal Rank Fusion)** — 두 검색의 순위를 `1/(60+rank)`로 합치는 방법. 점수 스케일을 맞출 필요가 없다.
+_Avoid_: 순위 평균
+
 ## AI 기능
 
 **Tool** — 모델이 호출을 요청하고 서버가 실행하는 함수. 모델은 실행하지 않는다.
