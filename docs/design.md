@@ -1,0 +1,123 @@
+# 설계
+
+현재 구현의 기준이 되는 요약 문서. 결정의 이유는 [ADR](adr/), 논의 과정은 [회의록](meetings/)에 있다.
+
+## 1. 범위
+
+- **목표**: 학습 게시판 + RAG + MCP Tool + Agent
+- **제외**: 회원가입·로그인, 글 수정·삭제
+- **결과물**: 앱, seed 34개, RAG/MCP/Agent 코드, 테스트 질문 5개, README
+
+## 2. 확정 사항
+
+| 항목 | 결정 | ADR |
+|---|---|---|
+| DB | SQLite + 파이썬 코사인 | [0001](adr/0001-sqlite-over-postgres.md) |
+| 태그 | 자유 입력 + 저장 시 정규화 | [0002](adr/0002-tags-free-text-normalization.md) |
+| 댓글 | 별도 청크 + 글 제목 prefix | [0003](adr/0003-comments-as-separate-chunks.md) |
+| 인덱싱 | 동기 + 별도 트랜잭션 | [0004](adr/0004-sync-indexing-separate-transaction.md) |
+| 모델 교체 | 전체 재인덱싱 | [0005](adr/0005-reindex-on-model-change.md) |
+| seed 날짜 | 절대 날짜 + load 시 shift | [0006](adr/0006-seed-date-shift.md) |
+| 청킹 | 문단·문장 경계 우선 | [0007](adr/0007-chunking-paragraph-sentence.md) |
+
+- 개발 LLM: Ollama `qwen3:8b` (thinking off, `LLM_NO_THINK=1`)
+- 임베딩: `bge-m3` (1024차원, L2 정규화)
+- 프론트: 바닐라 HTML/CSS/JS
+- 작업 순서: **테스트 케이스 먼저 → 구현**
+
+## 3. 구조
+
+```text
+app.py                 Flask 라우트
+repo.py                모든 SQL (DB 교체 지점)
+schema.sql             posts · comments · chunks
+config.py              .env 로딩
+tags.py                태그 정규화
+llm.py                 chat() / embed() 단일 통로
+rag/document.py        글·댓글 → 문서 텍스트
+rag/chunker.py         문단·문장 청킹
+rag/indexer.py         submit() / index_post() / index_all()
+rag/index.py           재인덱싱 CLI
+seed/generate.py       LLM으로 seed 생성
+seed/load.py           날짜 shift + 적재
+static/                목록·상세·작성·도우미
+tests/                 62개
+docs/                  설계 · ADR · 검증 · 회의록
+```
+
+전체 그림은 [아키텍처](architecture.md) 참고.
+
+## 4. 데이터 모델
+
+```sql
+posts(id, title, body, author, tags, created_at)
+comments(id, post_id, author, body, created_at)
+chunks(id, post_id, chunk_index, text, embedding, model, created_at, source_type, comment_id)
+```
+
+- `tags`는 JSON 배열. 필터는 `json_each`.
+- `embedding`은 JSON 문자열(1024개 실수).
+- `source_type`은 `post` 또는 `comment`. 댓글 청크는 `comment_id`를 가진다.
+- `chunks`는 파생 데이터다. `posts`/`comments`가 원본이며 언제든 재생성한다.
+
+## 5. API
+
+| Method | Path | 설명 | 상태 |
+|---|---|---|---|
+| GET | `/api/posts` | 목록 (태그 필터) | 완료 |
+| GET | `/api/posts/<id>` | 상세 (댓글 포함) | 완료 |
+| POST | `/api/posts` | 작성 + 자동 인덱싱 | 완료 |
+| POST | `/api/posts/<id>/comments` | 댓글 + 재인덱싱 | 완료 |
+| POST | `/api/rag/ask` | 근거 기반 답변 | Day 3 |
+| POST | `/api/agent/run` | Agent 실행 | Day 5 |
+
+오류: 400(입력), 404(없는 글), 501(미구현 AI 엔드포인트).
+
+## 6. seed
+
+- 34개 (LLM 30 + 수동 보강 4), 댓글 45개.
+- 주제: RAG/AI, OS, 네트워크, 알고리즘, 회고, 협업/테스트.
+- 특수 글: 거의 중복 1쌍(문맥 교환), 논쟁 댓글 1개(코드 리뷰), 2,064자 긴 글 1개.
+- 생성 → 검수 → 적재. 날짜와 태그는 [ADR-0006](adr/0006-seed-date-shift.md), [ADR-0002](adr/0002-tags-free-text-normalization.md).
+
+## 7. RAG
+
+**인덱싱 (완료)**
+
+1. 글 → `[제목][태그][본문]`, 댓글 → `[글: 제목][댓글 작성자] 내용`
+2. 문단·문장 경계 청킹 (400~700자, 문장 overlap)
+3. `bge-m3` 임베딩 + L2 정규화
+4. `chunks` 저장. 글/댓글 작성 시 자동 재인덱싱
+
+**질의 (Day 3 예정)**
+
+1. 질문 임베딩 → 코사인 top-k
+2. 글 단위 중복 제거 (대표 청크 1개)
+3. 최고 점수가 `MIN_SIMILARITY` 미만이면 근거 부족 응답
+4. 참고 글을 번호로 넣고 답변 + 출처 반환
+
+## 8. MCP / Agent (Day 4~5 예정)
+
+- Tool 3개 이상: `search_posts`, `get_post`, `summarize_thread`, `suggest_tags`, `detect_duplicate`, `create_post_draft` 중 선택
+- 입력 검증, 구조화된 에러, 호출 로그 필수
+- Agent: 요청 유형 분류 → tool 선택 → 실행 → 결과 확인 → 반복
+- 안전장치: `MAX_STEPS`, 같은 (tool, args) 반복 감지, 실패 사유 최종 답변 반영, tool 목록 표시, 실행 로그
+
+## 9. 계획과 현황
+
+| Day | 내용 | 상태 |
+|---|---|---|
+| 1 | 게시판 CRUD + 화면 + seed | 완료 |
+| 2 | LLM 통로 + 인덱싱 | 완료 |
+| 3 | RAG 검색 + 답변 + 출처 | 예정 |
+| 4 | MCP Tool | 예정 |
+| 5 | Agent + 통합 시나리오 | 예정 |
+
+## 10. 환경
+
+| 항목 | 상태 |
+|---|---|
+| Ollama | 설치됨 (qwen3:8b, bge-m3) |
+| OpenCode Go | 개발 작업용 |
+| Gemini API | 무료 티어, 제출 시 전환 예정 |
+| 결제 | 추가 결제 없이 진행 |

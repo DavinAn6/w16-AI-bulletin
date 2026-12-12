@@ -132,11 +132,17 @@ seed 34개는 **LLM 생성 후 검수**했고, load 시 **가장 최근 글이 �
 
 ## 문서
 
-- [아키텍처](docs/architecture.md) — Mermaid 다이어그램
-- [ADR](docs/adr/) — 주요 설계 결정 5개
-- [용어집](GLOSSARY.md)
-- [검증 기록](docs/verification.md)
-- [회의록](docs/meetings/2026-12-11.md)
+읽는 순서: **설계 → ADR → 회의록**
+
+| 문서 | 역할 |
+|---|---|
+| [설계](docs/design.md) | 현재 기준 요약 (범위·구조·API·계획) |
+| [아키텍처](docs/architecture.md) | Mermaid 다이어그램 |
+| [ADR](docs/adr/) | 결정의 정본 7개 |
+| [용어집](GLOSSARY.md) | 같은 것을 같은 단어로 |
+| [검증 기록](docs/verification.md) | 날짜별 테스트·수치 |
+| [회의록 2026-12-11](docs/meetings/2026-12-11.md) | 개념·seed·DB 논의 |
+| [회의록 2026-12-12](docs/meetings/2026-12-12.md) | 인덱싱 설계 논의 |
 
 ## 검증 요약
 
