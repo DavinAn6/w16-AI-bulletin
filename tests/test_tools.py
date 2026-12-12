@@ -73,6 +73,13 @@ def test_list_tools_exposes_schema():
     assert "handler" not in tools["search_posts"]
 
 
+def test_tool_descriptions_distinguish_search_and_duplicate():
+    tools = {tool["name"]: tool for tool in registry.list_tools()}
+
+    assert "중복 판정에는 쓰지 않는다" in tools["search_posts"]["description"]
+    assert "일반 검색에는 쓰지 않는다" in tools["detect_duplicate"]["description"]
+
+
 def test_unknown_tool_returns_structured_error():
     result = registry.run("nope", {})
 

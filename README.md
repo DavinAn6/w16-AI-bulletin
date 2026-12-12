@@ -26,7 +26,7 @@
 | Embedding | `bge-m3` (1024차원) |
 | 검색 | Dense (코사인) |
 | Tool | MCP 스타일 in-process registry (7개) |
-| Test | pytest (154개) |
+| Test | pytest (155개) |
 
 ## 실행
 
@@ -60,7 +60,7 @@ ollama pull bge-m3
 ## 테스트
 
 ```bash
-.venv/bin/pytest -q     # 154 passed
+.venv/bin/pytest -q     # 155 passed
 ```
 
 테스트마다 임시 SQLite 파일을 쓰고 끝나면 사라진다. 실제 `board.db`는 바뀌지 않는다.
@@ -106,7 +106,7 @@ ai-board-helper/
 │   ├── load.py            날짜 shift + DB 적재
 │   └── posts.json         seed 34개 (검수 완료)
 ├── static/                목록·상세·작성·도우미 (common.js 공용)
-├── tests/                 154개
+├── tests/                 155개
 └── docs/                  설계 · 함수 흐름 · 아키텍처 · ADR · 검증 · 백로그
 ```
 
@@ -199,6 +199,7 @@ seed 34개는 **LLM 생성 후 검수**했고, load 시 **가장 최근 글이 �
 - 검증: 필수·타입·길이·범위·알 수 없는 인자
 - 에러: `UNKNOWN_TOOL`, `INVALID_ARGUMENTS`, `POST_NOT_FOUND`, `LLM_BAD_OUTPUT`, `TOOL_FAILED`
 - 로그: 최근 100건, `GET /api/tools/logs`
+- `search_posts`는 일반 검색, `detect_duplicate`는 중복 판정 전용. 설명에 서로의 용도가 아님을 명시한다.
 
 ```bash
 curl http://localhost:5001/api/tools
@@ -263,8 +264,8 @@ post_ai_tags      ← AI 파생 태그. 화면에 표시하지 않고 검색에�
 
 ## 검증 요약
 
-- 테스트 **154개** 통과
-- Tool 7개: 스키마 검증·구조화 에러·호출 로그 테스트 31개
+- 테스트 **155개** 통과
+- Tool 7개: 스키마 검증·구조화 에러·호출 로그 테스트 32개
 - AI 태그 6개: 생성·저장·표시 분리·AI 태그 필터·실패 허용
 - `search_posts`: `tag` 필터 (`#OS` → `os`), `days=7` 기간 필터, `include_ai_tags`
 - `weekly_report`: 최근 7일 글·댓글 수 + 상위 태그

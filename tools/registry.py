@@ -27,7 +27,7 @@ _CALLS = deque(maxlen=100)
 
 TOOLS = {
     "search_posts": {
-        "description": "게시판 글을 의미 기반으로 검색한다.",
+        "description": "게시판 글을 의미 기반으로 검색해 관련 글 후보를 찾는다. 중복 판정에는 쓰지 않는다.",
         "input_schema": {
             "type": "object",
             "properties": {
@@ -64,7 +64,7 @@ TOOLS = {
         "handler": handlers.get_post,
     },
     "detect_duplicate": {
-        "description": "새 글과 비슷한 기존 글을 찾아 중복 의심 여부를 반환한다.",
+        "description": "새 글을 올리기 전에 비슷한 기존 글을 찾아 중복 의심 여부를 반환한다. 일반 검색에는 쓰지 않는다.",
         "input_schema": {
             "type": "object",
             "properties": {

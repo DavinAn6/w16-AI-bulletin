@@ -160,7 +160,8 @@
 - `weekly_report(days=7)` → `post_count`, `comment_count`, `top_tags`
 - `summarize_thread(scope=all)` → 본문 + 댓글 요약
 - AI 태그: 글 저장 시 `post_ai_tags` 생성, 표시 태그와 분리
-- 테스트 **154개 통과** (tool 31개 + AI 태그 6개 + 요약 범위 3개 추가)
+- `search_posts`/`detect_duplicate` 설명에 서로의 용도가 아님을 명시 (Agent 선택 보조)
+- 테스트 **155개 통과** (tool 32개 + AI 태그 6개 + 요약 범위 3개 추가)
 - 문서 검사 109개 OK
 
 ### AI 태그 파생 데이터 (2026-12-12)
