@@ -39,7 +39,7 @@ sequenceDiagram
 
 인덱싱이 실패해도 글은 남는다. 청크가 0개인 글은 `reindex --missing`으로 복구한다.
 
-## RAG 질의 흐름 (Day 3 예정)
+## RAG 질의 흐름 (Day 3)
 
 ```mermaid
 sequenceDiagram

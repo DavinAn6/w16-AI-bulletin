@@ -3,7 +3,7 @@ from pathlib import Path
 from flask import Flask, jsonify, request, send_from_directory
 
 import repo
-from rag import indexer
+from rag import answer, indexer
 
 STATIC_DIR = Path(__file__).parent / "static"
 
@@ -104,7 +104,18 @@ def api_add_comment(post_id):
 
 @app.post("/api/rag/ask")
 def api_rag_ask():
-    return jsonify({"error": "not implemented yet (Day 3)"}), 501
+    data = request.get_json(silent=True) or {}
+    question = (data.get("question") or "").strip()
+    if not question:
+        return err("question is required")
+
+    try:
+        result = answer.answer_question(question)
+    except Exception:
+        app.logger.exception("rag answer failed")
+        return err("answer generation failed", 502)
+
+    return jsonify(result)
 
 
 @app.post("/api/agent/run")

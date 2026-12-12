@@ -10,7 +10,7 @@
 |---|---|---|
 | Day 1 | 게시판 (목록·상세·작성·댓글·태그 필터) | 완료 |
 | Day 2 | LLM 단일 통로, 문서 변환, 청킹, 임베딩, 인덱싱 | 완료 |
-| Day 3 | RAG 검색 + 출처 + 근거 부족 응답 | 예정 |
+| Day 3 | RAG 검색 + 답변 + 출처 + 근거 부족 응답 | 완료 |
 | Day 4 | MCP Tool 3개 이상 + 검증/에러/로그 | 예정 |
 | Day 5 | Agent 루프 + 통합 시나리오 | 예정 |
 
@@ -24,7 +24,7 @@
 | Database | SQLite (`sqlite3`, ORM 없이 SQL) |
 | LLM | Ollama `qwen3:8b` (개발) / Gemini (전환 가능) |
 | Embedding | `bge-m3` (1024차원) |
-| Test | pytest (62개) |
+| Test | pytest (75개) |
 
 ## 실행
 
@@ -58,7 +58,7 @@ ollama pull bge-m3
 ## 테스트
 
 ```bash
-.venv/bin/pytest -q     # 62 passed
+.venv/bin/pytest -q     # 75 passed
 ```
 
 테스트마다 임시 SQLite 파일을 쓰고 끝나면 사라진다. 실제 `board.db`는 바뀌지 않는다.
@@ -77,13 +77,15 @@ ai-board-helper/
 │   ├── document.py        글/댓글 → RAG 문서 텍스트
 │   ├── chunker.py         문단·문장 경계 청킹
 │   ├── indexer.py         submit() / index_post() / index_all()
+│   ├── retriever.py       질문 → 글 단위 top-k
+│   ├── answer.py          프롬프트 + 답변 + 근거 검증
 │   └── index.py           재인덱싱 CLI
 ├── seed/
 │   ├── generate.py        LLM으로 seed 생성
 │   ├── load.py            날짜 shift + DB 적재
 │   └── posts.json         seed 34개 (검수 완료)
 ├── static/                목록·상세·작성·도우미
-├── tests/                 62개
+├── tests/                 75개
 └── docs/                  설계 · 함수 흐름 · 아키텍처 · ADR · 검증
 ```
 
@@ -95,8 +97,22 @@ ai-board-helper/
 | GET | `/api/posts/<id>` | 상세 (댓글 포함) | ✅ |
 | POST | `/api/posts` | 작성 + 자동 인덱싱 | ✅ |
 | POST | `/api/posts/<id>/comments` | 댓글 + 재인덱싱 | ✅ |
-| POST | `/api/rag/ask` | 근거 기반 답변 | ⏳ Day 3 |
+| POST | `/api/rag/ask` | 근거 기반 답변 | ✅ |
 | POST | `/api/agent/run` | Agent 실행 | ⏳ Day 5 |
+
+`/api/rag/ask` 응답:
+
+```json
+{
+  "answer": "문맥 교환 비용은 ... [참고 2]",
+  "sources": [
+    {"post_id": "...", "title": "프로세스, 스레드, 문맥 교환을 한 번에 정리",
+     "score": 0.713, "source_type": "post", "snippet": "..."}
+  ],
+  "mode": "answer",
+  "max_score": 0.756
+}
+```
 
 ### 오류 응답
 
@@ -104,7 +120,8 @@ ai-board-helper/
 |---|---|
 | 400 | 입력 검증 실패 |
 | 404 | 없는 글 |
-| 501 | 아직 구현되지 않은 AI 엔드포인트 |
+| 502 | 답변 생성 실패 (LLM/임베딩 오류) |
+| 501 | 아직 구현되지 않은 Agent |
 
 ## 데이터
 
@@ -123,12 +140,13 @@ seed 34개는 **LLM 생성 후 검수**했고, load 시 **가장 최근 글이 �
 3. `bge-m3`로 임베딩, L2 정규화
 4. `chunks`에 저장, 글/댓글 작성 시 자동 재인덱싱
 
-**질의 (Day 3 예정)**
+**질의 (완료)**
 
-1. 질문 임베딩 → 코사인 top-k
-2. 글 단위 중복 제거
-3. 임계값 미달이면 "근거 부족"
-4. 참고 글을 프롬프트에 넣고 답변 + 출처
+1. 질문 임베딩 → 코사인 유사도
+2. **글 단위로 묶어** 대표 청크 1개씩, 상위 3글
+3. 최고 점수 < `MIN_SIMILARITY`(0.35) → LLM 없이 근거 부족
+4. 참고 번호를 붙여 프롬프트 조립 → 답변
+5. 답변에 `[참고 N]`이 없거나 거절하면 `insufficient`로 정규화
 
 ## 문서
 
@@ -139,22 +157,24 @@ seed 34개는 **LLM 생성 후 검수**했고, load 시 **가장 최근 글이 �
 | [설계](docs/design.md) | 현재 기준 요약 (범위·구조·API·계획) |
 | [함수 흐름](docs/function_flow.md) | 요청·배치별 호출 순서와 함수 카탈로그 |
 | [아키텍처](docs/architecture.md) | Mermaid 다이어그램 |
-| [ADR](docs/adr/) | 결정의 정본 7개 (대안·트레이드오프 포함) |
+| [ADR](docs/adr/) | 결정의 정본 8개 (대안·트레이드오프 포함) |
 | [용어집](GLOSSARY.md) | 같은 것을 같은 단어로 |
 | [검증 기록](docs/verification.md) | 날짜별 테스트·수치 |
 
 ## 검증 요약
 
-- 테스트 62개 통과
+- 테스트 **75개** 통과
 - seed 34개 / 댓글 45개 / 청크 87개
 - 전체 재인덱싱 4.4초
-- 검색 확인: "문맥 교환 비용" → 0.756으로 거의 중복 질문 검출
+- 도메인 질문: "문맥 교환 비용" → `mode=answer`, 0.756, 출처 3개, `[참고 2]` 인용
+- 도메인 밖 질문: "점심 메뉴" → `mode=insufficient`, 출처 0개
 
 ## 한계
 
 - 로컬 8B 모델이라 본문이 짧게 생성됨 → 긴 글 2개는 수동 보강
-- 검색 API와 임계값 판정은 아직 없음 (Day 3)
-- 대규모 동시 쓰기, 큐 기반 인덱싱은 범위 밖 (ADR-0004)
+- 유사도 임계값 0.35는 아직 eval로 보정하지 않음
+- MCP Tool과 Agent는 아직 없음 (Day 4~5)
+- 대규모 동시 쓰기, 큐 기반 인덱싱은 범위 밖 ([ADR-0004](docs/adr/0004-sync-indexing-separate-transaction.md))
 
 ## 배운 점
 

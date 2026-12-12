@@ -89,8 +89,7 @@ def test_comment_requires_body(client):
     assert res.status_code == 400
 
 
-def test_ai_endpoints_are_not_implemented(client):
-    assert client.post("/api/rag/ask", json={"question": "x"}).status_code == 501
+def test_agent_endpoint_is_not_implemented(client):
     assert client.post("/api/agent/run", json={"request": "x"}).status_code == 501
 
 

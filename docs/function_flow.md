@@ -71,19 +71,22 @@ app.api_add_comment(post_id)
    ← 201 comment | 404
 ```
 
-### RAG 질의 `POST /api/rag/ask` (Day 3 예정)
+### RAG 질의 `POST /api/rag/ask`
 
 ```text
-app.api_rag_ask()                   현재 501
-  (예정)
-  ├─ rag.retriever.search(question)
-  │  ├─ llm.embed(question)
-  │  ├─ 코사인 top-k
-  │  └─ 글 단위 중복 제거
-  ├─ 최고 점수 < MIN_SIMILARITY → 근거 부족 응답
-  ├─ 프롬프트 조립 (참고 1·2·3)
-  ├─ llm.chat()
-  └─ { answer, sources }
+app.api_rag_ask()
+├─ 입력 검증                        question 필수
+└─ rag.answer.answer_question()
+   ├─ rag.retriever.search()
+   │  ├─ llm.embed([question])
+   │  ├─ repo.all_chunks()          코사인 계산
+   │  └─ 글 단위 대표 청크 top-k
+   ├─ max_score < MIN_SIMILARITY   → 근거 부족 (LLM 호출 없음)
+   ├─ build_prompt()                [참고 1..k] + 질문
+   ├─ llm.chat(max_tokens=800)
+   └─ _is_unsupported()             인용 없음/거절 → insufficient
+   ← 200 { answer, sources, mode, max_score }
+     실패 시 502
 ```
 
 ### Agent 실행 `POST /api/agent/run` (Day 5 예정)
@@ -203,6 +206,11 @@ python seed/load.py --reset
 | `indexer.index_post(post_id)` | ID | 청크 수 | 없으면 `ValueError` |
 | `indexer.index_all(missing_only)` | bool | 총 청크 수 | — |
 | `indexer.submit(post_id)` | ID | 청크 수 | 동기, 큐 교체 지점 |
+| `retriever._dot(a, b)` | 벡터 2개 | 유사도 | L2 정규화 가정 |
+| `retriever.search(question, k, embed_fn)` | 질문 | 글 단위 결과 | 대표 청크 1개 |
+| `answer.build_prompt(question, results)` | 질문·결과 | 프롬프트 | 참고 번호 |
+| `answer._is_unsupported(text)` | 답변 | bool | 인용 없음/거절 검사 |
+| `answer.answer_question(question, ...)` | 질문 | `{answer, sources, mode, max_score}` | 임계값·정규화 |
 
 ### `seed/`
 

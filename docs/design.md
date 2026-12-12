@@ -19,6 +19,7 @@
 | 모델 교체 | 전체 재인덱싱 | [0005](adr/0005-reindex-on-model-change.md) |
 | seed 날짜 | 절대 날짜 + load 시 shift | [0006](adr/0006-seed-date-shift.md) |
 | 청킹 | 문단·문장 경계 우선 | [0007](adr/0007-chunking-paragraph-sentence.md) |
+| RAG 답변 | 글 단위 top-k + 근거 검증 | [0008](adr/0008-rag-answer-policy.md) |
 
 - 개발 LLM: Ollama `qwen3:8b`
   - thinking 기본 off (`LLM_NO_THINK=1`). 이유: ① thinking이 `max_tokens`를 먼저 소모해 빈 응답이 났고, ② RAG 답변은 검색·인용이 핵심이라 thinking 이득이 작다.
@@ -39,12 +40,14 @@ llm.py                 chat() / embed() 단일 통로
 rag/document.py        글·댓글 → 문서 텍스트
 rag/chunker.py         문단·문장 청킹
 rag/indexer.py         submit() / index_post() / index_all()
+rag/retriever.py       질문 → 글 단위 top-k
+rag/answer.py          프롬프트 조립 + 답변 + 근거 검증
 rag/index.py           재인덱싱 CLI
 seed/generate.py       LLM으로 seed 생성
 seed/load.py           날짜 shift + 적재
 static/                목록·상세·작성·도우미
-tests/                 62개
-docs/                  설계 · ADR · 검증
+tests/                 75개
+docs/                  설계 · 함수 흐름 · 아키텍처 · ADR · 검증
 ```
 
 전체 그림은 [아키텍처](architecture.md) 참고. 함수 단위 호출 순서는 [함수 흐름](function_flow.md)에 있다.
@@ -70,10 +73,21 @@ chunks(id, post_id, chunk_index, text, embedding, model, created_at, source_type
 | GET | `/api/posts/<id>` | 상세 (댓글 포함) | 완료 |
 | POST | `/api/posts` | 작성 + 자동 인덱싱 | 완료 |
 | POST | `/api/posts/<id>/comments` | 댓글 + 재인덱싱 | 완료 |
-| POST | `/api/rag/ask` | 근거 기반 답변 | Day 3 |
+| POST | `/api/rag/ask` | 근거 기반 답변 | 완료 |
 | POST | `/api/agent/run` | Agent 실행 | Day 5 |
 
-오류: 400(입력), 404(없는 글), 501(미구현 AI 엔드포인트).
+`/api/rag/ask` 응답:
+
+```json
+{
+  "answer": "문맥 교환 비용은 ... [참고 2]",
+  "sources": [{"post_id": "...", "title": "...", "score": 0.756, "source_type": "post", "snippet": "..."}],
+  "mode": "answer",
+  "max_score": 0.756
+}
+```
+
+오류: 400(입력), 404(없는 글), 502(답변 생성 실패), 501(미구현 Agent).
 
 ## 6. seed
 
@@ -91,12 +105,13 @@ chunks(id, post_id, chunk_index, text, embedding, model, created_at, source_type
 3. `bge-m3` 임베딩 + L2 정규화
 4. `chunks` 저장. 글/댓글 작성 시 자동 재인덱싱
 
-**질의 (Day 3 예정)**
+**질의 (완료)**
 
-1. 질문 임베딩 → 코사인 top-k
-2. 글 단위 중복 제거 (대표 청크 1개)
-3. 최고 점수가 `MIN_SIMILARITY` 미만이면 근거 부족 응답
-4. 참고 글을 번호로 넣고 답변 + 출처 반환
+1. 질문 임베딩 → 코사인 유사도
+2. 글 단위로 묶어 대표 청크 1개씩, 상위 `TOP_K`(3) 글
+3. 최고 점수 < `MIN_SIMILARITY`(0.35) → LLM 없이 근거 부족 응답
+4. 참고 번호를 붙여 프롬프트 조립 → `llm.chat()`
+5. 답변에 `[참고 N]`이 없거나 거절 문구가 있으면 `insufficient`로 정규화
 
 ## 8. MCP / Agent (Day 4~5 예정)
 
@@ -111,7 +126,7 @@ chunks(id, post_id, chunk_index, text, embedding, model, created_at, source_type
 |---|---|---|
 | 1 | 게시판 CRUD + 화면 + seed | 완료 |
 | 2 | LLM 통로 + 인덱싱 | 완료 |
-| 3 | RAG 검색 + 답변 + 출처 | 예정 |
+| 3 | RAG 검색 + 답변 + 출처 | 완료 |
 | 4 | MCP Tool | 예정 |
 | 5 | Agent + 통합 시나리오 | 예정 |
 

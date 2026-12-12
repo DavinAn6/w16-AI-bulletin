@@ -1,0 +1,168 @@
+"""RAG 검색·답변·API (Day 3)."""
+
+import pytest
+
+import config
+import llm
+import repo
+from rag import answer, retriever
+
+
+def add_post(title, chunks):
+    post = repo.create_post(title=title, body="본문", author="a", tags=["os"])
+    repo.replace_chunks(
+        post["id"],
+        [
+            {
+                "text": text,
+                "embedding": vec,
+                "model": "test",
+                "source_type": "post",
+            }
+            for text, vec in chunks
+        ],
+    )
+    return post
+
+
+def fake_embed(vec):
+    return lambda texts: [vec for _ in texts]
+
+
+def test_search_groups_by_post_and_orders_by_score(db):
+    add_post("A", [("a1", [1.0, 0.0])])
+    add_post("B", [("b1", [0.0, 1.0])])
+    add_post("C", [("c1", [0.8, 0.6])])
+
+    results = retriever.search("q", embed_fn=fake_embed([1.0, 0.0]), k=3)
+
+    assert [r["title"] for r in results] == ["A", "C", "B"]
+
+
+def test_search_returns_one_chunk_per_post(db):
+    add_post("A", [("a1", [1.0, 0.0]), ("a2", [0.9, 0.1])])
+
+    results = retriever.search("q", embed_fn=fake_embed([1.0, 0.0]), k=5)
+
+    assert len(results) == 1
+    assert results[0]["text"] == "a1"
+
+
+def test_search_respects_k(db):
+    for i in range(4):
+        add_post(f"P{i}", [(f"t{i}", [1.0, i * 0.01])])
+
+    results = retriever.search("q", embed_fn=fake_embed([1.0, 0.0]), k=2)
+
+    assert len(results) == 2
+
+
+def test_search_empty(db):
+    assert retriever.search("q", embed_fn=fake_embed([1.0, 0.0])) == []
+
+
+def test_build_prompt_contains_refs_and_question():
+    results = [
+        {"post_id": "p1", "title": "문맥 교환", "text": "본문", "source_type": "post", "score": 0.9},
+        {"post_id": "p2", "title": "스레드", "text": "댓글", "source_type": "comment", "score": 0.8},
+    ]
+
+    prompt = answer.build_prompt("왜 비싼가?", results)
+
+    assert "[참고 1]" in prompt and "[참고 2]" in prompt
+    assert "문맥 교환" in prompt and "왜 비싼가?" in prompt
+    assert "댓글" in prompt
+
+
+def test_answer_returns_sources_above_threshold(db):
+    add_post("A", [("a1", [1.0, 0.0])])
+
+    result = answer.answer_question(
+        "질문",
+        embed_fn=fake_embed([1.0, 0.0]),
+        chat_fn=lambda messages, **kw: "답변입니다 [참고 1]",
+    )
+
+    assert result["mode"] == "answer"
+    assert result["answer"] == "답변입니다 [참고 1]"
+    assert len(result["sources"]) == 1
+    assert result["sources"][0]["title"] == "A"
+
+
+def test_answer_insufficient_below_threshold(db):
+    add_post("A", [("a1", [0.0, 1.0])])
+    called = []
+
+    result = answer.answer_question(
+        "질문",
+        embed_fn=fake_embed([1.0, 0.0]),
+        chat_fn=lambda *a, **kw: called.append(1) or "x",
+    )
+
+    assert result["mode"] == "insufficient"
+    assert result["sources"] == []
+    assert called == []
+
+
+def test_answer_refusal_is_normalized(db):
+    add_post("A", [("a1", [1.0, 0.0])])
+
+    result = answer.answer_question(
+        "질문",
+        embed_fn=fake_embed([1.0, 0.0]),
+        chat_fn=lambda *a, **kw: "게시판에서 근거를 찾지 못했습니다.",
+    )
+
+    assert result["mode"] == "insufficient"
+    assert result["sources"] == []
+
+
+def test_answer_without_citation_is_insufficient(db):
+    add_post("A", [("a1", [1.0, 0.0])])
+
+    result = answer.answer_question(
+        "질문",
+        embed_fn=fake_embed([1.0, 0.0]),
+        chat_fn=lambda *a, **kw: "그냥 답변",
+    )
+
+    assert result["mode"] == "insufficient"
+    assert result["sources"] == []
+
+
+def test_answer_empty_db(db):
+    result = answer.answer_question(
+        "질문",
+        embed_fn=fake_embed([1.0, 0.0]),
+        chat_fn=lambda *a, **kw: "x",
+    )
+
+    assert result["mode"] == "insufficient"
+    assert result["sources"] == []
+
+
+def test_api_requires_question(client):
+    assert client.post("/api/rag/ask", json={}).status_code == 400
+
+
+def test_api_returns_answer(client, monkeypatch):
+    add_post("API 글", [("a1", [1.0, 0.0])])
+    monkeypatch.setattr(llm, "embed", lambda texts: [[1.0, 0.0] for _ in texts])
+    monkeypatch.setattr(llm, "chat", lambda messages, **kw: "API 답변 [참고 1]")
+
+    res = client.post("/api/rag/ask", json={"question": "질문"})
+
+    assert res.status_code == 200
+    data = res.get_json()
+    assert data["mode"] == "answer"
+    assert data["sources"][0]["title"] == "API 글"
+
+
+def test_api_insufficient(client, monkeypatch):
+    add_post("API 글", [("a1", [0.0, 1.0])])
+    monkeypatch.setattr(llm, "embed", lambda texts: [[1.0, 0.0] for _ in texts])
+
+    data = client.post("/api/rag/ask", json={"question": "질문"}).get_json()
+
+    assert data["mode"] == "insufficient"
+    assert data["sources"] == []
