@@ -3,3 +3,5 @@ pymongo>=4.10,<5
 python-dotenv>=1.0,<2
 openai>=2,<3
 tiktoken>=0.9,<1
+langchain-core>=1,<2
+langchain-openai>=1,<2

@@ -28,6 +28,9 @@ class FakeAI:
     def embed(self, texts):
         return [[0.1, 0.2, 0.3]]
 
+    def embed_query(self, text):
+        return self.embed([text])[0]
+
     def answer_with_context(self, question, context):
         self.calls += 1
         return self.result
@@ -113,7 +116,7 @@ def test_no_ready_versions_skips_embedding_and_search():
     ai = FakeAI()
     def unexpected(*args):
         raise AssertionError('준비된 글이 없으면 유료 API를 호출하지 않아야 한다')
-    ai.embed = unexpected
+    ai.embed_query = unexpected
     db = SimpleNamespace(
         posts=SimpleNamespace(find=lambda *args: []),
         post_chunks=SimpleNamespace(list_search_indexes=lambda name: [{'queryable': True, 'status': 'READY'}]),
@@ -148,3 +151,23 @@ def test_api_returns_answer_and_keeps_search_failures_distinct(monkeypatch):
     response = client.post('/api/rag/ask', json={'question': '수건 건조'})
     assert response.status_code == 503
     assert 'insufficient_evidence' not in response.json
+
+
+def test_langchain_retriever_returns_documents_and_chain_preserves_response(monkeypatch):
+    from langchain_core.documents import Document
+    from langchain_core.retrievers import BaseRetriever
+    from langchain_core.runnables import Runnable
+    from app.rag import BoardRetriever, build_rag_chain
+    monkeypatch.setattr('app.rag.search_chunks', lambda *args: [chunk()])
+    ai = FakeAI()
+    retriever = BoardRetriever(db=object(), ai=ai)
+    assert isinstance(retriever, BaseRetriever)
+    documents = retriever.invoke('수건 건조')
+    assert isinstance(documents[0], Document)
+    assert documents[0].page_content == chunk()['text']
+    assert documents[0].metadata == {'post_id': ID, 'title': chunk()['title'], 'score': 0.85}
+    chain = build_rag_chain(object(), ai)
+    assert isinstance(chain, Runnable)
+    result = chain.invoke('수건 건조')
+    assert set(result) == {'answer', 'references', 'insufficient_evidence'}
+    assert result['references'] == [{'post_id': ID, 'title': chunk()['title']}]

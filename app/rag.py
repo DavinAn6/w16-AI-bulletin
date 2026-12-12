@@ -1,5 +1,10 @@
 import json
 import math
+from typing import Any
+
+from langchain_core.documents import Document
+from langchain_core.retrievers import BaseRetriever
+from langchain_core.runnables import RunnableLambda, RunnableParallel, RunnablePassthrough
 
 from app.db import load_settings
 from app.llm import AIError, token_encoding
@@ -23,7 +28,7 @@ def search_chunks(db, question, ai):
     )]
     if not versions:
         return []
-    vectors = ai.embed([question])
+    vectors = [ai.embed_query(question)]
     if (not isinstance(vectors, list) or len(vectors) != 1 or not isinstance(vectors[0], list)
             or len(vectors[0]) != ai.dimensions
             or any(not isinstance(v, (int, float)) or not math.isfinite(v) for v in vectors[0])):
@@ -106,5 +111,26 @@ def answer_question(question, ai, chunks):
     return {'answer': result['answer'].strip(), 'references': list(references.values()), 'insufficient_evidence': False}
 
 
+class BoardRetriever(BaseRetriever):
+    """활성 버전 규칙을 보존하는 Atlas 검색용 LangChain Retriever."""
+    db: Any
+    ai: Any
+
+    def _get_relevant_documents(self, query: str) -> list[Document]:
+        return [Document(page_content=chunk['text'], metadata={
+            key: chunk[key] for key in ('post_id', 'title', 'score')
+        }) for chunk in search_chunks(self.db, query, self.ai)]
+
+
+def build_rag_chain(db, ai):
+    def generate(inputs):
+        chunks = [dict(document.metadata, text=document.page_content) for document in inputs['documents']]
+        return answer_question(inputs['question'], ai, chunks)
+
+    return RunnableParallel(
+        question=RunnablePassthrough(), documents=BoardRetriever(db=db, ai=ai),
+    ) | RunnableLambda(generate)
+
+
 def ask(db, question, ai):
-    return answer_question(question, ai, search_chunks(db, question, ai))
+    return build_rag_chain(db, ai).invoke(question)

@@ -4,6 +4,7 @@ import json
 import sys
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from importlib.metadata import version
 
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
@@ -11,7 +12,7 @@ if str(ROOT) not in sys.path:
 
 from app.db import connect_database
 from app.llm import AIService, AIError
-from app.rag import search_chunks, answer_question, TOP_K, MIN_SCORE, CONTEXT_TOKENS
+from app.rag import BoardRetriever, answer_question, TOP_K, MIN_SCORE, CONTEXT_TOKENS
 
 CASES = [
     {'question': '전자레인지 없이 프라이팬 하나로 만들 수 있는 간단한 저녁 메뉴와 방법을 알려줘.',
@@ -29,19 +30,22 @@ CASES = [
 
 def main():
     parser = argparse.ArgumentParser(description='실제 OpenAI·Atlas RAG 평가 (API 비용 발생)')
-    parser.add_argument('--output', default=str(ROOT / 'docs' / 'rag-evaluation.json'))
+    parser.add_argument('--output', default=str(ROOT / 'docs' / 'rag-langchain-evaluation.json'))
     args = parser.parse_args()
     mongo, db = connect_database()
     try:
         ai = AIService()
         report = {'executed_at': datetime.now(timezone(timedelta(hours=9))).isoformat(),
+                  'implementation': 'langchain', 'langchain_core_version': version('langchain-core'),
+                  'langchain_openai_version': version('langchain-openai'),
                   'model': ai.model, 'embedding_model': ai.embedding_model, 'dimensions': ai.dimensions,
                   'top_k': TOP_K, 'min_score': MIN_SCORE, 'context_tokens': CONTEXT_TOKENS,
                   'chunk_tokens': 500, 'chunk_overlap': 100, 'cases': []}
         for case in CASES:
             record = dict(case)
             try:
-                hits = search_chunks(db, case['question'], ai)
+                documents = BoardRetriever(db=db, ai=ai).invoke(case['question'])
+                hits = [dict(document.metadata, text=document.page_content) for document in documents]
                 record['retrieved'] = hits
                 record['result'] = answer_question(case['question'], ai, hits)
                 used = {r['post_id'] for r in record['result']['references']}

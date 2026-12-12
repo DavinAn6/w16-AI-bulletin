@@ -140,9 +140,23 @@ VECTOR_INDEX_NAME=post_chunks_vector
 ## RAG 질의응답
 
 ```text
-질문 → embedding → 활성 버전 벡터 검색 → top-5 chunk
-     → context 구성 → AI의 근거 충분성 판단·답변 → 출처 검증 → 화면 표시
+질문 → LangChain BoardRetriever → Document 목록
+     → context 구성 → ChatPromptTemplate → ChatOpenAI 구조화 응답
+     → 출처 검증 → 기존 JSON 응답 → 화면 표시
 ```
+
+RAG 내부 인터페이스는 LangChain으로 구성합니다. 브라우저와 Flask 사이의 `/api/rag/ask` 규격은 동일하며, LangChain이 이 HTTP 규격을 정의하는 것은 아닙니다. 기존 요약과 게시글 색인의 직접 OpenAI SDK 호출은 이번 전환 범위에서 유지했습니다.
+
+| LangChain 구성요소 | 적용 위치와 역할 |
+| --- | --- |
+| `OpenAIEmbeddings` | `AIService.embed_query()`: 질문을 기존과 같은 모델·1536차원 벡터로 변환 |
+| `BaseRetriever` | `BoardRetriever`: 기존 Atlas 활성 버전 검색 규칙을 유지하는 커스텀 Retriever |
+| `Document` | 검색된 chunk 텍스트는 `page_content`, 글 ID·제목·점수는 `metadata` |
+| LCEL Runnable | `build_rag_chain()`: 질문 보존·Retriever 호출·답변 검증을 조합하고 `.invoke(question)`으로 실행 |
+| `ChatPromptTemplate` | 시스템 지침과 질문·검색 자료를 분리해 메시지 구성 |
+| `ChatOpenAI.with_structured_output()` | Responses API와 strict JSON schema로 출처 선택지를 포함한 응답 생성 |
+
+`langchain-core`와 `langchain-openai` 패키지를 사용합니다. 별도의 LangSmith 계정 설정은 추가하지 않았습니다. embedding 모델·차원·chunk 저장 형식을 바꾸지 않아 기존 검색 인덱스와 seed 벡터를 그대로 사용하며 재색인이 필요하지 않습니다.
 
 `POST /api/rag/ask`는 1~1,000자의 질문을 받습니다.
 
@@ -184,7 +198,7 @@ AI 응답은 JSON schema로 `answer`, `insufficient_evidence`, `citations`를 �
 ```powershell
 # 실제 API 비용이 발생하며 별도 임시 DB를 만들고 정리합니다.
 .\.venv\Scripts\python.exe -m pytest tests/test_day2_live.py --live-ai -q
-# 실제 seed 질문 5개 평가: API 비용 발생, 결과는 docs/rag-evaluation.json에 저장
+# 실제 seed 질문 5개 평가: API 비용 발생, 결과는 docs/rag-langchain-evaluation.json에 저장
 .\.venv\Scripts\python.exe scripts/evaluate_rag.py
 ```
 
@@ -226,3 +240,12 @@ AI 응답은 JSON schema로 `answer`, `insufficient_evidence`, `citations`를 �
 | 좋아요 최다 게시글·정확한 좋아요 수 | 0.6431 | 근거 부족, 출처 없음 | 없음 |
 
 평가는 직접 만든 가상 seed 30개를 대상으로 했습니다. 모델 출력은 반복 실행 시 달라질 수 있으며, 개발 중 1회 오류 응답도 관찰했습니다. 이후 출처 선택지를 스키마로 제한하고 최종 평가를 통과했습니다. 모델의 판단과 검색 임계값은 더 다양한 질문으로 계속 평가해야 합니다.
+
+### LangChain RAG 인터페이스 전환 검증 결과 (2026-12-12)
+
+- 전환 전 자동 테스트 59개 통과를 기준으로, 전환 후 **61개 통과**, 기존 외부 연동 3개는 기본 실행에서 제외했습니다.
+- LangChain `BaseRetriever.invoke()`의 `Document` 반환, LCEL 체인의 기존 JSON 응답, 프롬프트·strict 출처 스키마, 거절·불완전 응답 처리를 검증했습니다.
+- 실제 가상 seed 질문 **5/5 통과**. 원래 평가 기록은 보존하고 [LangChain 평가 결과](docs/rag-langchain-evaluation.json)를 별도로 저장했습니다. 모델·차원·검색 설정과 설치 버전도 기록합니다.
+- 설치 버전: `langchain-core 1.9.4`, `langchain-openai 1.8.9`. `pip check` 통과.
+- 실행 중인 Flask의 실제 `/api/rag/ask`에서도 LCEL 전체 경로를 통과해 HTTP 200, 기존 응답 필드, 택배 상자 질문의 기대 출처를 확인했습니다.
+- 기존 활성 버전 필터·top-5·최소 점수 0.65·context 4000토큰·출처 ID/원문 검증·근거 부족 동작을 유지했습니다. API 경로와 프런트엔드 변경은 없습니다.
