@@ -31,6 +31,16 @@ MIN_SIMILARITY = float(os.getenv("MIN_SIMILARITY", "0.55"))
 DUPLICATE_THRESHOLD = float(os.getenv("DUPLICATE_THRESHOLD", "0.80"))
 # direct/case 분류를 별도 호출로 할지: auto | on | off
 RAG_GRADE = os.getenv("RAG_GRADE", "auto")
+# 청크 패키징: single(기본, 글당 1청크) | adaptive(실험)
+RAG_PACKAGING = os.getenv("RAG_PACKAGING", "single")
+# 1위 글 집중 기준 (top1 - top2)
+RAG_MARGIN = float(os.getenv("RAG_MARGIN", "0.05"))
+# 프롬프트에 넣을 청크 글자 예산
+RAG_BUDGET = int(os.getenv("RAG_BUDGET", "2500"))
+# 한 번에 넣을 최대 청크 수
+RAG_MAX_CHUNKS = int(os.getenv("RAG_MAX_CHUNKS", "3"))
+# 대표 청크 앞뒤 window 반경
+RAG_WINDOW = int(os.getenv("RAG_WINDOW", "1"))
 
 # --- 청킹 ---
 CHUNK_TARGET = int(os.getenv("CHUNK_TARGET", "500"))

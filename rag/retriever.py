@@ -53,6 +53,7 @@ def search(question, *, k=None, embed_fn=None, tag=None, days=None, include_ai_t
                 "title": post["title"],
                 "score": round(score, 4),
                 "text": chunk["text"],
+                "chunk_index": chunk["chunk_index"],
                 "source_type": chunk["source_type"],
                 "comment_id": chunk["comment_id"],
             }

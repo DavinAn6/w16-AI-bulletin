@@ -210,6 +210,28 @@ def test_all_scope_keeps_both_sections(db):
     assert "댓글 요약" in result
 
 
+def test_answer_packages_multiple_chunks_and_dedupes_sources(monkeypatch, db):
+    monkeypatch.setattr(config, "RAG_PACKAGING", "adaptive")
+    add_post(
+        "A",
+        [("a1", [1.0, 0.0]), ("a2", [0.99, 0.01]), ("a3", [0.98, 0.02])],
+    )
+    prompts = []
+
+    def fake_chat(messages, **kw):
+        prompts.append(messages[1]["content"])
+        return '{"status": "answer", "used_refs": [1], "answer": "답"}'
+
+    result = answer.answer_question(
+        "질문", embed_fn=fake_embed([1.0, 0.0]), chat_fn=fake_chat
+    )
+
+    assert "a1" in prompts[0]
+    assert "a2" in prompts[0]
+    assert "a3" in prompts[0]
+    assert [s["title"] for s in result["sources"]] == ["A"]
+
+
 def test_answer_returns_sources_above_threshold(db):
     add_post("A", [("a1", [1.0, 0.0])])
 

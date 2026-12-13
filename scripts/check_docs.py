@@ -23,6 +23,7 @@ MODULES = {
     "grade": "rag/grade.py",
     "answer": "rag/answer.py",
     "summary": "rag/summary.py",
+    "packaging": "rag/packaging.py",
     "indexer": "rag/indexer.py",
     "retriever": "rag/retriever.py",
     "eval": "rag/eval.py",

@@ -249,6 +249,16 @@ def all_chunks(tag=None, days=None, include_ai_tags=False, keyword=None):
     return [dict(r) for r in rows]
 
 
+def chunks_for_post(post_id):
+    with db() as conn:
+        rows = conn.execute(
+            "SELECT id, post_id, chunk_index, text, embedding, model, source_type, comment_id "
+            "FROM chunks WHERE post_id = ? ORDER BY chunk_index",
+            (post_id,),
+        ).fetchall()
+    return [dict(r) for r in rows]
+
+
 def weekly_stats(days=7):
     cutoff = (datetime.now(timezone.utc) - timedelta(days=days)).isoformat(
         timespec="seconds"

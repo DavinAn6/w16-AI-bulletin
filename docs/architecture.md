@@ -17,6 +17,8 @@ flowchart LR
   A --> S[rag/summary.py]
   S --> R
   S --> L
+  A --> P[rag/packaging.py]
+  P --> R
   T --> R
   F --> AT[autotag.py]
   AT --> TR
@@ -41,6 +43,7 @@ flowchart LR
 - LLM 호출은 `llm.py`만 만진다 (seed 생성 포함).
 - 검색·프롬프트·청킹은 `rag/` 안에 둔다.
 - 특정 글 요약(본문/댓글/전체)은 `rag/summary.py`가 담당한다.
+- 청크 패키징(window)은 `rag/packaging.py`가 담당한다.
 - Tool 스키마는 `tools/definitions.py`, 검증·실행은 `tools/registry.py`, 구현은 `tools/handlers.py`에 둔다.
 
 ## 인덱싱 흐름 (Day 2)

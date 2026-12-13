@@ -93,7 +93,8 @@ app.api_rag_ask()
    │  ├─ 계획 표현은 case로 강등
    │  ├─ direct 없음 → partial + cases
    │  └─ direct만 남김
-   ├─ build_prompt(direct)          [참고 1..m] + 질문
+   ├─ packaging.package_posts()     대표 청크 + neighbor window
+   ├─ build_prompt(packaged)        [참고 N] 아래 여러 청크
    ├─ llm.chat(max_tokens=800)      JSON {"status","used_refs","answer"}
    ├─ _parse_output()               status/used/answer, JSON 폴백
    ├─ status none/used 없음 → insufficient + related/cases
@@ -243,6 +244,7 @@ python scripts/check_docs.py
 | `repo.add_comment(post_id, author, body)` | 댓글 | dict / None | 글 없으면 None |
 | `repo.replace_chunks(post_id, chunks)` | 청크 | — | delete+insert, 멱등 |
 | `repo.all_chunks(tag, days, include_ai_tags, keyword)` | 태그·기간·키워드 | 청크 목록 | 작성자/AI 태그, 기간, title/body 포함 |
+| `repo.chunks_for_post(post_id)` | 글 ID | 청크 목록 | chunk_index 순 |
 | `repo.weekly_stats(days)` | 기간 | 글·댓글 수, top tags | `Counter` |
 | `repo.replace_ai_tags(post_id, tags, model)` | 글·태그 | — | delete+insert, 정규화 |
 | `repo.ai_tags_for(post_id)` | 글 ID | AI 태그 목록 | 삽입 순서 |
@@ -284,12 +286,20 @@ python scripts/check_docs.py
 | `indexer.submit(post_id)` | ID | 청크 수 | 동기, 큐 교체 지점 |
 | `retriever._dot(a, b)` | 벡터 2개 | 유사도 | L2 정규화 가정 |
 | `retriever.search(question, k, embed_fn, tag, days, include_ai_tags, keyword)` | 질문 | 글 단위 결과 | Dense 단일 순위, 키워드·태그·기간·AI 태그 필터 |
-| `answer.build_prompt(question, results)` | 질문·결과 | 프롬프트 | 참고 번호 |
+| `answer.build_prompt(question, results)` | 질문·결과 | 프롬프트 | 글 + 청크 묶음 |
 | `text.strip_fences(text)` | 텍스트 | 텍스트 | ```json 제거 |
 | `answer._parse_output(raw)` | LLM 출력 | `(status, used_refs, answer)` | JSON → 정규식 폴백 |
 | `answer._related(results)` | 결과 | related 목록 | 점수·snippet |
 | `answer._insufficient(answer, max_score, related, cases)` | 답변·점수·관련 | 응답 dict | sources=[] |
-| `answer.answer_question(question, ..., grade_fn)` | 질문 | `{answer, sources, mode, related, cases, max_score}` | 임계값·grading |
+| `answer.answer_question(question, ..., trace)` | 질문 | `{answer, sources, mode, related, cases, max_score}` | 임계값·grading·packaging |
+
+### `rag/packaging.py`
+
+| 함수 | 입력 | 출력 | 비고 |
+|---|---|---|---|
+| `packaging._best_chunk(chunks, post)` | 청크·글 | 대표 청크 / None | chunk_index 일치 |
+| `packaging.window_chunks(chunks, best_index, ...)` | 청크·인덱스 | window 청크 | ±radius, source_type 유지 |
+| `packaging.package_posts(posts, ...)` | 글 목록 | 글+chunks | margin/budget/max_chunks |
 | `eval.sweep(rows, thresholds)` | 평가 행 | 임계값별 오류 수 | — |
 
 ### `autotag.py`

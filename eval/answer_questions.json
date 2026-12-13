@@ -105,5 +105,17 @@
     "must_include": [],
     "must_not": [],
     "use_context": true
+  },
+  {
+    "question": "문맥 교환의 정의와 비용, 측정 방법을 한 번에 정리해줘",
+    "label": "answerable",
+    "expected_post": "프로세스, 스레드, 문맥 교환을 한 번에 정리",
+    "must_include": [
+      "PCB",
+      "TLB",
+      "측정"
+    ],
+    "must_not": [],
+    "use_context": true
   }
 ]

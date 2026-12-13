@@ -9,7 +9,7 @@ import re
 
 import config
 import llm
-from rag import grade, retriever, summary
+from rag import grade, packaging, retriever, summary
 from rag.text import strip_fences
 
 SYSTEM = """너는 학습 게시판 도우미다.
@@ -75,7 +75,10 @@ def build_prompt(question, results):
     lines = []
     for i, r in enumerate(results, 1):
         label = "댓글" if r["source_type"] == "comment" else "본문"
-        lines.append(f"[참고 {i}] {r['title']} ({label})\n{r['text']}")
+        lines.append(f"[참고 {i}] {r['title']} ({label})")
+        chunks = r.get("chunks") or [{"text": r["text"]}]
+        for j, chunk in enumerate(chunks, 1):
+            lines.append(f"({j}) {chunk['text']}")
     lines.append(f"[질문] {question}")
     return "\n\n".join(lines)
 
@@ -112,6 +115,7 @@ def answer_question(
     embed_fn=None,
     chat_fn=None,
     grade_fn=None,
+    trace=None,
 ):
     min_score = config.MIN_SIMILARITY if min_score is None else min_score
     scoped = summary.answer_post_summary(question, chat_fn=chat_fn)
@@ -119,6 +123,8 @@ def answer_question(
         return scoped
 
     results = retriever.search(question, k=k, embed_fn=embed_fn)
+    if trace is not None:
+        trace["results"] = results
     max_score = round(max((r["score"] for r in results), default=0.0), 4)
     related = _related(results)
 
@@ -145,7 +151,15 @@ def answer_question(
 
         answer_results = direct
 
-    prompt = build_prompt(question, answer_results)
+    packaged = packaging.package_posts(answer_results)
+    if not packaged:
+        packaged = answer_results
+    if trace is not None:
+        trace["packaged"] = packaged
+
+    prompt = build_prompt(question, packaged)
+    if trace is not None:
+        trace["prompt"] = prompt
     chat_fn = chat_fn or llm.chat
     raw = chat_fn(
         [
@@ -165,8 +179,8 @@ def answer_question(
 
     sources = []
     for n in used:
-        if 1 <= n <= len(answer_results):
-            r = answer_results[n - 1]
+        if 1 <= n <= len(packaged):
+            r = packaged[n - 1]
             sources.append(
                 {
                     "post_id": r["post_id"],

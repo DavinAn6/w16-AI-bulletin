@@ -70,6 +70,7 @@
 - Day 3: RAG 검색·답변·출처, 구조화 출력, eval 23문항, 임계값 0.55
 - Day 3 추가: WAL, 3단계 판정
 - Day 3 정리: 하이브리드(Dense+BM25+RRF) → Dense 단일 ([ADR-0012](adr/0012-dense-only-ranking.md))
+- Day 3 보강: 청크 패키징 A/B (기본 single, adaptive 실험) ([ADR-0016](adr/0016-chunk-packaging-default-single.md))
 - Day 4: MCP 스타일 tool 7개 + 검증·구조화 에러·호출 로그 ([ADR-0013](adr/0013-mcp-tool-registry.md))
 - Day 4 보강: AI 태그 파생 테이블 `post_ai_tags` ([ADR-0015](adr/0015-ai-tags-derived.md))
 - Day 3 추가: 2콜 direct/case grading (`RAG_GRADE`)
