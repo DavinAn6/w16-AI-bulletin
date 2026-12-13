@@ -1,27 +1,220 @@
 [
-  {"question": "문맥 교환 비용이 왜 비싼가요?", "label": "answerable", "expected": "문맥 교환 비용이 왜 발생하는지"},
-  {"question": "스레드가 프로세스보다 전환 비용이 작은 이유는?", "label": "answerable", "expected": "프로세스, 스레드, 문맥 교환을 한 번에 정리"},
-  {"question": "chunk size는 어떤 기준으로 정하나요?", "label": "answerable", "expected": "Optimal Chunk Size"},
-  {"question": "TCP 연결이 안 될 때 어떻게 확인하나요?", "label": "answerable", "expected": "TCP 연결 실패"},
-  {"question": "DNS 캐시 문제는 어떻게 해결하나요?", "label": "answerable", "expected": "DNS 캐시"},
-  {"question": "dp 탑다운과 바텀업 차이가 뭐예요?", "label": "answerable", "expected": "dp 알고리즘 탐구"},
-  {"question": "코드 리뷰에서 의견이 충돌하면 어떻게 하나요?", "label": "answerable", "expected": "코드 리뷰 시 발생한 논쟁"},
-  {"question": "테스트 자동화는 어떻게 시작하나요?", "label": "answerable", "expected": "테스트 자동화로 코드 품질"},
-  {"question": "프록시 설정 때문에 요청이 실패했어요", "label": "answerable", "expected": "프록시 설정"},
-  {"question": "RAG에서 유사도 임계값은 어떻게 정하나요?", "label": "answerable", "expected": "Similarity Thresholds"},
-
-  {"question": "O(nlogn)인 알고리즘 알려줘", "label": "related", "expected": "시간복잡도 분석 실수 사례"},
-  {"question": "Merge Sort 메모리 문제 겪은 사람 있어?", "label": "related", "expected": "시간복잡도 분석 실수 사례"},
-  {"question": "시간 동기화 어떻게 해결해?", "label": "answerable", "expected": "프로젝트 회고", "avoid": "디버깅의 시간"},
-
-  {"question": "오늘 점심 메뉴 추천해줘", "label": "unrelated", "expected": null},
-  {"question": "내일 서울 날씨 알려줘", "label": "unrelated", "expected": null},
-  {"question": "비트코인 시세 알려줘", "label": "unrelated", "expected": null},
-  {"question": "연봉 협상 팁 알려줘", "label": "unrelated", "expected": null},
-  {"question": "김치찌개 레시피 알려줘", "label": "unrelated", "expected": null},
-  {"question": "축구 경기 결과 알려줘", "label": "unrelated", "expected": null},
-  {"question": "아이폰 배터리 교체 비용 얼마야?", "label": "unrelated", "expected": null},
-  {"question": "주식 투자 전략 추천해줘", "label": "unrelated", "expected": null},
-  {"question": "영어 회화 공부법 알려줘", "label": "unrelated", "expected": null},
-  {"question": "여행 가기 좋은 나라 추천해줘", "label": "unrelated", "expected": null}
+  {
+    "question": "문맥 교환 비용이 왜 비싼가요?",
+    "label": "answerable",
+    "expected": "문맥 교환 비용이 왜 발생하는지"
+  },
+  {
+    "question": "스레드가 프로세스보다 전환 비용이 작은 이유는?",
+    "label": "answerable",
+    "expected": "프로세스, 스레드, 문맥 교환을 한 번에 정리"
+  },
+  {
+    "question": "chunk size는 어떤 기준으로 정하나요?",
+    "label": "answerable",
+    "expected": "Optimal Chunk Size"
+  },
+  {
+    "question": "TCP 연결이 안 될 때 어떻게 확인하나요?",
+    "label": "answerable",
+    "expected": "TCP 연결 실패"
+  },
+  {
+    "question": "DNS 캐시 문제는 어떻게 해결하나요?",
+    "label": "answerable",
+    "expected": "DNS 캐시"
+  },
+  {
+    "question": "dp 탑다운과 바텀업 차이가 뭐예요?",
+    "label": "answerable",
+    "expected": "dp 알고리즘 탐구"
+  },
+  {
+    "question": "코드 리뷰에서 의견이 충돌하면 어떻게 하나요?",
+    "label": "answerable",
+    "expected": "코드 리뷰 시 발생한 논쟁"
+  },
+  {
+    "question": "테스트 자동화는 어떻게 시작하나요?",
+    "label": "answerable",
+    "expected": "테스트 자동화로 코드 품질"
+  },
+  {
+    "question": "프록시 설정 때문에 요청이 실패했어요",
+    "label": "answerable",
+    "expected": "프록시 설정"
+  },
+  {
+    "question": "RAG에서 유사도 임계값은 어떻게 정하나요?",
+    "label": "answerable",
+    "expected": "Similarity Thresholds"
+  },
+  {
+    "question": "O(nlogn)인 알고리즘 알려줘",
+    "label": "related",
+    "expected": "시간복잡도 분석 실수 사례"
+  },
+  {
+    "question": "Merge Sort 메모리 문제 겪은 사람 있어?",
+    "label": "related",
+    "expected": "시간복잡도 분석 실수 사례"
+  },
+  {
+    "question": "시간 동기화 어떻게 해결해?",
+    "label": "answerable",
+    "expected": "프로젝트 회고",
+    "avoid": "디버깅의 시간"
+  },
+  {
+    "question": "오늘 점심 메뉴 추천해줘",
+    "label": "unrelated",
+    "expected": null
+  },
+  {
+    "question": "내일 서울 날씨 알려줘",
+    "label": "unrelated",
+    "expected": null
+  },
+  {
+    "question": "비트코인 시세 알려줘",
+    "label": "unrelated",
+    "expected": null
+  },
+  {
+    "question": "연봉 협상 팁 알려줘",
+    "label": "unrelated",
+    "expected": null
+  },
+  {
+    "question": "김치찌개 레시피 알려줘",
+    "label": "unrelated",
+    "expected": null
+  },
+  {
+    "question": "축구 경기 결과 알려줘",
+    "label": "unrelated",
+    "expected": null
+  },
+  {
+    "question": "아이폰 배터리 교체 비용 얼마야?",
+    "label": "unrelated",
+    "expected": null
+  },
+  {
+    "question": "주식 투자 전략 추천해줘",
+    "label": "unrelated",
+    "expected": null
+  },
+  {
+    "question": "영어 회화 공부법 알려줘",
+    "label": "unrelated",
+    "expected": null
+  },
+  {
+    "question": "여행 가기 좋은 나라 추천해줘",
+    "label": "unrelated",
+    "expected": null
+  },
+  {
+    "question": "동적 계획법이 뭐야?",
+    "label": "answerable",
+    "expected": "동적 계획법(DP)이란 무엇인가",
+    "split": "heldout"
+  },
+  {
+    "question": "DP 점화식은 어떻게 세워?",
+    "label": "answerable",
+    "expected": "DP 점화식 세우는 방법",
+    "split": "heldout"
+  },
+  {
+    "question": "문맥 교환에서 TLB와 캐시가 왜 비용이야?",
+    "label": "answerable",
+    "expected": "문맥 교환에서 TLB와 캐시가 왜 비용인가",
+    "split": "heldout"
+  },
+  {
+    "question": "프로세스 전환과 스레드 전환 비용 차이는?",
+    "label": "answerable",
+    "expected": "프로세스 전환과 스레드 전환 비용 비교",
+    "split": "heldout"
+  },
+  {
+    "question": "RAG 청킹은 어떻게 하는 게 좋아?",
+    "label": "answerable",
+    "expected": "RAG 청킹 실전 가이드",
+    "split": "heldout"
+  },
+  {
+    "question": "해시 테이블 충돌은 어떻게 해결해?",
+    "label": "answerable",
+    "expected": "해시 테이블 충돌 해결 방식 정리",
+    "split": "heldout"
+  },
+  {
+    "question": "캐시 지역성이 뭐야?",
+    "label": "answerable",
+    "expected": "캐시 지역성과 성능",
+    "split": "heldout"
+  },
+  {
+    "question": "SQLite WAL 모드는 뭐야?",
+    "label": "answerable",
+    "expected": "SQLite WAL 모드와 동시성",
+    "split": "heldout"
+  },
+  {
+    "question": "pytest fixture로 테스트 격리하는 방법?",
+    "label": "answerable",
+    "expected": "pytest fixture로 테스트 격리하기",
+    "split": "heldout"
+  },
+  {
+    "question": "HTTPS 인증서 오류는 어떻게 디버깅해?",
+    "label": "answerable",
+    "expected": "HTTPS 인증서 오류 디버깅",
+    "split": "heldout"
+  },
+  {
+    "question": "DFS와 BFS는 언제 써?",
+    "label": "answerable",
+    "expected": "DFS와 BFS 선택 기준",
+    "split": "heldout"
+  },
+  {
+    "question": "운영체제 스케줄링 알고리즘 정리해줘",
+    "label": "answerable",
+    "expected": "운영체제 스케줄링 알고리즘 총정리",
+    "split": "heldout"
+  },
+  {
+    "question": "코드 리뷰에서 성능 최적화 의견이 갈렸어",
+    "label": "answerable",
+    "expected": "코드 리뷰에서 성능 최적화 의견이 갈린 사례",
+    "split": "heldout"
+  },
+  {
+    "question": "이번 주 스터디 주제 뭐였어?",
+    "label": "answerable",
+    "expected": "이번 주 스터디 주제 정리",
+    "split": "heldout"
+  },
+  {
+    "question": "RAG 검색 평가를 처음 하는데 뭘 봐야 해?",
+    "label": "related",
+    "expected": "RAG 검색 평가를 어떻게 해야 할까",
+    "split": "heldout"
+  },
+  {
+    "question": "고양이 사료 추천해줘",
+    "label": "unrelated",
+    "expected": null,
+    "split": "heldout"
+  },
+  {
+    "question": "엑셀 VLOOKUP 사용법 알려줘",
+    "label": "unrelated",
+    "expected": null,
+    "split": "heldout"
+  }
 ]

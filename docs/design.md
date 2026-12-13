@@ -6,7 +6,7 @@
 
 - **목표**: 학습 게시판 + RAG + MCP Tool + Agent
 - **제외**: 회원가입·로그인, 글 수정·삭제
-- **결과물**: 앱, seed 34개, RAG/MCP/Agent 코드, 테스트 질문 5개, README
+- **결과물**: 앱, seed 52개, RAG/MCP/Agent 코드, 테스트 질문 5개, README
 
 ## 2. 확정 사항
 
@@ -58,7 +58,7 @@ tools/definitions.py   tool 스키마·handler 연결 (SEARCH/WRITING/REPORT)
 tools/registry.py      tool 검증·실행·로그
 tools/handlers.py      tool 구현
 tools/errors.py        ToolError
-eval/questions.json    평가 질문 23개 (답 11 + 관련 2 + 무관 10)
+eval/questions.json    평가 질문 40개 (tune 23 + heldout 17)
 scripts/eval_retrieval.py 검색 평가 CLI
 scripts/check_docs.py     문서 링크·함수 카탈로그 검사
 scripts/backfill_ai_tags.py  AI 태그 재생성
@@ -124,9 +124,9 @@ post_ai_tags(post_id, tag, model, created_at)
 
 ## 6. seed
 
-- 34개 (LLM 30 + 수동 보강 4), 댓글 45개.
-- 주제: RAG/AI, OS, 네트워크, 알고리즘, 회고, 협업/테스트.
-- 특수 글: 거의 중복 1쌍(문맥 교환), 논쟁 댓글 1개(코드 리뷰), 2,064자 긴 글 1개.
+- 52개 (LLM 30 + 수동 보강 4 + targeted 18), 댓글 65개.
+- 주제: RAG/AI, OS, 네트워크, 알고리즘, 회고, 협업/테스트, DB/도구.
+- 특수 글: 거의 중복 2쌍(문맥 교환·DP), 논쟁 댓글, 2,064자 긴 글, 태그 없는 글 2개.
 - 생성 → 검수 → 적재. 날짜와 태그는 [ADR-0006](adr/0006-seed-date-shift.md), [ADR-0002](adr/0002-tags-free-text-normalization.md).
 
 ## 7. RAG
@@ -197,11 +197,16 @@ post_ai_tags(post_id, tag, model, created_at)
 
 ## 10. 평가
 
-- `eval/questions.json`: 답 11 + 관련 2 + 무관 10 = 23문항
+- `eval/questions.json`: **tune 23 + held-out 17 = 40문항**
 - `scripts/eval_retrieval.py`: hit@1/hit@3, threshold별 false refusal/answer, related retrieved, avoid(오탐)
 - `scripts/check_docs.py`: 문서 링크 + `모듈.함수` 카탈로그 (경로 기준)
-- 결과: answerable hit@1 10/11, hit@3 11/11, 무관 최고 0.529 → **0.55에서 오류 0**
-- **hybrid vs dense-only**: 23문항에서 hit@1/hit@3, related, 무관 최고, avoid가 모두 동일 → 단순한 dense-only 채택 ([ADR-0012](adr/0012-dense-only-ranking.md))
+- 결과:
+  - tune answerable 11: hit@1 8, hit@3 11, 최저 0.624
+  - held-out answerable 14: hit@1 14, hit@3 14, 최저 0.624
+  - unrelated 최고: tune 0.546, held-out 0.472
+  - threshold 0.55: tune/held-out 모두 false refusal 0, false answer 0
+- tune hit@1이 10→8로 떨어진 것은 hard negative 증가 때문이며 hit@3는 유지됐다.
+- **hybrid vs dense-only**: 초기 23문항에서 모든 지표가 동일 → dense-only 채택 ([ADR-0012](adr/0012-dense-only-ranking.md))
 - "시간 동기화" 오탐은 top-3에 1건. 2콜 grading으로 답변에서 제외.
 - **생성 품질 eval은 아직 없다.** 1콜/2콜, 말투, 사례 혼입을 측정해야 한다.
 - **리랭커는 보류**: hit@3는 좋지만 top-3 정밀도에 오탐이 있다. 코퍼스가 커지거나 오탐이 늘면 도입한다.

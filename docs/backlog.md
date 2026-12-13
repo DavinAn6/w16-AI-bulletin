@@ -31,12 +31,12 @@
 | 모델 라우팅 표 | eval 결과 | 비교 근거 없이 정하면 추측 | — |
 | 리랭커 | top-3 오탐이 늘거나 hit@3 하락 | 현재 hit@3 11/11, 오탐 1건 | [ADR-0012](adr/0012-dense-only-ranking.md) |
 | alias map | seed에 `운영체제`/`os` 혼용 등장 | 지금은 영어 태그 위주 | [ADR-0002](adr/0002-tags-free-text-normalization.md) |
-| eval 50문항+ | 임계값 과적합 우려 | 현재 23문항 | [ADR-0008](adr/0008-rag-answer-policy.md) |
+| eval 50문항+ | 임계값 과적합 우려 | 현재 40문항 (tune 23 + held-out 17) | [ADR-0008](adr/0008-rag-answer-policy.md) |
 | 소스 정밀도 평가 (avoid) | 혼동 질문 발견 | 지금은 hit@3만 보고 오탐은 안 본다 | — |
 | 생성 품질 eval (말투·귀속) | 답변 품질 문제 발견 | 지금 eval은 검색만 본다. 1콜/2콜 비교에 쓴다 | [ADR-0010](adr/0010-answer-voice-attribution.md) |
 | 한국어 FTS/trigram | 정확 키워드 검색 필요 | 현재 `LIKE` | [ADR-0001](adr/0001-sqlite-over-postgres.md) |
-| ANN(HNSW) / pgvector | 수만 청크 | 87청크는 전수 비교가 더 정확 | [ADR-0001](adr/0001-sqlite-over-postgres.md) |
-| 큐 + 워커 | 동시 쓰기/대규모 | 34개엔 과함 | [ADR-0004](adr/0004-sync-indexing-separate-transaction.md) |
+| ANN(HNSW) / pgvector | 수만 청크 | 142청크는 전수 비교가 더 정확 | [ADR-0001](adr/0001-sqlite-over-postgres.md) |
+| 큐 + 워커 | 동시 쓰기/대규모 | 52개엔 과함 | [ADR-0004](adr/0004-sync-indexing-separate-transaction.md) |
 | 아웃박스 패턴 | 큐 도입 시 이벤트 유실 위험 | 큐와 함께 도입 | [ADR-0004](adr/0004-sync-indexing-separate-transaction.md) |
 | 배치 임베딩 | 인덱싱 처리량 | 지금은 글 1개씩 | [ADR-0004](adr/0004-sync-indexing-separate-transaction.md) |
 | 무중단 인덱스 swap | 재인덱싱 다운타임 | 현재 전체 4.4초 | [ADR-0005](adr/0005-reindex-on-model-change.md) |

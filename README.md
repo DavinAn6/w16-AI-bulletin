@@ -43,6 +43,7 @@ ollama pull bge-m3
 # seed 적재 + 인덱싱
 .venv/bin/python seed/load.py --reset
 .venv/bin/python -m rag.index --all
+.venv/bin/python scripts/backfill_ai_tags.py
 
 # 실행
 .venv/bin/python app.py
@@ -98,14 +99,14 @@ ai-board-helper/
 │   ├── registry.py        검증·실행·호출 로그
 │   ├── handlers.py        tool 구현
 │   └── errors.py          구조화된 ToolError
-├── eval/questions.json    평가 질문 23개
+├── eval/questions.json    평가 질문 40개 (tune 23 + heldout 17)
 ├── scripts/eval_retrieval.py  검색 평가 CLI
 ├── scripts/check_docs.py      문서 링크·함수 카탈로그 검사
 ├── scripts/backfill_ai_tags.py  AI 태그 재생성
 ├── seed/
 │   ├── generate.py        LLM으로 seed 생성
 │   ├── load.py            날짜 shift + DB 적재
-│   └── posts.json         seed 34개 (검수 완료)
+│   └── posts.json         seed 52개 (검수 완료)
 ├── static/                목록·상세·작성·도우미 (common.js 공용)
 ├── tests/                 157개
 └── docs/                  설계 · 함수 흐름 · 아키텍처 · ADR · 검증 · 백로그
@@ -160,7 +161,7 @@ ai-board-helper/
 - `chunks`: 글 ID·순서·텍스트·임베딩(JSON)·모델·`source_type`(post/comment)·`comment_id`
 - `post_ai_tags`: 글 ID·AI 태그·모델·생성일 (표시하지 않고 검색에만 사용)
 
-seed 34개는 **LLM 생성 후 검수**했고, load 시 **가장 최근 글이 오늘이 되도록 날짜를 shift**한다. 그래서 "이번 주" 필터가 데모 때마다 살아 있다.
+seed 52개는 **LLM 생성 + 수동 보강 후 검수**했고, load 시 **가장 최근 글이 오늘이 되도록 날짜를 shift**한다. 그래서 "이번 주" 필터가 데모 때마다 살아 있다.
 
 ## RAG 구현
 
@@ -234,7 +235,7 @@ post_ai_tags      ← AI 파생 태그. 화면에 표시하지 않고 검색에�
 
 ## 평가
 
-검색 품질을 `eval/questions.json` 23문항(답 11 + 관련 2 + 무관 10)으로 측정한다.
+검색 품질을 `eval/questions.json` 40문항으로 측정한다. **tune 23 + held-out 17**로 나눠 임계값 과대적합을 줄였다.
 
 ```bash
 .venv/bin/python scripts/eval_retrieval.py
@@ -242,13 +243,16 @@ post_ai_tags      ← AI 파생 태그. 화면에 표시하지 않고 검색에�
 
 | 항목 | 결과 |
 |---|---|
-| answerable 11 | hit@1 10, hit@3 11, 최저 0.624 |
-| related 2 | hit@3 2 |
-| unrelated 10 | 최고 0.529 |
-| threshold 0.55 | false refusal 0, false answer 0 |
-| 오탐(avoid) | 1건 (top-3에는 남고, 2콜 grading으로 답변에서 제외) |
+| tune answerable 11 | hit@1 **8**, hit@3 11, 최저 0.624 |
+| held-out answerable 14 | hit@1 **14**, hit@3 14, 최저 0.624 |
+| tune related 2 | hit@3 2 |
+| held-out related 1 | hit@3 1 |
+| tune unrelated 10 | 최고 0.546 |
+| held-out unrelated 2 | 최고 0.472 |
+| threshold 0.55 | tune/held-out 모두 false refusal 0, false answer 0 |
+| 오탐(avoid) | tune 1, held-out 0 |
 
-`MIN_SIMILARITY`는 0.35에서 0.55로 올렸다. 문항이 적어 과적합 위험은 있다. hybrid(Dense+BM25+RRF)와 dense-only는 23문항에서 **모든 지표가 동일**해서 dense-only로 단순화했다 ([ADR-0012](docs/adr/0012-dense-only-ranking.md)).
+tune hit@1이 10→8로 떨어진 것은 새 hard negative가 늘었기 때문이고, hit@3는 11/11로 유지됐다. `MIN_SIMILARITY=0.55`는 held-out에서도 오류 0이라 유지한다. dense-only 비교는 **초기 23문항**에서 했다 ([ADR-0012](docs/adr/0012-dense-only-ranking.md)).
 
 ## 문서
 
@@ -277,20 +281,20 @@ post_ai_tags      ← AI 파생 태그. 화면에 표시하지 않고 검색에�
 - 제목 명시 요약: `scope=post/comments/all`로 본문·댓글·전체 요약, `sources`는 해당 글
 - 요약 범위 밖 섹션 제거: 댓글 요약 요청에 `[글 요약]`이 섞여도 댓글만 반환
 - 모듈 경계 테스트: `flask`→`app.py`, `sqlite3`→`repo.py`, `openai`→`llm.py`
-- `scripts/check_docs.py`: 깨진 링크 0, 함수 카탈로그 80개 일치
-- seed 34개 / 댓글 45개 / 청크 87개
+- `scripts/check_docs.py`: 깨진 링크 0, 함수 카탈로그 109개 일치
+- seed 52개 / 댓글 65개 / 청크 142개
 - 도메인 질문: "문맥 교환 비용" → `mode=answer`, 출처 2개
 - 관련 질문: "O(nlogn) 알고리즘 알려줘" → `mode=partial`, 출처 2개, related 3개
 - 무관 질문: "비트코인 시세" → `mode=insufficient`, 출처 0개
 - "시간 동기화": direct 댓글만 sources, 로그인 장애 계획은 cases로 분리
 - 임계값 미달 질문도 `related` 표시: "O(nlogn)인 알고리즘 뭐가 있어?" → related 3개
-- 검색 평가: answerable hit@3 11/11, 0.55에서 오류 0
-- hybrid vs dense-only: 23문항에서 모든 지표 동일 → dense-only로 단순화
+- 검색 평가: tune hit@3 11/11, held-out hit@3 14/14, 0.55에서 오류 0
+- hybrid vs dense-only: 초기 23문항에서 모든 지표 동일 → dense-only로 단순화
 
 ## 한계
 
 - 로컬 8B 모델이라 본문이 짧게 생성됨 → 긴 글 2개는 수동 보강
-- 평가 문항이 23개뿐이라 임계값 과적합 위험이 있음
+- 평가 문항이 40개(tune 23 + held-out 17)라 아직 과대적합 위험이 있음
 - Dense 단일이라 키워드 exact match 이점은 없음. eval 50문항+에서 손실이 보이면 hybrid/리랭커 재검토 ([ADR-0012](docs/adr/0012-dense-only-ranking.md))
 - **생성 품질 eval이 없음** — 1콜/2콜, 말투, 사례 혼입을 자동 측정하지 못함
 - 2콜 grading은 분류 호출이 추가됨 (`RAG_GRADE=auto`로 로컬에서만 켬)

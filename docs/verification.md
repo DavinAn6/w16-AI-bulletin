@@ -207,11 +207,25 @@
 - `scope` 프롬프트를 명시하고, 모델이 `[글 요약]`을 섞어도 `_strip_scope_sections`로 범위 밖 섹션 제거
 - 테스트 8개 추가(본문·전체·tool scope·섹션 제거 3), [ADR-0014](adr/0014-named-post-summary.md)
 
+### seed 보강 + held-out eval (2026-12-13)
+
+- seed 34 → **52개** (targeted 18: DP 정의, TLB/캐시, 긴 글, 거의 중복 2쌍, 태그 없는 글 2개, 논쟁 댓글, 날짜 분산)
+- 댓글 65개, 청크 **142개** (재인덱싱)
+- AI 태그 backfill 52개 완료
+- eval 23 → **40문항**: tune 23 + held-out 17
+- tune: answerable 11 hit@1 **8**, hit@3 11, 최저 0.624
+- held-out: answerable 14 hit@1 **14**, hit@3 14, 최저 0.624
+- unrelated 최고: tune 0.546, held-out 0.472
+- threshold 0.55: tune/held-out 모두 false refusal 0, false answer 0
+- tune hit@1 하락은 hard negative 증가 때문이며 hit@3는 유지
+- 테스트 **157개 통과**, 문서 검사 109개 OK
+
 ## 재현 방법
 
 ```bash
 .venv/bin/python seed/load.py --reset
 .venv/bin/python -m rag.index --all
+.venv/bin/python scripts/backfill_ai_tags.py
 .venv/bin/pytest -q
 .venv/bin/python scripts/check_docs.py
 ```

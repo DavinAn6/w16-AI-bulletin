@@ -36,6 +36,7 @@ def main():
         rows.append(
             {
                 "question": item["question"],
+                "split": item.get("split", "tune"),
                 "label": label,
                 "expected": expected,
                 "avoid": avoid,
@@ -53,38 +54,48 @@ def main():
             mark = "hit@1" if r["hit1"] else ("hit@3" if r["hit3"] else "miss ")
         else:
             mark = "     "
-        print(f"  [{r['label']:10s}] {r['max_score']:.3f} {mark} | {r['question']}")
+        print(
+            f"  [{r['split']:7s}][{r['label']:10s}] "
+            f"{r['max_score']:.3f} {mark} | {r['question']}"
+        )
         if r["avoid_hit"]:
             print(f"        ⚠ 오탐 포함: {r['avoid']}")
         if r["expected"] and not r["hit3"]:
             print(f"        기대: {r['expected']} / 실제: {r['titles']}")
 
-    answerable = [r for r in rows if r["label"] == "answerable"]
-    related = [r for r in rows if r["label"] == "related"]
-    unrelated = [r for r in rows if r["label"] == "unrelated"]
+    for split in ("tune", "heldout"):
+        subset = [r for r in rows if r["split"] == split]
+        if not subset:
+            continue
+        answerable = [r for r in subset if r["label"] == "answerable"]
+        related = [r for r in subset if r["label"] == "related"]
+        unrelated = [r for r in subset if r["label"] == "unrelated"]
 
-    print()
-    print(
-        f"answerable {len(answerable)}개 | hit@1 {sum(r['hit1'] for r in answerable)} "
-        f"| hit@3 {sum(r['hit3'] for r in answerable)}"
-    )
-    print(
-        f"related {len(related)}개 | hit@3 {sum(r['hit3'] for r in related)} "
-        f"| 최고 점수 {max((r['max_score'] for r in related), default=0):.3f}"
-    )
-    print(
-        f"unrelated {len(unrelated)}개 | max_score "
-        f"{min(r['max_score'] for r in unrelated):.3f} ~ {max(r['max_score'] for r in unrelated):.3f}"
-    )
-    print(f"오탐(avoid) 포함: {sum(r['avoid_hit'] for r in rows)}건")
-
-    print()
-    print("threshold  false_refusal  false_answer  related_retrieved")
-    for s in sweep(rows, THRESHOLDS):
+        print()
+        print(f"=== {split} ===")
         print(
-            f"  {s['threshold']:.2f}      {s['false_refusal']:2d}             "
-            f"{s['false_answer']:2d}            {s['related_retrieved']:2d}"
+            f"answerable {len(answerable)}개 | hit@1 {sum(r['hit1'] for r in answerable)} "
+            f"| hit@3 {sum(r['hit3'] for r in answerable)}"
         )
+        print(
+            f"related {len(related)}개 | hit@3 {sum(r['hit3'] for r in related)} "
+            f"| 최고 점수 {max((r['max_score'] for r in related), default=0):.3f}"
+        )
+        if unrelated:
+            print(
+                f"unrelated {len(unrelated)}개 | max_score "
+                f"{min(r['max_score'] for r in unrelated):.3f} ~ "
+                f"{max(r['max_score'] for r in unrelated):.3f}"
+            )
+        print(f"오탐(avoid) 포함: {sum(r['avoid_hit'] for r in subset)}건")
+
+        print()
+        print("threshold  false_refusal  false_answer  related_retrieved")
+        for s in sweep(subset, THRESHOLDS):
+            print(
+                f"  {s['threshold']:.2f}      {s['false_refusal']:2d}             "
+                f"{s['false_answer']:2d}            {s['related_retrieved']:2d}"
+            )
 
 
 if __name__ == "__main__":
