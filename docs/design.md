@@ -140,7 +140,7 @@ post_ai_tags(post_id, tag, model, created_at)
 
 1. 글 → `[제목][태그][본문]`, 댓글 → `[글: 제목][댓글 작성자] 내용`
 2. 문단·문장 경계 청킹 (400~700자, 문장 overlap)
-3. `bge-m3` 임베딩 + L2 정규화
+3. `bge-m3` 임베딩 + L2 정규화 (사전학습 모델, 게시글로 추가 학습하지 않음)
 4. `chunks` 저장. 글/댓글 작성 시 자동 재인덱싱
 
 **질의 (완료)**
@@ -218,7 +218,7 @@ post_ai_tags(post_id, tag, model, created_at)
 - "시간 동기화" 오탐은 top-3에 1건. 2콜 grading으로 답변에서 제외.
 - **답변 eval은 결정적 검사 + 수동 리뷰**다. `eval/answer_questions.json` 13문항으로 source/refusal/must_not/키포인트를 확인한다. LLM judge 자동화는 아직 없다.
 - **청크 패키징 A/B**: single/adaptive/MMR. MMR은 다중 청크 질문을 3/3으로 올렸고 프롬프트는 single과 비슷, adaptive보다 작다. 기본 MMR ([ADR-0017](adr/0017-mmr-default.md)).
-- **긴 글(11청크) 검증**: MMR 3청크는 context recall 3/4·2/4, 답변 키포인트 2/4·0~1/4. 5청크는 context recall 4/4·3/4로 올랐지만 키포인트는 1/4·0/4로 악화됐다. 8B가 긴 context에서 핵심을 놓치는 생성 병목이라 `RAG_MMR_CHUNKS=3`을 유지한다.
+- **긴 글(11청크) 검증**: MMR 3청크는 context recall 3/4·2/4, 답변 키포인트 2/4·0~1/4. 5청크는 context recall 4/4·3/4로 올랐지만 키포인트는 1/4·0/4로 악화됐다. 8B가 긴 context에서 핵심을 놓치는 생성 병목이라 `RAG_MMR_CHUNKS=3`을 유지한다. 이 결론은 로컬 8B 기준이며, 운영 Gemini 전환 시 3 vs 5를 재평가한다.
 - **리랭커는 보류**: hit@3는 좋지만 top-3 정밀도에 오탐이 있다. 코퍼스가 커지거나 오탐이 늘면 도입한다.
 
 확장·보류 항목과 트리거는 [백로그](backlog.md)에 정리한다.
