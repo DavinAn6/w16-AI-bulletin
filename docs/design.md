@@ -6,7 +6,7 @@
 
 - **목표**: 학습 게시판 + RAG + MCP Tool + Agent
 - **제외**: 회원가입·로그인, 글 수정·삭제
-- **결과물**: 앱, seed 52개, RAG/MCP/Agent 코드, 테스트 질문 5개, README
+- **결과물**: 앱, seed 54개, RAG/MCP/Agent 코드, 테스트 질문 5개, README
 
 ## 2. 확정 사항
 
@@ -129,9 +129,9 @@ post_ai_tags(post_id, tag, model, created_at)
 
 ## 6. seed
 
-- 52개 (LLM 30 + 수동 보강 4 + targeted 18), 댓글 65개.
+- 54개 (LLM 30 + 수동 보강 4 + targeted 18 + long-post 2), 댓글 69개.
 - 주제: RAG/AI, OS, 네트워크, 알고리즘, 회고, 협업/테스트, DB/도구.
-- 특수 글: 거의 중복 2쌍(문맥 교환·DP), 논쟁 댓글, 2,064자 긴 글, 태그 없는 글 2개.
+- 특수 글: 거의 중복 2쌍(문맥 교환·DP), 논쟁 댓글, 2,064자 긴 글, 태그 없는 글 2개, 11청크 긴 글 2개(3,709자·3,828자).
 - 생성 → 검수 → 적재. 날짜와 태그는 [ADR-0006](adr/0006-seed-date-shift.md), [ADR-0002](adr/0002-tags-free-text-normalization.md).
 
 ## 7. RAG
@@ -205,19 +205,20 @@ post_ai_tags(post_id, tag, model, created_at)
 
 ## 10. 평가
 
-- `eval/questions.json`: **tune 23 + held-out 17 = 40문항**
+- `eval/questions.json`: **tune 23 + held-out 19 = 42문항**
 - `scripts/eval_retrieval.py`: hit@1/hit@3, threshold별 false refusal/answer, related retrieved, avoid(오탐)
 - `scripts/check_docs.py`: 문서 링크 + `모듈.함수` 카탈로그 (경로 기준)
 - 결과:
   - tune answerable 11: hit@1 8, hit@3 11, 최저 0.624
-  - held-out answerable 15: hit@1 15, hit@3 15, 최저 0.624
-  - unrelated 최고: tune 0.546, held-out 0.472
+  - held-out answerable 17: hit@1 16, hit@3 17, 최저 0.624
+  - unrelated 최고: tune 0.546, held-out 0.486
   - threshold 0.55: tune/held-out 모두 false refusal 0, false answer 0
 - tune hit@1이 10→8로 떨어진 것은 hard negative 증가 때문이며 hit@3는 유지됐다.
 - **hybrid vs dense-only**: 초기 23문항에서 모든 지표가 동일 → dense-only 채택 ([ADR-0012](adr/0012-dense-only-ranking.md))
 - "시간 동기화" 오탐은 top-3에 1건. 2콜 grading으로 답변에서 제외.
-- **답변 eval은 결정적 검사 + 수동 리뷰**다. `eval/answer_questions.json` 11문항으로 source/refusal/must_not/키포인트를 확인한다. LLM judge 자동화는 아직 없다.
+- **답변 eval은 결정적 검사 + 수동 리뷰**다. `eval/answer_questions.json` 13문항으로 source/refusal/must_not/키포인트를 확인한다. LLM judge 자동화는 아직 없다.
 - **청크 패키징 A/B**: single/adaptive/MMR. MMR은 다중 청크 질문을 3/3으로 올렸고 프롬프트는 single과 비슷, adaptive보다 작다. 기본 MMR ([ADR-0017](adr/0017-mmr-default.md)).
+- **긴 글(11청크) 검증**: MMR 3청크는 context recall 3/4·2/4, 답변 키포인트 2/4·0~1/4. 5청크는 context recall 4/4·3/4로 올랐지만 키포인트는 1/4·0/4로 악화됐다. 8B가 긴 context에서 핵심을 놓치는 생성 병목이라 `RAG_MMR_CHUNKS=3`을 유지한다.
 - **리랭커는 보류**: hit@3는 좋지만 top-3 정밀도에 오탐이 있다. 코퍼스가 커지거나 오탐이 늘면 도입한다.
 
 확장·보류 항목과 트리거는 [백로그](backlog.md)에 정리한다.

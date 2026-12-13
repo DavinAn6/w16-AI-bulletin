@@ -26,11 +26,11 @@
 | `rag/chunker.py` | 문단·문장 경계 청킹, 마지막 문장 overlap, 강제 분할 |
 | `rag/text.py` | LLM 출력의 코드 펜스 제거 |
 | `rag/indexer.py` | 글/댓글 → 청크 → 임베딩 → `chunks` 저장, 재인덱싱 |
-| `rag/retriever.py` | Dense 청크 점수, 글 단위 대표 청크 top-k, `chunk_index` |
+| `rag/retriever.py` | Dense 청크 점수, 글 단위 대표 top-k, MMR 후보 `search_chunks`, `chunk_index` |
 | `rag/grade.py` | 검색 결과 direct/case 분류, 계획 표현 case 강등 |
 | `rag/answer.py` | 임계값·grading·패키징·프롬프트·응답 파싱·sources/related/cases |
 | `rag/summary.py` | 제목 명시 글 요약(본문/댓글/전체), 범위 밖 섹션 제거 |
-| `rag/packaging.py` | 글당 청크 패키징, neighbor window, 예산, single/adaptive |
+| `rag/packaging.py` | 글당 청크 패키징, neighbor window, 예산, single/adaptive/mmr |
 | `rag/answer_eval.py` | 답변 eval 결정적 검사(출처·거절·키포인트) |
 | `rag/eval.py` | 임계값별 false refusal/answer 스윕 |
 | `rag/index.py` | 재인덱싱 CLI(`--all`/`--missing`/`--post`) |
@@ -361,7 +361,7 @@ python scripts/check_docs.py
 | `packaging.window_chunks(chunks, best_index, ...)` | 청크·인덱스 | window 청크 | ±radius, source_type 유지 |
 | `packaging.package_posts(posts, ...)` | 글 목록 | 글+chunks | margin/budget/max_chunks |
 | `packaging._dot(a, b)` | 벡터 2개 | 유사도 | MMR 중복 계산 |
-| `packaging.package_mmr(candidates, k, lam, budget)` | 청크 후보 | 글+chunks | MMR 선택 |
+| `packaging.package_mmr(candidates, k, lam, budget)` | 청크 후보 | 글+chunks | MMR 선택, `RAG_MMR_CHUNKS` |
 | `eval.sweep(rows, thresholds)` | 평가 행 | 임계값별 오류 수 | — |
 
 ### `autotag.py`

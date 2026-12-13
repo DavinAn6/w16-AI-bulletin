@@ -222,13 +222,17 @@
 
 ### 답변 eval (2026-12-13)
 
-- `eval/answer_questions.json` 11문항: 답변 가능 9, 관련 0, 무관 2
+- `eval/answer_questions.json` 13문항: 답변 가능 11, 관련 0, 무관 2
   - (RAG 평가 질문은 실제로 답변 가능해 `answerable`로 수정)
 - `scripts/eval_answer.py`: source/refusal/must_not/키포인트/context recall 결정적 검사
-- 기본 MMR 2회: source fail 0, refusal fail 0, must_not fail 0
-- 키포인트 누락 1건 (실행마다 다른 질문: 1회 문맥 교환, 2회 DP)
+- 기존 11문항 MMR 2회: source fail 0, refusal fail 0, must_not fail 0
+- 기존 11문항 키포인트 누락 1건 (실행마다 다른 질문: 1회 문맥 교환, 2회 DP)
 - 다중 청크 질문(11번)은 2회 모두 3/3
-- 평균 청크 1.8, 평균 프롬프트 591자, 평균 응답 시간 8.1~8.5초
+- 긴 글 2문항 추가 후 13문항 최종 1회: source/refusal/must_not fail 0
+  - 문맥 교환+스케줄링: 키포인트 2/4, context 3/4
+  - RAG 청킹+평가: 키포인트 0/4, context 2/4
+- 실행마다 키포인트 누락 2~3건 (8B 비결정성)
+- 평균 청크 2.0, 평균 프롬프트 718자, 평균 응답 시간 7.8초
 - 8B 비결정성 때문에 1회 통과가 보장은 아니며, 누락은 `리뷰`로 표시하고 사람이 최종 확인
 
 ### 청크 패키징 A/B (2026-12-13)
@@ -241,6 +245,33 @@
 - 평균 응답 시간(1회): single 16.1초, adaptive 37.1초, mmr 8.1~8.5초
 - 5청크 글의 "정의·비용·측정" 질문: single/adaptive 2/3, **mmr 3/3 (2회 모두)**
 - 결론: 기본 MMR, single/adaptive는 비교·롤백용 ([ADR-0017](adr/0017-mmr-default.md))
+
+### 긴 글 seed + MMR 3 vs 5 (2026-12-13)
+
+- seed 52 → **54개**, 댓글 65 → **69개**, 청크 142 → **164개**
+- 긴 글 2개 추가: "문맥 교환과 스케줄링을 깊이 파고들기" 3,709자/11청크, "RAG 검색·청킹·평가 실전 가이드" 3,828자/11청크
+- AI 태그 backfill 54개 완료
+- 검색 eval 40 → **42문항**: tune 23 + held-out 19
+  - tune answerable 11: hit@1 8, hit@3 11
+  - held-out answerable 17: hit@1 **16**, hit@3 **17**
+  - held-out unrelated 2 최고 0.486
+  - threshold 0.55: tune/held-out 모두 false refusal 0, false answer 0
+- 답변 eval 11 → **13문항**: 긴 글 2문항 추가
+
+MMR 선택 청크 수 비교 (같은 13문항):
+
+| 항목 | MMR 3청크 (기본) | MMR 5청크 |
+|---|---|---|
+| source/refusal/must_not fail | 0 | 0 |
+| context recall (문맥 교환 / RAG) | 3/4, 2/4 | **4/4, 3/4** |
+| 답변 키포인트 (문맥 교환 / RAG) | **2/4, 0~1/4** | 1/4, 0/4 |
+| 평균 청크 | 2.0 | 2.9 |
+| 평균 프롬프트 | 718자 | 980자 |
+| 평균 응답 시간 | 9.2초 | 9.8초 |
+
+- 5청크는 context recall을 올렸지만 답변 커버리지는 악화됐다. 8B가 긴 context에서 핵심을 놓치는 생성 병목이다.
+- 그래서 `RAG_MMR_CHUNKS=3`을 유지한다. 긴 글 누락은 검색/MMR이 아니라 프롬프트·모델 문제로 분리해 기록한다.
+- 테스트 **177개 통과**, 문서 검사 124개 OK
 
 ## 재현 방법
 

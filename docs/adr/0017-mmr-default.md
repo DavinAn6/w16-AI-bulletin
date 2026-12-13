@@ -14,7 +14,7 @@
 ## Decision
 
 - 기본값을 `RAG_PACKAGING=mmr`로 바꾼다.
-- 후보는 `RAG_CANDIDATES=10` 청크, 선택은 `RAG_MAX_CHUNKS=3`, 예산 `RAG_BUDGET=2500`.
+- 후보는 `RAG_CANDIDATES=10` 청크, 선택은 `RAG_MMR_CHUNKS=3`, 예산 `RAG_BUDGET=2500`.
 - `RAG_MMR_LAMBDA=0.7` (relevance 우선, 중복은 벌점).
 - `single`과 `adaptive`는 비교/롤백용으로 유지한다.
 - sources는 선택된 청크를 글 단위로 묶어 중복 제거한다.
@@ -33,16 +33,31 @@ answer eval 11문항, 각 정책 1회(MMR은 2회):
 - 남은 1건 누락은 실행마다 다른 질문에서 발생했다 (8B 비결정성).
 - 프롬프트는 single과 비슷하고 adaptive보다 작다.
 
+### 긴 글 검증 (11청크 × 2)
+
+11청크 긴 글 2개를 추가하고 13문항으로 3청크와 5청크를 비교했다.
+
+| 항목 | 3청크 (채택) | 5청크 |
+|---|---|---|
+| context recall (문맥 교환 / RAG) | 3/4, 2/4 | **4/4, 3/4** |
+| 답변 키포인트 (문맥 교환 / RAG) | **2/4, 0~1/4** | 1/4, 0/4 |
+| 평균 청크 | 2.0 | 2.9 |
+| 평균 프롬프트 | 718자 | 980자 |
+
+- 5청크는 context recall을 올렸지만 답변 커버리지는 오히려 떨어졌다.
+- 8B가 긴 context에서 핵심을 놓치는 **생성 병목**이므로, 청크 수를 늘리는 대신 프롬프트/모델을 개선한다.
+- 따라서 `RAG_MMR_CHUNKS=3`을 유지한다.
+
 ## Considered Options
 
 - **single**: 단순하지만 좋은 글의 여러 청크를 버린다.
-- **adaptive**: window가 5청크 글의 필요한 청크를 놓쳤고, 프롬프트가 컸다.
+- **adaptive**: window가 긴 글의 필요한 청크를 놓쳤고, 프롬프트가 컸다.
 - **per-post penalty**: 구현은 쉽지만 다른 글끼리의 내용 중복은 못 막는다.
 - **MMR**: 채택.
 
 ## Consequences
 
-- 후보 10개 × 선택 3개에서 pairwise cosine이 추가된다. 142청크 규모에서는 무시할 수준이다.
-- `λ`는 작은 eval로 정했다. long-post eval이 늘면 재조정한다.
+- 후보 10개 × 선택 3개에서 pairwise cosine이 추가된다. 164청크 규모에서는 무시할 수준이다.
+- `λ`는 11문항 eval로 정했다. long-post 13문항에서도 3청크가 답변 커버리지가 좋아 유지한다.
 - MMR도 답변 생성 누락을 막지는 못한다. 생성 프롬프트/모델 개선은 별도다.
 - reranker는 여전히 보류. MMR은 검색 순위 자체를 바꾸지 않는다.

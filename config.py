@@ -37,6 +37,8 @@ RAG_PACKAGING = os.getenv("RAG_PACKAGING", "mmr")
 RAG_MMR_LAMBDA = float(os.getenv("RAG_MMR_LAMBDA", "0.7"))
 # MMR 후보 청크 수
 RAG_CANDIDATES = int(os.getenv("RAG_CANDIDATES", "10"))
+# MMR에서 선택할 최대 청크 수
+RAG_MMR_CHUNKS = int(os.getenv("RAG_MMR_CHUNKS", "3"))
 # 1위 글 집중 기준 (top1 - top2)
 RAG_MARGIN = float(os.getenv("RAG_MARGIN", "0.05"))
 # 프롬프트에 넣을 청크 글자 예산

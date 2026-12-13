@@ -136,7 +136,7 @@ def package_mmr(candidates, *, k=None, lam=None, budget=None):
     if not candidates:
         return []
 
-    k = config.RAG_MAX_CHUNKS if k is None else k
+    k = config.RAG_MMR_CHUNKS if k is None else k
     lam = config.RAG_MMR_LAMBDA if lam is None else lam
     budget = config.RAG_BUDGET if budget is None else budget
 

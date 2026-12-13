@@ -102,8 +102,8 @@ ai-board-helper/
 │   ├── handlers.py        tool 구현
 │   └── errors.py          구조화된 ToolError
 ├── eval/
-│   ├── questions.json     검색 평가 40개 (tune 23 + heldout 17)
-│   └── answer_questions.json  답변 평가 11개
+│   ├── questions.json     검색 평가 42개 (tune 23 + heldout 19)
+│   └── answer_questions.json  답변 평가 13개
 ├── scripts/eval_retrieval.py  검색 평가 CLI
 ├── scripts/eval_answer.py     답변 평가 CLI
 ├── scripts/check_docs.py      문서 링크·함수 카탈로그 검사
@@ -111,7 +111,7 @@ ai-board-helper/
 ├── seed/
 │   ├── generate.py        LLM으로 seed 생성
 │   ├── load.py            날짜 shift + DB 적재
-│   └── posts.json         seed 52개 (검수 완료)
+│   └── posts.json         seed 54개 (검수 완료)
 ├── static/                목록·상세·작성·도우미 (common.js 공용)
 ├── tests/                 177개
 └── docs/                  설계 · 함수 흐름 · 아키텍처 · ADR · 검증 · 백로그
@@ -166,7 +166,7 @@ ai-board-helper/
 - `chunks`: 글 ID·순서·텍스트·임베딩(JSON)·모델·`source_type`(post/comment)·`comment_id`
 - `post_ai_tags`: 글 ID·AI 태그·모델·생성일 (표시하지 않고 검색에만 사용)
 
-seed 52개는 **LLM 생성 + 수동 보강 후 검수**했고, load 시 **가장 최근 글이 오늘이 되도록 날짜를 shift**한다. 그래서 "이번 주" 필터가 데모 때마다 살아 있다.
+seed 54개는 **LLM 생성 + 수동 보강 후 검수**했고, load 시 **가장 최근 글이 오늘이 되도록 날짜를 shift**한다. 그래서 "이번 주" 필터가 데모 때마다 살아 있다.
 
 ## RAG 구현
 
@@ -243,7 +243,7 @@ post_ai_tags      ← AI 파생 태그. 화면에 표시하지 않고 검색에�
 
 ## 평가
 
-검색 품질을 `eval/questions.json` 40문항으로 측정한다. **tune 23 + held-out 17**로 나눠 임계값 과대적합을 줄였다.
+검색 품질을 `eval/questions.json` 42문항으로 측정한다. **tune 23 + held-out 19**로 나눠 임계값 과대적합을 줄였다.
 
 ```bash
 .venv/bin/python scripts/eval_retrieval.py
@@ -252,11 +252,11 @@ post_ai_tags      ← AI 파생 태그. 화면에 표시하지 않고 검색에�
 | 항목 | 결과 |
 |---|---|
 | tune answerable 11 | hit@1 **8**, hit@3 11, 최저 0.624 |
-| held-out answerable 15 | hit@1 **15**, hit@3 15, 최저 0.624 |
+| held-out answerable 17 | hit@1 **16**, hit@3 17, 최저 0.624 |
 | tune related 2 | hit@3 2 |
 | held-out related 0 | - |
 | tune unrelated 10 | 최고 0.546 |
-| held-out unrelated 2 | 최고 0.472 |
+| held-out unrelated 2 | 최고 0.486 |
 | threshold 0.55 | tune/held-out 모두 false refusal 0, false answer 0 |
 | 오탐(avoid) | tune 1, held-out 0 |
 
@@ -268,32 +268,32 @@ tune hit@1이 10→8로 떨어진 것은 새 hard negative가 늘었기 때문�
 .venv/bin/python scripts/eval_answer.py
 ```
 
-`eval/answer_questions.json` 11문항으로 확인한다.
+`eval/answer_questions.json` 13문항으로 확인한다.
 
 - `sources`가 기대 글인가
 - 무관 질문에 거절했는가
 - 금지 문구가 없는가
 - `must_include` 키포인트가 답변에 있는가
-- 선택된 top-3 청크에 키포인트가 있는가(context recall)
+- 선택된 청크(최대 3개)에 키포인트가 있는가(context recall)
 
-실행 결과 (기본 `mmr`, 2회):
+실행 결과 (기본 `mmr`, 3청크, 13문항, 최종 1회):
 
 ```text
-cases: 11
+cases: 13
 source fail: 0 | refusal fail: 0 | must_not fail: 0
-키포인트 누락(수동 리뷰): 1건 (실행마다 다른 질문)
-  - 1회: 문맥 교환이 뭐야?
-  - 2회: 동적 계획법이 뭐야?
-다중 청크 질문(11번): 2회 모두 3/3
-평균 청크: 1.8 | 평균 프롬프트: 591자
-평균 응답 시간: 8.1~8.5s
+키포인트 누락(수동 리뷰): 3건
+  - 문맥 교환이 뭐야? (2/3)
+  - 문맥 교환과 스케줄링을 한 번에 정리해줘 (2/4)
+  - RAG 청킹과 검색 평가를 한 번에 정리해줘 (0/4)
+평균 청크: 2.0 | 평균 프롬프트: 718자
+평균 응답 시간: 7.8s
 ```
 
 8B 출력은 비결정적이라 **한 번의 통과가 보장은 아니다.** `must_include` 누락은 스크립트가 `리뷰`로 표시하고, 최종 판단은 사람이 한다.
 
 ### 청크 패키징 A/B
 
-`single` / `adaptive` / `mmr`을 같은 11문항으로 비교했다.
+`single` / `adaptive` / `mmr`을 기존 11문항으로 비교했다.
 
 | 항목 | single | adaptive | mmr (기본) |
 |---|---|---|---|
@@ -304,6 +304,20 @@ source fail: 0 | refusal fail: 0 | must_not fail: 0
 | 평균 응답 시간(1회) | 16.1s | 37.1s | 8.1~8.5s |
 
 다중 청크 질문("문맥 교환 정의·비용·측정")은 single/adaptive **2/3**, MMR **3/3 (2회 모두)**였습니다. 남은 누락은 실행마다 다른 질문에서 발생한 8B 비결정성입니다. 그래서 **기본은 MMR**로 두고 single/adaptive는 비교·롤백용으로 유지합니다 ([ADR-0017](docs/adr/0017-mmr-default.md)).
+
+### 긴 글(11청크) 검증
+
+11청크짜리 긴 글 2개를 추가하고, MMR 선택 청크 수를 3과 5로 비교했다.
+
+| 항목 | MMR 3청크 (기본) | MMR 5청크 |
+|---|---|---|
+| context recall (문맥 교환 / RAG) | 3/4, 2/4 | **4/4, 3/4** |
+| 답변 키포인트 (문맥 교환 / RAG) | **2/4, 0~1/4** | 1/4, 0/4 |
+| 평균 청크 | 2.0 | 2.9 |
+| 평균 프롬프트 | 718자 | 980자 |
+| 평균 응답 시간 | 9.2s | 9.8s |
+
+5청크는 **context recall을 올렸지만 답변 커버리지는 오히려 떨어졌다.** 8B가 긴 context에서 핵심을 놓치는 쪽이 병목이라는 뜻이다. 그래서 `RAG_MMR_CHUNKS=3`을 유지한다. 긴 글 누락은 검색·MMR이 아니라 **생성 프롬프트/모델** 문제이므로, 다음 개선은 청크를 더 넣는 것이 아니라 "주어진 근거의 핵심을 모두 포함하라"는 프롬프트나 더 강한 모델이다.
 
 ## 문서
 
@@ -333,21 +347,22 @@ source fail: 0 | refusal fail: 0 | must_not fail: 0
 - 요약 범위 밖 섹션 제거: 댓글 요약 요청에 `[글 요약]`이 섞여도 댓글만 반환
 - 모듈 경계 테스트: `flask`→`app.py`, `sqlite3`→`repo.py`, `openai`→`llm.py`
 - `scripts/check_docs.py`: 깨진 링크 0, 함수 카탈로그 124개 일치
-- seed 52개 / 댓글 65개 / 청크 142개
+- seed 54개 / 댓글 69개 / 청크 164개
 - 도메인 질문: "문맥 교환 비용" → `mode=answer`, 출처 2개
 - 관련 질문: "O(nlogn) 알고리즘 알려줘" → `mode=partial`, 출처 2개, related 3개
 - 무관 질문: "비트코인 시세" → `mode=insufficient`, 출처 0개
 - "시간 동기화": direct 댓글만 sources, 로그인 장애 계획은 cases로 분리
 - 임계값 미달 질문도 `related` 표시: "O(nlogn)인 알고리즘 뭐가 있어?" → related 3개
-- 검색 평가: tune hit@3 11/11, held-out hit@3 15/15, 0.55에서 오류 0
-- 답변 평가 11문항: source/refusal/must_not fail 0, 키포인트 누락 1(MMR 2회, 실행마다 다른 질문)
+- 검색 평가: tune hit@3 11/11, held-out hit@3 17/17, 0.55에서 오류 0
+- 답변 평가 13문항: source/refusal/must_not fail 0, 긴 글 2건은 키포인트 2/4·0~1/4 (실행 변동)
 - 청크 패키징 A/B: MMR이 다중 청크 질문을 3/3으로 올림. 프롬프트는 single과 비슷 → 기본 MMR
 - hybrid vs dense-only: 초기 23문항에서 모든 지표 동일 → dense-only로 단순화
 
 ## 한계
 
-- 로컬 8B 모델이라 본문이 짧게 생성됨 → 긴 글 2개는 수동 보강
-- 평가 문항이 40개(tune 23 + held-out 17)라 아직 과대적합 위험이 있음
+- 로컬 8B 모델이라 본문이 짧게 생성됨 → 11청크 긴 글 2개는 수동 보강
+- 평가 문항이 42개(tune 23 + held-out 19)라 아직 과대적합 위험이 있음
+- 긴 글 2건은 context recall 3/4·2/4여도 답변 키포인트는 2/4·0~1/4. 5청크로 늘리면 더 나빠져 생성 프롬프트/모델 개선이 필요
 - Dense 단일이라 키워드 exact match 이점은 없음. eval 50문항+에서 손실이 보이면 hybrid/리랭커 재검토 ([ADR-0012](docs/adr/0012-dense-only-ranking.md))
 - **답변 eval은 결정적 검사 + 수동 리뷰**다. LLM judge 자동화는 아직 없음
 - 2콜 grading은 분류 호출이 추가됨 (`RAG_GRADE=auto`로 로컬에서만 켬)
@@ -359,7 +374,7 @@ source fail: 0 | refusal fail: 0 | must_not fail: 0
 - `search_posts.days`는 **글 작성일** 기준이다. 댓글 작성일 기준 검색은 별도 기능
 - `weekly_report`의 `days=7`은 **최근 7일**이지 월~일 달력 주가 아님
 - 제목 명시 요약은 질문에 제목이 정확히(구두점 무시) 포함될 때만 동작. "이 글"만 있으면 generic RAG로 감
-- adaptive 패키징은 3청크 window라 5청크 글 전체 커버를 보장하지 않음. 기본은 MMR
+- adaptive 패키징은 3청크 window라 긴 글 전체 커버를 보장하지 않음. 기본은 MMR
 - AI 태그 생성은 글 저장 시 LLM 호출 1회(로컬 8B 기준 1~2초) 추가. `AUTO_TAG=0`으로 끌 수 있음
 - AI 태그는 틀릴 수 있음. 기본 태그 필터에는 쓰지 않고 `include_ai_tags=true`일 때만 검색에 포함
 - 동시성: WAL + timeout으로 소규모 동시 요청은 확인. LLM 요청 큐/레이트리밋은 없음
