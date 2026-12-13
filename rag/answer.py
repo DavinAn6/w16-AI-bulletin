@@ -122,7 +122,15 @@ def answer_question(
     if scoped is not None:
         return scoped
 
-    results = retriever.search(question, k=k, embed_fn=embed_fn)
+    mmr = config.RAG_PACKAGING == "mmr"
+    retrieved = None
+    if mmr:
+        retrieved = retriever.search_chunks(
+            question, k=config.RAG_CANDIDATES, embed_fn=embed_fn
+        )
+        results = retriever.group_posts(retrieved["chunks"], k=k)
+    else:
+        results = retriever.search(question, k=k, embed_fn=embed_fn)
     if trace is not None:
         trace["results"] = results
     max_score = round(max((r["score"] for r in results), default=0.0), 4)
@@ -151,7 +159,17 @@ def answer_question(
 
         answer_results = direct
 
-    packaged = packaging.package_posts(answer_results)
+    if mmr:
+        allowed = {post["post_id"] for post in answer_results}
+        candidates = [
+            chunk
+            for chunk in retrieved["chunks"]
+            if chunk["post_id"] in allowed
+        ]
+        packaged = packaging.package_mmr(candidates)
+    else:
+        packaged = packaging.package_posts(answer_results)
+
     if not packaged:
         packaged = answer_results
     if trace is not None:

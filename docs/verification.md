@@ -218,28 +218,29 @@
 - unrelated 최고: tune 0.546, held-out 0.472
 - threshold 0.55: tune/held-out 모두 false refusal 0, false answer 0
 - tune hit@1 하락은 hard negative 증가 때문이며 hit@3는 유지
-- 테스트 **172개 통과**, 문서 검사 120개 OK
+- 테스트 **177개 통과**, 문서 검사 124개 OK
 
 ### 답변 eval (2026-12-13)
 
 - `eval/answer_questions.json` 11문항: 답변 가능 9, 관련 0, 무관 2
   - (RAG 평가 질문은 실제로 답변 가능해 `answerable`로 수정)
 - `scripts/eval_answer.py`: source/refusal/must_not/키포인트/context recall 결정적 검사
-- 기본 single 실행 결과: source fail 0, refusal fail 0, must_not fail 0
-- 키포인트 누락 2건: 본문 요약, 문맥 교환 정의·비용·측정
-- 평균 청크 1.3, 평균 프롬프트 585자, 평균 응답 시간 16.1초
+- 기본 MMR 2회: source fail 0, refusal fail 0, must_not fail 0
+- 키포인트 누락 1건 (실행마다 다른 질문: 1회 문맥 교환, 2회 DP)
+- 다중 청크 질문(11번)은 2회 모두 3/3
+- 평균 청크 1.8, 평균 프롬프트 591자, 평균 응답 시간 8.1~8.5초
 - 8B 비결정성 때문에 1회 통과가 보장은 아니며, 누락은 `리뷰`로 표시하고 사람이 최종 확인
 
 ### 청크 패키징 A/B (2026-12-13)
 
-- `RAG_PACKAGING=single`(기본) vs `adaptive`를 11문항으로 비교
-- deterministic fail: 둘 다 0
-- 키포인트 누락(1회): single 2, adaptive 1
-- 평균 청크: single 1.3, adaptive 1.5
-- 평균 프롬프트: single 585자, adaptive 636자
-- 평균 응답 시간(1회): single 16.1초, adaptive 37.1초
-- 5청크 글의 "정의·비용·측정" 질문은 adaptive도 3청크 window로 2/3
-- 결론: 기본 single, adaptive는 `RAG_PACKAGING=adaptive` 실험 옵션 ([ADR-0016](adr/0016-chunk-packaging-default-single.md))
+- `single` / `adaptive` / `mmr`을 11문항으로 비교
+- deterministic fail: 모두 0
+- 키포인트 누락(1회): single 2, adaptive 1, mmr 1 (2회 모두)
+- 평균 청크: single 1.3, adaptive 1.5, mmr 1.8
+- 평균 프롬프트: single 585자, adaptive 636자, mmr 591자
+- 평균 응답 시간(1회): single 16.1초, adaptive 37.1초, mmr 8.1~8.5초
+- 5청크 글의 "정의·비용·측정" 질문: single/adaptive 2/3, **mmr 3/3 (2회 모두)**
+- 결론: 기본 MMR, single/adaptive는 비교·롤백용 ([ADR-0017](adr/0017-mmr-default.md))
 
 ## 재현 방법
 

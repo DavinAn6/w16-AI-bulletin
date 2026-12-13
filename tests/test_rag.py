@@ -232,6 +232,25 @@ def test_answer_packages_multiple_chunks_and_dedupes_sources(monkeypatch, db):
     assert [s["title"] for s in result["sources"]] == ["A"]
 
 
+def test_answer_mmr_uses_multiple_posts(monkeypatch, db):
+    monkeypatch.setattr(config, "RAG_PACKAGING", "mmr")
+    add_post("A", [("a1", [1.0, 0.0])])
+    add_post("B", [("b1", [0.9, 0.1])])
+    prompts = []
+
+    def fake_chat(messages, **kw):
+        prompts.append(messages[1]["content"])
+        return '{"status": "answer", "used_refs": [1], "answer": "답"}'
+
+    result = answer.answer_question(
+        "질문", embed_fn=fake_embed([1.0, 0.0]), chat_fn=fake_chat
+    )
+
+    assert "a1" in prompts[0]
+    assert "b1" in prompts[0]
+    assert [s["title"] for s in result["sources"]] == ["A"]
+
+
 def test_answer_returns_sources_above_threshold(db):
     add_post("A", [("a1", [1.0, 0.0])])
 

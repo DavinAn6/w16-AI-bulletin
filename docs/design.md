@@ -26,7 +26,7 @@
 | Tool | MCP 스타일 in-process registry | [0013](adr/0013-mcp-tool-registry.md) |
 | 글 요약 | 제목 명시 시 본문/댓글/전체 | [0014](adr/0014-named-post-summary.md) |
 | AI 태그 | 표시 태그와 분리한 파생 테이블 | [0015](adr/0015-ai-tags-derived.md) |
-| 청크 패키징 | 기본 single, adaptive 실험 | [0016](adr/0016-chunk-packaging-default-single.md) |
+| 청크 선택 | MMR (λ=0.7, 후보 10) | [0017](adr/0017-mmr-default.md) |
 
 - 개발 LLM: Ollama `qwen3:8b`
   - thinking 기본 off (`LLM_NO_THINK=1`). 이유: ① thinking이 `max_tokens`를 먼저 소모해 빈 응답이 났고, ② RAG 답변은 검색·인용이 핵심이라 thinking 이득이 작다.
@@ -53,7 +53,7 @@ rag/retriever.py       Dense 단일 순위
 rag/grade.py           direct/case 분류
 rag/answer.py          프롬프트 + 판정 + related/cases
 rag/summary.py         제목 명시 글 요약 (scope)
-rag/packaging.py       청크 window 패키징 (adaptive)
+rag/packaging.py       청크 선택(window/MMR/single)
 rag/answer_eval.py     답변 eval 결정적 검사
 rag/eval.py            임계값 스윕
 rag/index.py           재인덱싱 CLI
@@ -70,7 +70,7 @@ scripts/backfill_ai_tags.py  AI 태그 재생성
 seed/generate.py       LLM으로 seed 생성
 seed/load.py           날짜 shift + 적재
 static/                목록·상세·작성·도우미 (common.js 공용)
-tests/                 172개
+tests/                 177개
 docs/                  설계 · 함수 흐름 · 아키텍처 · ADR · 검증 · 백로그
 ```
 
@@ -151,8 +151,8 @@ post_ai_tags(post_id, tag, model, created_at)
 4. 임계값은 **Dense 최고 점수** < `MIN_SIMILARITY`(0.55) → LLM 없이 근거 부족 (`related`는 유지)
 5. `RAG_GRADE`가 켜져 있으면 **분류 콜**: direct/case (`검토 중` 등 계획 표현은 case로 강등)
 6. **direct만** 대상으로 **청크 패키징**
-   - 기본 `RAG_PACKAGING=single`: 글당 대표 청크 1개
-   - 실험 `adaptive`: 1위 글의 대표 청크 ±1 window, 예산 2,500자
+   - 기본 `RAG_PACKAGING=mmr`: 후보 10청크에서 MMR로 3청크
+   - `single`: 글당 대표 청크 1개, `adaptive`: window 실험
 7. 패키징된 글+청크를 `[참고 N]` 아래에 묶어 답변 생성 → `{"status", "used_refs", "answer"}`
 8. `none`/`used_refs` 없음 → `insufficient`, `related`/`cases` 유지
 9. `partial`은 "게시판에는 직접 답이 없습니다" + 관련 내용, `answer`는 직접 답
@@ -217,7 +217,7 @@ post_ai_tags(post_id, tag, model, created_at)
 - **hybrid vs dense-only**: 초기 23문항에서 모든 지표가 동일 → dense-only 채택 ([ADR-0012](adr/0012-dense-only-ranking.md))
 - "시간 동기화" 오탐은 top-3에 1건. 2콜 grading으로 답변에서 제외.
 - **답변 eval은 결정적 검사 + 수동 리뷰**다. `eval/answer_questions.json` 11문항으로 source/refusal/must_not/키포인트를 확인한다. LLM judge 자동화는 아직 없다.
-- **청크 패키징 A/B**: single과 adaptive 모두 deterministic fail 0. adaptive는 프롬프트·지연이 늘고 품질 이득이 불명확해 기본 single ([ADR-0016](adr/0016-chunk-packaging-default-single.md)).
+- **청크 패키징 A/B**: single/adaptive/MMR. MMR은 다중 청크 질문을 3/3으로 올렸고 프롬프트는 single과 비슷, adaptive보다 작다. 기본 MMR ([ADR-0017](adr/0017-mmr-default.md)).
 - **리랭커는 보류**: hit@3는 좋지만 top-3 정밀도에 오탐이 있다. 코퍼스가 커지거나 오탐이 늘면 도입한다.
 
 확장·보류 항목과 트리거는 [백로그](backlog.md)에 정리한다.

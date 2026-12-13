@@ -1,8 +1,10 @@
 # 청크 패키징은 기본 single, adaptive는 실험 옵션으로 둔다
 
-- 상태: 확정
+- 상태: 부분 대체 ([ADR-0017](0017-mmr-default.md))
 - 날짜: 2026-12-13
 - 관련: [설계](../design.md), [ADR-0008](0008-rag-answer-policy.md)
+
+> 2026-12-13: MMR을 기본으로 바꿨다. single/adaptive는 비교·롤백용으로 유지한다.
 
 ## Context
 

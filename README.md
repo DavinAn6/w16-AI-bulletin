@@ -26,7 +26,7 @@
 | Embedding | `bge-m3` (1024차원) |
 | 검색 | Dense (코사인) |
 | Tool | MCP 스타일 in-process registry (7개) |
-| Test | pytest (172개) |
+| Test | pytest (177개) |
 
 ## 실행
 
@@ -61,7 +61,7 @@ ollama pull bge-m3
 ## 테스트
 
 ```bash
-.venv/bin/pytest -q     # 172 passed
+.venv/bin/pytest -q     # 177 passed
 ```
 
 테스트마다 임시 SQLite 파일을 쓰고 끝나면 사라진다. 실제 `board.db`는 바뀌지 않는다.
@@ -92,7 +92,7 @@ ai-board-helper/
 │   ├── grade.py           direct/case 분류
 │   ├── answer.py          프롬프트 + 판정 + related/cases
 │   ├── summary.py         제목 명시 글 요약 (scope)
-│   ├── packaging.py       청크 window 패키징 (adaptive)
+│   ├── packaging.py       청크 선택(window/MMR/single)
 │   ├── answer_eval.py     답변 eval 결정적 검사
 │   ├── eval.py            임계값 스윕
 │   └── index.py           재인덱싱 CLI
@@ -113,7 +113,7 @@ ai-board-helper/
 │   ├── load.py            날짜 shift + DB 적재
 │   └── posts.json         seed 52개 (검수 완료)
 ├── static/                목록·상세·작성·도우미 (common.js 공용)
-├── tests/                 172개
+├── tests/                 177개
 └── docs/                  설계 · 함수 흐름 · 아키텍처 · ADR · 검증 · 백로그
 ```
 
@@ -185,8 +185,8 @@ seed 52개는 **LLM 생성 + 수동 보강 후 검수**했고, load 시 **가장
 4. **Dense 최고 점수** < `MIN_SIMILARITY`(0.55) → LLM 없이 근거 부족 (`related`는 유지)
 5. `RAG_GRADE`가 켜져 있으면 **direct/case 분류** (계획 표현은 case로 강등)
 6. **direct만** 대상으로 **청크 패키징**
-   - 기본 `RAG_PACKAGING=single`: 글당 대표 청크 1개
-   - 실험 `adaptive`: 1위 글의 대표 청크 ±1 window, 예산 2,500자
+   - 기본 `RAG_PACKAGING=mmr`: 후보 10청크에서 MMR로 3청크
+   - `single`: 글당 1청크, `adaptive`: window 실험
 7. 패키징된 글+청크를 `[참고 N]` 아래에 묶어 답변 생성 → `{"status", "used_refs", "answer"}`
 8. `none`/`used_refs` 없음 → `insufficient`, `related`/`cases` 유지
 9. `partial`은 "게시판에는 직접 답이 없습니다" + 관련 내용, `answer`는 직접 답
@@ -276,33 +276,34 @@ tune hit@1이 10→8로 떨어진 것은 새 hard negative가 늘었기 때문�
 - `must_include` 키포인트가 답변에 있는가
 - 선택된 top-3 청크에 키포인트가 있는가(context recall)
 
-실행 결과 (기본 `single`, 1회):
+실행 결과 (기본 `mmr`, 2회):
 
 ```text
 cases: 11
 source fail: 0 | refusal fail: 0 | must_not fail: 0
-키포인트 누락(수동 리뷰): 2건
-  - 프로젝트 회고 본문 요약
-  - 문맥 교환 정의·비용·측정
-평균 청크: 1.3 | 평균 프롬프트: 585자
-평균 응답 시간: 16.1s
+키포인트 누락(수동 리뷰): 1건 (실행마다 다른 질문)
+  - 1회: 문맥 교환이 뭐야?
+  - 2회: 동적 계획법이 뭐야?
+다중 청크 질문(11번): 2회 모두 3/3
+평균 청크: 1.8 | 평균 프롬프트: 591자
+평균 응답 시간: 8.1~8.5s
 ```
 
 8B 출력은 비결정적이라 **한 번의 통과가 보장은 아니다.** `must_include` 누락은 스크립트가 `리뷰`로 표시하고, 최종 판단은 사람이 한다.
 
 ### 청크 패키징 A/B
 
-`RAG_PACKAGING=single`과 `adaptive`를 같은 11문항으로 비교했다.
+`single` / `adaptive` / `mmr`을 같은 11문항으로 비교했다.
 
-| 항목 | single (기본) | adaptive |
-|---|---|---|
-| source/refusal/must_not fail | 0 | 0 |
-| 키포인트 누락(1회) | 2건 | 1건 |
-| 평균 청크 | 1.3 | 1.5 |
-| 평균 프롬프트 | 585자 | 636자 |
-| 평균 응답 시간(1회) | 16.1s | 37.1s |
+| 항목 | single | adaptive | mmr (기본) |
+|---|---|---|---|
+| source/refusal/must_not fail | 0 | 0 | 0 |
+| 키포인트 누락(1회) | 2건 | 1건 | 1건 (2회 모두) |
+| 평균 청크 | 1.3 | 1.5 | 1.8 |
+| 평균 프롬프트 | 585자 | 636자 | 591자 |
+| 평균 응답 시간(1회) | 16.1s | 37.1s | 8.1~8.5s |
 
-adaptive가 누락을 1건 줄였지만 8B 비결정성 범위이고, 프롬프트·지연은 늘었다. 5청크 글의 "정의·비용·측정" 질문은 adaptive도 3청크 window로 측정 청크를 놓쳐 2/3이었다. 그래서 **기본은 single, adaptive는 실험 옵션**으로 둔다 ([ADR-0016](docs/adr/0016-chunk-packaging-default-single.md)).
+다중 청크 질문("문맥 교환 정의·비용·측정")은 single/adaptive **2/3**, MMR **3/3 (2회 모두)**였습니다. 남은 누락은 실행마다 다른 질문에서 발생한 8B 비결정성입니다. 그래서 **기본은 MMR**로 두고 single/adaptive는 비교·롤백용으로 유지합니다 ([ADR-0017](docs/adr/0017-mmr-default.md)).
 
 ## 문서
 
@@ -313,14 +314,14 @@ adaptive가 누락을 1건 줄였지만 8B 비결정성 범위이고, 프롬프�
 | [설계](docs/design.md) | 현재 기준 요약 (범위·구조·API·계획) |
 | [함수 흐름](docs/function_flow.md) | 요청·배치별 호출 순서와 함수 카탈로그 |
 | [아키텍처](docs/architecture.md) | Mermaid 다이어그램 |
-| [ADR](docs/adr/) | 결정의 정본 16개 (대체 포함, 대안·트레이드오프) |
+| [ADR](docs/adr/) | 결정의 정본 17개 (대체 포함, 대안·트레이드오프) |
 | [용어집](GLOSSARY.md) | 같은 것을 같은 단어로 |
 | [검증 기록](docs/verification.md) | 날짜별 테스트·수치 |
 | [백로그](docs/backlog.md) | 조건이 되면 할 일과 비범위 |
 
 ## 검증 요약
 
-- 테스트 **172개** 통과
+- 테스트 **177개** 통과
 - Tool 7개: 스키마 검증·구조화 에러·호출 로그 테스트 34개
 - AI 태그 6개: 생성·저장·표시 분리·AI 태그 필터·실패 허용
 - `search_posts`: `tag` 필터 (`#OS` → `os`), `days=7` 기간 필터, `include_ai_tags`
@@ -331,7 +332,7 @@ adaptive가 누락을 1건 줄였지만 8B 비결정성 범위이고, 프롬프�
 - 제목 명시 요약: `scope=post/comments/all`로 본문·댓글·전체 요약, `sources`는 해당 글
 - 요약 범위 밖 섹션 제거: 댓글 요약 요청에 `[글 요약]`이 섞여도 댓글만 반환
 - 모듈 경계 테스트: `flask`→`app.py`, `sqlite3`→`repo.py`, `openai`→`llm.py`
-- `scripts/check_docs.py`: 깨진 링크 0, 함수 카탈로그 120개 일치
+- `scripts/check_docs.py`: 깨진 링크 0, 함수 카탈로그 124개 일치
 - seed 52개 / 댓글 65개 / 청크 142개
 - 도메인 질문: "문맥 교환 비용" → `mode=answer`, 출처 2개
 - 관련 질문: "O(nlogn) 알고리즘 알려줘" → `mode=partial`, 출처 2개, related 3개
@@ -339,8 +340,8 @@ adaptive가 누락을 1건 줄였지만 8B 비결정성 범위이고, 프롬프�
 - "시간 동기화": direct 댓글만 sources, 로그인 장애 계획은 cases로 분리
 - 임계값 미달 질문도 `related` 표시: "O(nlogn)인 알고리즘 뭐가 있어?" → related 3개
 - 검색 평가: tune hit@3 11/11, held-out hit@3 15/15, 0.55에서 오류 0
-- 답변 평가 11문항: source/refusal/must_not fail 0, 키포인트 누락 2(기본 single 1회)
-- 청크 패키징 A/B: adaptive는 프롬프트·지연 증가, 품질 이득 불명확 → 기본 single
+- 답변 평가 11문항: source/refusal/must_not fail 0, 키포인트 누락 1(MMR 2회, 실행마다 다른 질문)
+- 청크 패키징 A/B: MMR이 다중 청크 질문을 3/3으로 올림. 프롬프트는 single과 비슷 → 기본 MMR
 - hybrid vs dense-only: 초기 23문항에서 모든 지표 동일 → dense-only로 단순화
 
 ## 한계
@@ -358,7 +359,7 @@ adaptive가 누락을 1건 줄였지만 8B 비결정성 범위이고, 프롬프�
 - `search_posts.days`는 **글 작성일** 기준이다. 댓글 작성일 기준 검색은 별도 기능
 - `weekly_report`의 `days=7`은 **최근 7일**이지 월~일 달력 주가 아님
 - 제목 명시 요약은 질문에 제목이 정확히(구두점 무시) 포함될 때만 동작. "이 글"만 있으면 generic RAG로 감
-- adaptive 패키징은 3청크 window라 5청크 글 전체 커버를 보장하지 않음. 기본은 single
+- adaptive 패키징은 3청크 window라 5청크 글 전체 커버를 보장하지 않음. 기본은 MMR
 - AI 태그 생성은 글 저장 시 LLM 호출 1회(로컬 8B 기준 1~2초) 추가. `AUTO_TAG=0`으로 끌 수 있음
 - AI 태그는 틀릴 수 있음. 기본 태그 필터에는 쓰지 않고 `include_ai_tags=true`일 때만 검색에 포함
 - 동시성: WAL + timeout으로 소규모 동시 요청은 확인. LLM 요청 큐/레이트리밋은 없음

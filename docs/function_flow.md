@@ -344,6 +344,8 @@ python scripts/check_docs.py
 | `indexer.submit(post_id)` | ID | 청크 수 | 동기, 큐 교체 지점 |
 | `retriever._dot(a, b)` | 벡터 2개 | 유사도 | L2 정규화 가정 |
 | `retriever.search(question, k, embed_fn, tag, days, include_ai_tags, keyword)` | 질문 | 글 단위 결과 | Dense 단일 순위, 키워드·태그·기간·AI 태그 필터 |
+| `retriever.search_chunks(question, k, embed_fn, ...)` | 질문 | 청크 후보 + vector | MMR용 |
+| `retriever.group_posts(chunks, k)` | 청크 목록 | 글 단위 결과 | 글별 최고 점수 |
 | `answer.build_prompt(question, results)` | 질문·결과 | 프롬프트 | 글 + 청크 묶음 |
 | `text.strip_fences(text)` | 텍스트 | 텍스트 | ```json 제거 |
 | `answer._parse_output(raw)` | LLM 출력 | `(status, used_refs, answer)` | JSON → 정규식 폴백 |
@@ -358,6 +360,8 @@ python scripts/check_docs.py
 | `packaging._best_chunk(chunks, post)` | 청크·글 | 대표 청크 / None | chunk_index 일치 |
 | `packaging.window_chunks(chunks, best_index, ...)` | 청크·인덱스 | window 청크 | ±radius, source_type 유지 |
 | `packaging.package_posts(posts, ...)` | 글 목록 | 글+chunks | margin/budget/max_chunks |
+| `packaging._dot(a, b)` | 벡터 2개 | 유사도 | MMR 중복 계산 |
+| `packaging.package_mmr(candidates, k, lam, budget)` | 청크 후보 | 글+chunks | MMR 선택 |
 | `eval.sweep(rows, thresholds)` | 평가 행 | 임계값별 오류 수 | — |
 
 ### `autotag.py`

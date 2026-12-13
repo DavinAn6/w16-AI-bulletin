@@ -125,3 +125,74 @@ def package_posts(posts, *, margin=None, budget=None, max_chunks=None, radius=No
             packaged.append({**post, "chunks": kept})
 
     return packaged
+
+
+def _dot(a, b):
+    return sum(x * y for x, y in zip(a, b))
+
+
+def package_mmr(candidates, *, k=None, lam=None, budget=None):
+    """MMR로 관련성과 중복을 함께 고려해 청크를 고른다."""
+    if not candidates:
+        return []
+
+    k = config.RAG_MAX_CHUNKS if k is None else k
+    lam = config.RAG_MMR_LAMBDA if lam is None else lam
+    budget = config.RAG_BUDGET if budget is None else budget
+
+    remaining = list(candidates)
+    selected = []
+    used_chars = 0
+
+    while remaining and len(selected) < k:
+        best = None
+        best_score = None
+        for candidate in remaining:
+            redundancy = max(
+                (_dot(candidate["vector"], chosen["vector"]) for chosen in selected),
+                default=0.0,
+            )
+            score = lam * candidate["score"] - (1 - lam) * redundancy
+            if best is None or score > best_score:
+                best = candidate
+                best_score = score
+
+        if best is None:
+            break
+        if selected and used_chars + len(best["text"]) > budget:
+            break
+
+        selected.append(best)
+        used_chars += len(best["text"])
+        remaining.remove(best)
+
+    best_by_post = {}
+    for candidate in candidates:
+        previous = best_by_post.get(candidate["post_id"])
+        if previous is None or candidate["score"] > previous["score"]:
+            best_by_post[candidate["post_id"]] = candidate
+
+    packaged = []
+    by_post = {}
+    for candidate in selected:
+        post_id = candidate["post_id"]
+        if post_id not in by_post:
+            best = best_by_post[post_id]
+            post = {
+                "post_id": best["post_id"],
+                "title": best["title"],
+                "score": best["score"],
+                "text": best["text"],
+                "chunk_index": best["chunk_index"],
+                "source_type": best["source_type"],
+                "comment_id": best["comment_id"],
+                "chunks": [],
+            }
+            by_post[post_id] = post
+            packaged.append(post)
+        by_post[post_id]["chunks"].append(candidate)
+
+    for post in packaged:
+        post["chunks"].sort(key=lambda chunk: chunk["chunk_index"])
+
+    return packaged
