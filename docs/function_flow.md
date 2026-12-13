@@ -12,6 +12,64 @@
 | 인프라 | `repo.py`, `llm.py` | SQL, LLM·임베딩 호출 |
 | 스크립트 | `seed/*`, `rag/index.py` | 배치 생성·적재·재인덱싱 |
 
+### 0.1 파일 역할
+
+| 파일 | 역할 |
+|---|---|
+| `app.py` | Flask 라우트. 게시판·RAG·tool API, 오류 코드 |
+| `autotag.py` | 글 저장 후 `suggest_tags` tool을 호출해 `post_ai_tags` 저장 |
+| `config.py` | `.env` 로딩, LLM·RAG·청킹·패키징 설정 |
+| `llm.py` | `chat()`/`embed()` 단일 통로, mock, thinking 제어 |
+| `repo.py` | 모든 SQL, DB 연결(WAL/busy_timeout), 마이그레이션, AI 태그 |
+| `tags.py` | 태그 정규화(trim·# 제거·소문자·중복 제거·최대 5) |
+| `rag/document.py` | 글/댓글 → `[제목][태그][본문]`, `[글: 제목][댓글 작성자]` |
+| `rag/chunker.py` | 문단·문장 경계 청킹, 마지막 문장 overlap, 강제 분할 |
+| `rag/text.py` | LLM 출력의 코드 펜스 제거 |
+| `rag/indexer.py` | 글/댓글 → 청크 → 임베딩 → `chunks` 저장, 재인덱싱 |
+| `rag/retriever.py` | Dense 청크 점수, 글 단위 대표 청크 top-k, `chunk_index` |
+| `rag/grade.py` | 검색 결과 direct/case 분류, 계획 표현 case 강등 |
+| `rag/answer.py` | 임계값·grading·패키징·프롬프트·응답 파싱·sources/related/cases |
+| `rag/summary.py` | 제목 명시 글 요약(본문/댓글/전체), 범위 밖 섹션 제거 |
+| `rag/packaging.py` | 글당 청크 패키징, neighbor window, 예산, single/adaptive |
+| `rag/answer_eval.py` | 답변 eval 결정적 검사(출처·거절·키포인트) |
+| `rag/eval.py` | 임계값별 false refusal/answer 스윕 |
+| `rag/index.py` | 재인덱싱 CLI(`--all`/`--missing`/`--post`) |
+| `tools/definitions.py` | `TOOLS` 스키마·handler 연결(SEARCH/WRITING/REPORT) |
+| `tools/registry.py` | tool 검증·실행·구조화 에러·호출 로그 |
+| `tools/handlers.py` | search/get/duplicate/title/tags/weekly/summary 구현 |
+| `tools/errors.py` | `ToolError` |
+| `tools/__init__.py` | tool 패키지 표시 |
+| `scripts/eval_retrieval.py` | 검색 평가 CLI(tune/held-out) |
+| `scripts/eval_answer.py` | 답변 평가 CLI(결정적 검사 + 수동 리뷰) |
+| `scripts/check_docs.py` | 문서 링크·함수 카탈로그 검사 |
+| `scripts/backfill_ai_tags.py` | 기존 글의 AI 태그 일괄 재생성 |
+| `seed/generate.py` | LLM으로 seed 글 배치 생성 |
+| `seed/load.py` | seed 날짜 shift, DB 적재, `--reset` |
+
+테스트 파일:
+
+| 파일 | 대상 |
+|---|---|
+| `tests/conftest.py` | `sys.path`, grading/AI 태그 off, `db`/`client` fixture |
+| `tests/test_board_api.py` | 게시판 CRUD·정적 페이지 |
+| `tests/test_db.py` | WAL·busy_timeout |
+| `tests/test_tags.py` | 태그 정규화·필터 |
+| `tests/test_seed_parse.py` | seed 파싱·검증·중복 제거·gateway |
+| `tests/test_seed_load.py` | 날짜 shift·적재·reset |
+| `tests/test_llm.py` | LLM gateway·mock·L2·no-think |
+| `tests/test_rag_text.py` | 문서 변환·청킹·펜스 제거 |
+| `tests/test_indexer.py` | 청킹·임베딩·멱등 재인덱싱·마이그레이션 |
+| `tests/test_rag.py` | 검색·답변·요약·API·grading |
+| `tests/test_grade.py` | direct/case 파싱·설정·계획 강등 |
+| `tests/test_packaging.py` | window·single/adaptive·예산·프롬프트 묶기 |
+| `tests/test_answer_eval.py` | 답변 eval 검사 함수 |
+| `tests/test_tools.py` | tool registry·handler·로그 |
+| `tests/test_tools_api.py` | tool HTTP API |
+| `tests/test_autotag.py` | AI 태그 생성·저장·검색 필터 |
+| `tests/test_boundaries.py` | `flask`/`sqlite3`/`openai` 모듈 경계 |
+| `tests/test_docs_check.py` | 문서 링크·함수 카탈로그 검사 |
+| `tests/test_eval.py` | 임계값 스윕 |
+
 ## 1. 요청 흐름
 
 ### 글 목록 `GET /api/posts`
