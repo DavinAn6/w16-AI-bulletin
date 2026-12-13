@@ -36,6 +36,8 @@ MODULES = {
     "autotag": "autotag.py",
     "backfill_ai_tags": "scripts/backfill_ai_tags.py",
     "eval_retrieval": "scripts/eval_retrieval.py",
+    "answer_eval": "rag/answer_eval.py",
+    "eval_answer": "scripts/eval_answer.py",
     "check_docs": "scripts/check_docs.py",
 }
 

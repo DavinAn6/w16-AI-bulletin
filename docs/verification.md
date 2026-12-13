@@ -214,11 +214,20 @@
 - AI 태그 backfill 52개 완료
 - eval 23 → **40문항**: tune 23 + held-out 17
 - tune: answerable 11 hit@1 **8**, hit@3 11, 최저 0.624
-- held-out: answerable 14 hit@1 **14**, hit@3 14, 최저 0.624
+- held-out: answerable 15 hit@1 **15**, hit@3 15, 최저 0.624
 - unrelated 최고: tune 0.546, held-out 0.472
 - threshold 0.55: tune/held-out 모두 false refusal 0, false answer 0
 - tune hit@1 하락은 hard negative 증가 때문이며 hit@3는 유지
-- 테스트 **157개 통과**, 문서 검사 109개 OK
+- 테스트 **163개 통과**, 문서 검사 116개 OK
+
+### 답변 eval (2026-12-13)
+
+- `eval/answer_questions.json` 10문항: 답변 가능 8, 관련 0, 무관 2
+  - (RAG 평가 질문은 실제로 답변 가능해 `answerable`로 수정)
+- `scripts/eval_answer.py`: source/refusal/must_not/키포인트/context recall 결정적 검사
+- 실행 결과: source fail 0, refusal fail 0, must_not fail 0, 키포인트 누락 0
+- 평균 응답 시간 7.1초
+- 8B 비결정성 때문에 1회 통과가 보장은 아니며, 누락은 `리뷰`로 표시하고 사람이 최종 확인
 
 ## 재현 방법
 
@@ -228,4 +237,5 @@
 .venv/bin/python scripts/backfill_ai_tags.py
 .venv/bin/pytest -q
 .venv/bin/python scripts/check_docs.py
+.venv/bin/python scripts/eval_answer.py
 ```

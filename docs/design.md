@@ -52,20 +52,23 @@ rag/retriever.py       Dense 단일 순위
 rag/grade.py           direct/case 분류
 rag/answer.py          프롬프트 + 판정 + related/cases
 rag/summary.py         제목 명시 글 요약 (scope)
+rag/answer_eval.py     답변 eval 결정적 검사
 rag/eval.py            임계값 스윕
 rag/index.py           재인덱싱 CLI
 tools/definitions.py   tool 스키마·handler 연결 (SEARCH/WRITING/REPORT)
 tools/registry.py      tool 검증·실행·로그
 tools/handlers.py      tool 구현
 tools/errors.py        ToolError
-eval/questions.json    평가 질문 40개 (tune 23 + heldout 17)
+eval/questions.json    검색 평가 40개 (tune 23 + heldout 17)
+eval/answer_questions.json  답변 평가 10개
 scripts/eval_retrieval.py 검색 평가 CLI
+scripts/eval_answer.py    답변 평가 CLI
 scripts/check_docs.py     문서 링크·함수 카탈로그 검사
 scripts/backfill_ai_tags.py  AI 태그 재생성
 seed/generate.py       LLM으로 seed 생성
 seed/load.py           날짜 shift + 적재
 static/                목록·상세·작성·도우미 (common.js 공용)
-tests/                 157개
+tests/                 163개
 docs/                  설계 · 함수 흐름 · 아키텍처 · ADR · 검증 · 백로그
 ```
 
@@ -202,13 +205,13 @@ post_ai_tags(post_id, tag, model, created_at)
 - `scripts/check_docs.py`: 문서 링크 + `모듈.함수` 카탈로그 (경로 기준)
 - 결과:
   - tune answerable 11: hit@1 8, hit@3 11, 최저 0.624
-  - held-out answerable 14: hit@1 14, hit@3 14, 최저 0.624
+  - held-out answerable 15: hit@1 15, hit@3 15, 최저 0.624
   - unrelated 최고: tune 0.546, held-out 0.472
   - threshold 0.55: tune/held-out 모두 false refusal 0, false answer 0
 - tune hit@1이 10→8로 떨어진 것은 hard negative 증가 때문이며 hit@3는 유지됐다.
 - **hybrid vs dense-only**: 초기 23문항에서 모든 지표가 동일 → dense-only 채택 ([ADR-0012](adr/0012-dense-only-ranking.md))
 - "시간 동기화" 오탐은 top-3에 1건. 2콜 grading으로 답변에서 제외.
-- **생성 품질 eval은 아직 없다.** 1콜/2콜, 말투, 사례 혼입을 측정해야 한다.
+- **답변 eval은 결정적 검사 + 수동 리뷰**다. `eval/answer_questions.json` 10문항으로 source/refusal/must_not/키포인트를 확인한다. LLM judge 자동화는 아직 없다.
 - **리랭커는 보류**: hit@3는 좋지만 top-3 정밀도에 오탐이 있다. 코퍼스가 커지거나 오탐이 늘면 도입한다.
 
 확장·보류 항목과 트리거는 [백로그](backlog.md)에 정리한다.

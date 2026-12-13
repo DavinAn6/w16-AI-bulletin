@@ -26,7 +26,7 @@
 | Embedding | `bge-m3` (1024차원) |
 | 검색 | Dense (코사인) |
 | Tool | MCP 스타일 in-process registry (7개) |
-| Test | pytest (157개) |
+| Test | pytest (163개) |
 
 ## 실행
 
@@ -61,7 +61,7 @@ ollama pull bge-m3
 ## 테스트
 
 ```bash
-.venv/bin/pytest -q     # 157 passed
+.venv/bin/pytest -q     # 163 passed
 ```
 
 테스트마다 임시 SQLite 파일을 쓰고 끝나면 사라진다. 실제 `board.db`는 바뀌지 않는다.
@@ -92,6 +92,7 @@ ai-board-helper/
 │   ├── grade.py           direct/case 분류
 │   ├── answer.py          프롬프트 + 판정 + related/cases
 │   ├── summary.py         제목 명시 글 요약 (scope)
+│   ├── answer_eval.py     답변 eval 결정적 검사
 │   ├── eval.py            임계값 스윕
 │   └── index.py           재인덱싱 CLI
 ├── tools/
@@ -99,8 +100,11 @@ ai-board-helper/
 │   ├── registry.py        검증·실행·호출 로그
 │   ├── handlers.py        tool 구현
 │   └── errors.py          구조화된 ToolError
-├── eval/questions.json    평가 질문 40개 (tune 23 + heldout 17)
+├── eval/
+│   ├── questions.json     검색 평가 40개 (tune 23 + heldout 17)
+│   └── answer_questions.json  답변 평가 10개
 ├── scripts/eval_retrieval.py  검색 평가 CLI
+├── scripts/eval_answer.py     답변 평가 CLI
 ├── scripts/check_docs.py      문서 링크·함수 카탈로그 검사
 ├── scripts/backfill_ai_tags.py  AI 태그 재생성
 ├── seed/
@@ -108,7 +112,7 @@ ai-board-helper/
 │   ├── load.py            날짜 shift + DB 적재
 │   └── posts.json         seed 52개 (검수 완료)
 ├── static/                목록·상세·작성·도우미 (common.js 공용)
-├── tests/                 157개
+├── tests/                 163개
 └── docs/                  설계 · 함수 흐름 · 아키텍처 · ADR · 검증 · 백로그
 ```
 
@@ -244,15 +248,40 @@ post_ai_tags      ← AI 파생 태그. 화면에 표시하지 않고 검색에�
 | 항목 | 결과 |
 |---|---|
 | tune answerable 11 | hit@1 **8**, hit@3 11, 최저 0.624 |
-| held-out answerable 14 | hit@1 **14**, hit@3 14, 최저 0.624 |
+| held-out answerable 15 | hit@1 **15**, hit@3 15, 최저 0.624 |
 | tune related 2 | hit@3 2 |
-| held-out related 1 | hit@3 1 |
+| held-out related 0 | - |
 | tune unrelated 10 | 최고 0.546 |
 | held-out unrelated 2 | 최고 0.472 |
 | threshold 0.55 | tune/held-out 모두 false refusal 0, false answer 0 |
 | 오탐(avoid) | tune 1, held-out 0 |
 
 tune hit@1이 10→8로 떨어진 것은 새 hard negative가 늘었기 때문이고, hit@3는 11/11로 유지됐다. `MIN_SIMILARITY=0.55`는 held-out에서도 오류 0이라 유지한다. dense-only 비교는 **초기 23문항**에서 했다 ([ADR-0012](docs/adr/0012-dense-only-ranking.md)).
+
+### 답변 평가
+
+```bash
+.venv/bin/python scripts/eval_answer.py
+```
+
+`eval/answer_questions.json` 10문항으로 확인한다.
+
+- `sources`가 기대 글인가
+- 무관 질문에 거절했는가
+- 금지 문구가 없는가
+- `must_include` 키포인트가 답변에 있는가
+- 선택된 top-3 청크에 키포인트가 있는가(context recall)
+
+실행 결과:
+
+```text
+cases: 10
+source fail: 0 | refusal fail: 0 | must_not fail: 0
+키포인트 누락(수동 리뷰): 0건
+평균 응답 시간: 7.1s
+```
+
+8B 출력은 비결정적이라 **한 번의 통과가 보장은 아니다.** `must_include` 누락은 스크립트가 `리뷰`로 표시하고, 최종 판단은 사람이 한다.
 
 ## 문서
 
@@ -270,7 +299,7 @@ tune hit@1이 10→8로 떨어진 것은 새 hard negative가 늘었기 때문�
 
 ## 검증 요약
 
-- 테스트 **157개** 통과
+- 테스트 **163개** 통과
 - Tool 7개: 스키마 검증·구조화 에러·호출 로그 테스트 34개
 - AI 태그 6개: 생성·저장·표시 분리·AI 태그 필터·실패 허용
 - `search_posts`: `tag` 필터 (`#OS` → `os`), `days=7` 기간 필터, `include_ai_tags`
@@ -281,14 +310,15 @@ tune hit@1이 10→8로 떨어진 것은 새 hard negative가 늘었기 때문�
 - 제목 명시 요약: `scope=post/comments/all`로 본문·댓글·전체 요약, `sources`는 해당 글
 - 요약 범위 밖 섹션 제거: 댓글 요약 요청에 `[글 요약]`이 섞여도 댓글만 반환
 - 모듈 경계 테스트: `flask`→`app.py`, `sqlite3`→`repo.py`, `openai`→`llm.py`
-- `scripts/check_docs.py`: 깨진 링크 0, 함수 카탈로그 109개 일치
+- `scripts/check_docs.py`: 깨진 링크 0, 함수 카탈로그 116개 일치
 - seed 52개 / 댓글 65개 / 청크 142개
 - 도메인 질문: "문맥 교환 비용" → `mode=answer`, 출처 2개
 - 관련 질문: "O(nlogn) 알고리즘 알려줘" → `mode=partial`, 출처 2개, related 3개
 - 무관 질문: "비트코인 시세" → `mode=insufficient`, 출처 0개
 - "시간 동기화": direct 댓글만 sources, 로그인 장애 계획은 cases로 분리
 - 임계값 미달 질문도 `related` 표시: "O(nlogn)인 알고리즘 뭐가 있어?" → related 3개
-- 검색 평가: tune hit@3 11/11, held-out hit@3 14/14, 0.55에서 오류 0
+- 검색 평가: tune hit@3 11/11, held-out hit@3 15/15, 0.55에서 오류 0
+- 답변 평가 10문항: source/refusal/must_not fail 0, 키포인트 누락 0(1회)
 - hybrid vs dense-only: 초기 23문항에서 모든 지표 동일 → dense-only로 단순화
 
 ## 한계
@@ -296,7 +326,7 @@ tune hit@1이 10→8로 떨어진 것은 새 hard negative가 늘었기 때문�
 - 로컬 8B 모델이라 본문이 짧게 생성됨 → 긴 글 2개는 수동 보강
 - 평가 문항이 40개(tune 23 + held-out 17)라 아직 과대적합 위험이 있음
 - Dense 단일이라 키워드 exact match 이점은 없음. eval 50문항+에서 손실이 보이면 hybrid/리랭커 재검토 ([ADR-0012](docs/adr/0012-dense-only-ranking.md))
-- **생성 품질 eval이 없음** — 1콜/2콜, 말투, 사례 혼입을 자동 측정하지 못함
+- **답변 eval은 결정적 검사 + 수동 리뷰**다. LLM judge 자동화는 아직 없음
 - 2콜 grading은 분류 호출이 추가됨 (`RAG_GRADE=auto`로 로컬에서만 켬)
 - top-3에 오탐이 1건 남음 (리랭커는 백로그)
 - Agent는 아직 없음 (Day 5)

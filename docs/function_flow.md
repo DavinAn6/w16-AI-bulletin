@@ -336,6 +336,16 @@ python scripts/check_docs.py
 | `summary._response(post, answer, scope)` | 글·요약 | RAG 응답 dict | sources=해당 글 |
 | `summary.answer_post_summary(question, chat_fn)` | 질문 | 응답 / None | 제목+요약 의도일 때만 |
 
+### `rag/answer_eval.py`
+
+| 함수 | 입력 | 출력 | 비고 |
+|---|---|---|---|
+| `answer_eval._titles(items)` | 결과 목록 | 제목 목록 | — |
+| `answer_eval.check_source(case, result)` | 케이스·응답 | bool / None | 출처·related 비교 |
+| `answer_eval.check_refusal(case, result)` | 케이스·응답 | bool | 무관/관련/답변 |
+| `answer_eval.count_phrases(text, phrases)` | 텍스트·문구 | `(hit, total, missing)` | substring |
+| `answer_eval.evaluate_case(case, result, contexts)` | 케이스·응답 | 검사 dict | 리뷰 필요 여부 |
+
 `ToolError(code, message, details)`는 `tools/errors.py`에 있다. registry가 이 예외를 `{ok:false, error}`로 바꾼다.
 
 ### `seed/`
@@ -361,6 +371,8 @@ python scripts/check_docs.py
 | `eval_retrieval.main()` (`scripts/`) | — | stdout | `retriever.search`, `sweep` |
 | `check_docs.main()` (`scripts/`) | — | stdout, exit 1 | `defined_functions`, `catalog_entries`, `compare`, `link_problems`, `check` |
 | `backfill_ai_tags.main()` (`scripts/`) | — | stdout | `repo.init_db`, `repo.list_post_ids`, `autotag.generate` |
+| `eval_answer.main()` (`scripts/`) | — | stdout | `answer.answer_question`, `retriever.search`, `answer_eval.evaluate_case` |
+| `eval_answer._mark(value)` | bool/None | `OK`/`FAIL`/`-` | 표 출력 |
 
 ### 검사 도구
 

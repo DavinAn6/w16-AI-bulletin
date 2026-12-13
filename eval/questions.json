@@ -201,7 +201,7 @@
   },
   {
     "question": "RAG 검색 평가를 처음 하는데 뭘 봐야 해?",
-    "label": "related",
+    "label": "answerable",
     "expected": "RAG 검색 평가를 어떻게 해야 할까",
     "split": "heldout"
   },
