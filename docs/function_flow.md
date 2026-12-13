@@ -36,6 +36,7 @@
 | `rag/index.py` | 재인덱싱 CLI(`--all`/`--missing`/`--post`) |
 | `tools/definitions.py` | `TOOLS` 스키마·handler 연결(SEARCH/WRITING/REPORT) |
 | `tools/registry.py` | tool 검증·실행·구조화 에러·호출 로그 |
+| `tools/mcp.py` | MCP JSON-RPC adapter (`initialize`/`tools/list`/`tools/call`) |
 | `tools/handlers.py` | search/get/duplicate/title/tags/weekly/summary 구현 |
 | `tools/errors.py` | `ToolError` |
 | `tools/__init__.py` | tool 패키지 표시 |
@@ -204,6 +205,24 @@ app.api_run_tool(name)
    ← 200 {ok:true,result} | 400/404/502 {ok:false,error}
 ```
 
+### MCP `POST /mcp`
+
+```text
+app.mcp_endpoint()
+├─ JSON parse 실패 → 400 {-32700}
+├─ mcp.handle(payload)
+│  ├─ initialize → protocolVersion/capabilities/serverInfo
+│  ├─ tools/list → registry.list_tools()
+│  ├─ tools/call → registry.run(name, arguments)
+│  │  ├─ content: JSON text
+│  │  ├─ structuredContent: {ok, tool, result|error}
+│  │  └─ isError: not ok
+│  ├─ notification → None (204)
+│  ├─ unknown method → -32601
+│  └─ invalid params/unknown tool → -32602
+└─ 200 JSON-RPC / 204 notification
+```
+
 ### Tool 로그 `GET /api/tools/logs`
 
 ```text
@@ -282,6 +301,7 @@ python scripts/check_docs.py
 | `app.api_list_tools()` | — | 200 tool 목록 | `registry.list_tools` |
 | `app.api_tool_logs()` | — | 200 호출 로그 | `registry.call_log` |
 | `app.api_run_tool(name)` | 경로·JSON | 200 / 400·404·502 | `registry.run` |
+| `app.mcp_endpoint()` | JSON-RPC | 200 / 204 / 400 | `mcp.handle`, `POST /mcp` |
 | `app.api_rag_ask()` | JSON | 200 답변 / 400·502 | `answer.answer_question` |
 | `app.api_agent_run()` | JSON | 501 (Day 5) | — |
 | `app.main()` | — | 서버 실행 | `repo.init_db`, `app.run(5001)` |
@@ -383,6 +403,11 @@ python scripts/check_docs.py
 | `registry.run(name, arguments)` | 이름·인자 | `{ok, tool, result\|error}` | 검증·실행·로그 |
 | `registry.call_log()` | — | 호출 목록 | 복사본 |
 | `registry.clear_call_log()` | — | — | 테스트용 |
+| `mcp.list_tools()` | — | `{tools: [...]}` | MCP `tools/list` |
+| `mcp.call_tool(name, arguments)` | 이름·인자 | CallToolResult | `content`+`structuredContent`+`isError` |
+| `mcp._result(request_id, result)` | id·결과 | JSON-RPC 응답 | 성공 |
+| `mcp._error(request_id, code, message, data)` | id·코드 | JSON-RPC 에러 | 실패 |
+| `mcp.handle(payload)` | JSON-RPC 요청 | 응답 / None | initialize·tools/list·tools/call |
 | `handlers._candidate(result)` | 검색 결과 | 요약 dict | snippet 160자 |
 | `handlers.search_posts(args)` | query·keyword·tag·days·include_ai_tags·limit | 결과 목록 | `retriever.search` |
 | `handlers.get_post(args)` | post_id | 글+댓글 | 없으면 `POST_NOT_FOUND` |

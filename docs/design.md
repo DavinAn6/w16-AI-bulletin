@@ -23,7 +23,7 @@
 | 검색 | Dense 단일 (코사인) | [0012](adr/0012-dense-only-ranking.md) |
 | 답변 말투 | 1인칭 계획 귀속 | [0010](adr/0010-answer-voice-attribution.md) |
 | 참고 역할 | direct/case 분류 후 direct만 답변 | [0011](adr/0011-direct-case-grading.md) |
-| Tool | MCP 스타일 in-process registry | [0013](adr/0013-mcp-tool-registry.md) |
+| Tool | in-process registry + MCP adapter | [0013](adr/0013-mcp-tool-registry.md), [0019](adr/0019-mcp-adapter.md) |
 | Tool 검증 | custom validator (JSON Schema 부분집합) | [0018](adr/0018-custom-tool-validation.md) |
 | 글 요약 | 제목 명시 시 본문/댓글/전체 | [0014](adr/0014-named-post-summary.md) |
 | AI 태그 | 표시 태그와 분리한 파생 테이블 | [0015](adr/0015-ai-tags-derived.md) |
@@ -71,7 +71,7 @@ scripts/backfill_ai_tags.py  AI 태그 재생성
 seed/generate.py       LLM으로 seed 생성
 seed/load.py           날짜 shift + 적재
 static/                목록·상세·작성·도우미 (common.js 공용)
-tests/                 177개
+tests/                 192개
 docs/                  설계 · 함수 흐름 · 아키텍처 · ADR · 검증 · 백로그
 ```
 
@@ -105,6 +105,7 @@ post_ai_tags(post_id, tag, model, created_at)
 | GET | `/api/tools` | tool 목록·스키마 | 완료 |
 | POST | `/api/tools/<name>` | tool 실행 | 완료 |
 | GET | `/api/tools/logs` | 최근 호출 로그 | 완료 |
+| POST | `/mcp` | MCP JSON-RPC (`tools/list`·`tools/call`) | 완료 |
 | POST | `/api/agent/run` | Agent 실행 | Day 5 |
 
 `/api/rag/ask` 응답:
@@ -171,6 +172,7 @@ post_ai_tags(post_id, tag, model, created_at)
 - 응답: `{ok:true, tool, result}` 또는 `{ok:false, tool, error:{code,message,details}}`
 - 에러 코드: `UNKNOWN_TOOL`, `INVALID_ARGUMENTS`, `POST_NOT_FOUND`, `LLM_BAD_OUTPUT`, `TOOL_FAILED`
 - 로그: deque(100) + stdout, `GET /api/tools/logs`
+- MCP 경계: `tools/mcp.py`가 JSON-RPC `initialize`/`tools/list`/`tools/call`을 처리하고, core 응답을 `content`+`structuredContent`+`isError`로 변환 ([ADR-0019](adr/0019-mcp-adapter.md))
 - `search_posts`: `keyword`·`tag`·`days`가 있으면 검색 전에 해당 조건으로 청크를 제한. `include_ai_tags=true`면 AI 태그도 필터에 포함
 - `search_posts`와 `detect_duplicate`는 분리 유지. 설명에 "중복 판정 아님/일반 검색 아님"을 명시해 Agent 선택을 돕는다.
 - 게시글 상세의 AI 요약 버튼은 `summarize_thread(post_id, scope="all")`을 호출한다.

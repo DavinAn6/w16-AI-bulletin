@@ -40,6 +40,7 @@
 | 아웃박스 패턴 | 큐 도입 시 이벤트 유실 위험 | 큐와 함께 도입 | [ADR-0004](adr/0004-sync-indexing-separate-transaction.md) |
 | 배치 임베딩 | 인덱싱 처리량 | 지금은 글 1개씩 | [ADR-0004](adr/0004-sync-indexing-separate-transaction.md) |
 | 무중단 인덱스 swap | 재인덱싱 다운타임 | 현재 전체 4.4초 | [ADR-0005](adr/0005-reindex-on-model-change.md) |
+| MCP transport 보강 | 외부 MCP 클라이언트/stdio·SSE 필요 | 현재 HTTP JSON-RPC adapter만 | [ADR-0019](adr/0019-mcp-adapter.md) |
 | 댓글 페이지네이션 | 댓글 수백 개 | 현재 전부 로드 | — |
 | 스트리밍 응답 | 체감 지연 | 현재 완성 후 반환 | — |
 | 세션/대화 기록 | 멀티턴 UI | 현재 단발 질문 | — |
@@ -71,7 +72,8 @@
 - Day 3 추가: WAL, 3단계 판정
 - Day 3 정리: 하이브리드(Dense+BM25+RRF) → Dense 단일 ([ADR-0012](adr/0012-dense-only-ranking.md))
 - Day 3 보강: 청크 패키징 A/B → MMR 기본 ([ADR-0017](adr/0017-mmr-default.md))
-- Day 4: MCP 스타일 tool 7개 + 검증·구조화 에러·호출 로그 ([ADR-0013](adr/0013-mcp-tool-registry.md))
+- Day 4: in-process registry tool 7개 + 검증·구조화 에러·호출 로그 ([ADR-0013](adr/0013-mcp-tool-registry.md))
 - Day 4 보강: AI 태그 파생 테이블 `post_ai_tags` ([ADR-0015](adr/0015-ai-tags-derived.md))
 - Day 4 보강: 입력 검증은 custom validator 유지 ([ADR-0018](adr/0018-custom-tool-validation.md))
+- Day 4 보강: MCP JSON-RPC adapter + `POST /mcp` ([ADR-0019](adr/0019-mcp-adapter.md))
 - Day 3 추가: 2콜 direct/case grading (`RAG_GRADE`)

@@ -183,6 +183,16 @@
 - [ADR-0018](adr/0018-custom-tool-validation.md)
 - 테스트 **177개 통과**, 문서 검사 124개 OK
 
+### Day 4 설계 6번: MCP adapter (2026-12-13)
+
+- core `registry.run()`의 `{ok, tool, result|error}`는 유지
+- `tools/mcp.py`가 JSON-RPC `initialize`, `tools/list`, `tools/call` 처리
+- `POST /mcp`: parse error 400(`-32700`), notification 204, unknown method `-32601`, unknown tool/params `-32602`
+- `tools/call` 결과: `content`(JSON text) + `structuredContent`(core 그대로) + `isError`
+- `tests/test_mcp.py` 10개 + `tests/test_mcp_api.py` 5개 = 15개
+- 전체 **192개 통과**, 문서 검사 **130개 OK**
+- [ADR-0019](adr/0019-mcp-adapter.md)
+
 ### AI 태그 파생 데이터 (2026-12-12)
 
 - `posts.tags`는 작성자 표시용으로 그대로 유지

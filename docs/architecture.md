@@ -24,6 +24,8 @@ flowchart LR
   AT --> TR
   AT --> R
   F --> TR[tools/registry.py]
+  M[MCP 클라이언트] -->|JSON-RPC POST /mcp| MC[tools/mcp.py]
+  MC --> TR
   TR --> DF[tools/definitions.py]
   DF --> TH[tools/handlers.py]
   TH --> T
@@ -45,6 +47,7 @@ flowchart LR
 - 특정 글 요약(본문/댓글/전체)은 `rag/summary.py`가 담당한다.
 - 청크 패키징(window)은 `rag/packaging.py`가 담당한다.
 - Tool 스키마는 `tools/definitions.py`, 검증·실행은 `tools/registry.py`, 구현은 `tools/handlers.py`에 둔다.
+- MCP 경계는 `tools/mcp.py` adapter가 맡는다. core `registry.run()`은 `{ok, result|error}`를 유지하고, adapter가 MCP `CallToolResult`로 변환한다.
 
 ## 인덱싱 흐름 (Day 2)
 
@@ -117,6 +120,23 @@ sequenceDiagram
   H-->>R: result
   R->>R: _log_call (deque + stdout)
   R-->>A: {ok:true, result} / {ok:false, error}
+```
+
+## MCP 호출 흐름 (Day 4)
+
+```mermaid
+sequenceDiagram
+  participant C as MCP 클라이언트
+  participant M as tools.mcp
+  participant R as tools.registry
+  participant H as tools.handlers
+
+  C->>M: POST /mcp tools/call
+  M->>R: run(name, arguments)
+  R->>H: handler(args)
+  H-->>R: result / ToolError
+  R-->>M: {ok, tool, result|error}
+  M-->>C: {content, structuredContent, isError}
 ```
 
 ## 데이터 모델

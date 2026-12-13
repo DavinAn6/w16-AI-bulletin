@@ -25,8 +25,8 @@
 | LLM | Ollama `qwen3:8b` (개발) / Gemini (전환 가능) |
 | Embedding | `bge-m3` (1024차원) |
 | 검색 | Dense (코사인) |
-| Tool | MCP 스타일 in-process registry (7개) |
-| Test | pytest (177개) |
+| Tool | in-process registry + MCP adapter (7개) |
+| Test | pytest (192개) |
 
 ## 실행
 
@@ -61,7 +61,7 @@ ollama pull bge-m3
 ## 테스트
 
 ```bash
-.venv/bin/pytest -q     # 177 passed
+.venv/bin/pytest -q     # 192 passed
 ```
 
 테스트마다 임시 SQLite 파일을 쓰고 끝나면 사라진다. 실제 `board.db`는 바뀌지 않는다.
@@ -99,6 +99,7 @@ ai-board-helper/
 ├── tools/
 │   ├── definitions.py     tool 스키마·handler 연결
 │   ├── registry.py        검증·실행·호출 로그
+│   ├── mcp.py             MCP JSON-RPC adapter
 │   ├── handlers.py        tool 구현
 │   └── errors.py          구조화된 ToolError
 ├── eval/
@@ -113,7 +114,7 @@ ai-board-helper/
 │   ├── load.py            날짜 shift + DB 적재
 │   └── posts.json         seed 54개 (검수 완료)
 ├── static/                목록·상세·작성·도우미 (common.js 공용)
-├── tests/                 177개
+├── tests/                 192개
 └── docs/                  설계 · 함수 흐름 · 아키텍처 · ADR · 검증 · 백로그
 ```
 
@@ -129,6 +130,7 @@ ai-board-helper/
 | GET | `/api/tools` | tool 목록·inputSchema | ✅ |
 | POST | `/api/tools/<name>` | tool 실행 | ✅ |
 | GET | `/api/tools/logs` | 최근 호출 로그 | ✅ |
+| POST | `/mcp` | MCP JSON-RPC (`tools/list`·`tools/call`) | ✅ |
 | POST | `/api/agent/run` | Agent 실행 | ⏳ Day 5 |
 
 `/api/rag/ask` 응답:
@@ -195,7 +197,7 @@ seed 54개는 **LLM 생성 + 수동 보강 후 검수**했고, load 시 **가장
 
 ## Tool 구현 (Day 4)
 
-`tools/definitions.py`가 tool 스키마를, `tools/registry.py`가 검증·실행·로그를 맡는다. Agent는 registry를 직접 호출한다.
+`tools/definitions.py`가 tool 스키마를, `tools/registry.py`가 검증·실행·로그를 맡는다. Agent는 registry를 직접 호출한다. `tools/mcp.py`는 core를 바꾸지 않고 MCP 경계만 제공한다.
 
 | Tool | 입력 | 출력 |
 |---|---|---|
@@ -225,6 +227,28 @@ curl -X POST http://localhost:5001/api/tools/search_posts \
 ```json
 {"ok": true, "tool": "search_posts", "result": {"count": 3, "results": []}}
 {"ok": false, "tool": "search_posts", "error": {"code": "INVALID_ARGUMENTS", "message": "query 값이 필요합니다.", "details": {"field": "query", "reason": "required"}}}
+```
+
+### MCP adapter
+
+`POST /mcp`는 JSON-RPC 2.0으로 `initialize`, `tools/list`, `tools/call`을 받는다. core `registry.run()`은 `{ok, tool, result|error}`를 그대로 유지하고, adapter가 MCP `CallToolResult`로 변환한다.
+
+```json
+{
+  "content": [{"type": "text", "text": "{\"ok\": true, ...}"}],
+  "structuredContent": {"ok": true, "tool": "search_posts", "result": {...}},
+  "isError": false
+}
+```
+
+- `structuredContent`에 core의 구조화 에러 코드를 보존한다.
+- 알 수 없는 tool·인자는 JSON-RPC `-32602`, 알 수 없는 메서드는 `-32601`.
+- 현재 transport는 HTTP JSON-RPC다. Streamable HTTP/SSE·stdio·세션·인증은 범위 밖 ([ADR-0019](docs/adr/0019-mcp-adapter.md)).
+
+```bash
+curl -X POST http://localhost:5001/mcp \
+  -H 'Content-Type: application/json' \
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'
 ```
 
 ## AI 태그 (Day 4 보강)
@@ -329,14 +353,14 @@ source fail: 0 | refusal fail: 0 | must_not fail: 0
 | [설계](docs/design.md) | 현재 기준 요약 (범위·구조·API·계획) |
 | [함수 흐름](docs/function_flow.md) | 요청·배치별 호출 순서와 함수 카탈로그 |
 | [아키텍처](docs/architecture.md) | Mermaid 다이어그램 |
-| [ADR](docs/adr/) | 결정의 정본 18개 (대체 포함, 대안·트레이드오프) |
+| [ADR](docs/adr/) | 결정의 정본 19개 (대체 포함, 대안·트레이드오프) |
 | [용어집](GLOSSARY.md) | 같은 것을 같은 단어로 |
 | [검증 기록](docs/verification.md) | 날짜별 테스트·수치 |
 | [백로그](docs/backlog.md) | 조건이 되면 할 일과 비범위 |
 
 ## 검증 요약
 
-- 테스트 **177개** 통과
+- 테스트 **192개** 통과
 - Tool 7개: 스키마 검증·구조화 에러·호출 로그 테스트 34개
 - AI 태그 6개: 생성·저장·표시 분리·AI 태그 필터·실패 허용
 - `search_posts`: `tag` 필터 (`#OS` → `os`), `days=7` 기간 필터, `include_ai_tags`
@@ -347,7 +371,7 @@ source fail: 0 | refusal fail: 0 | must_not fail: 0
 - 제목 명시 요약: `scope=post/comments/all`로 본문·댓글·전체 요약, `sources`는 해당 글
 - 요약 범위 밖 섹션 제거: 댓글 요약 요청에 `[글 요약]`이 섞여도 댓글만 반환
 - 모듈 경계 테스트: `flask`→`app.py`, `sqlite3`→`repo.py`, `openai`→`llm.py`
-- `scripts/check_docs.py`: 깨진 링크 0, 함수 카탈로그 124개 일치
+- `scripts/check_docs.py`: 깨진 링크 0, 함수 카탈로그 130개 일치
 - seed 54개 / 댓글 69개 / 청크 164개
 - 도메인 질문: "문맥 교환 비용" → `mode=answer`, 출처 2개
 - 관련 질문: "O(nlogn) 알고리즘 알려줘" → `mode=partial`, 출처 2개, related 3개
@@ -370,7 +394,7 @@ source fail: 0 | refusal fail: 0 | must_not fail: 0
 - 2콜 grading은 분류 호출이 추가됨 (`RAG_GRADE=auto`로 로컬에서만 켬)
 - top-3에 오탐이 1건 남음 (리랭커는 백로그)
 - Agent는 아직 없음 (Day 5)
-- Tool은 프로세스 안 registry라 실제 MCP 서버가 아님. 외부 클라이언트가 필요해지면 SDK로 감싼다
+- Tool core는 in-process registry이고, MCP 경계는 HTTP JSON-RPC adapter다. Streamable HTTP/SSE·stdio·세션·인증은 아직 없다
 - 호출 로그는 메모리(deque 100)라 재시작하면 사라짐
 - `suggest_title`·`suggest_tags`는 LLM 출력 품질에 의존하고, `detect_duplicate`의 0.80은 경고 기준임
 - `search_posts.days`는 **글 작성일** 기준이다. 댓글 작성일 기준 검색은 별도 기능

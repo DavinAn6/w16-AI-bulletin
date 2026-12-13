@@ -6,7 +6,7 @@ import autotag
 import config
 import repo
 from rag import answer, indexer
-from tools import registry
+from tools import mcp, registry
 
 STATIC_DIR = Path(__file__).parent / "static"
 
@@ -136,6 +136,27 @@ def api_run_tool(name):
         "POST_NOT_FOUND": 404,
     }.get(result["error"]["code"], 502)
     return jsonify(result), status
+
+
+@app.post("/mcp")
+def mcp_endpoint():
+    payload = request.get_json(silent=True)
+    if payload is None:
+        return (
+            jsonify(
+                {
+                    "jsonrpc": "2.0",
+                    "id": None,
+                    "error": {"code": -32700, "message": "Parse error"},
+                }
+            ),
+            400,
+        )
+
+    response = mcp.handle(payload)
+    if response is None:
+        return "", 204
+    return jsonify(response)
 
 
 @app.post("/api/rag/ask")
