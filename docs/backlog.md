@@ -73,4 +73,5 @@
 - Day 3 보강: 청크 패키징 A/B → MMR 기본 ([ADR-0017](adr/0017-mmr-default.md))
 - Day 4: MCP 스타일 tool 7개 + 검증·구조화 에러·호출 로그 ([ADR-0013](adr/0013-mcp-tool-registry.md))
 - Day 4 보강: AI 태그 파생 테이블 `post_ai_tags` ([ADR-0015](adr/0015-ai-tags-derived.md))
+- Day 4 보강: 입력 검증은 custom validator 유지 ([ADR-0018](adr/0018-custom-tool-validation.md))
 - Day 3 추가: 2콜 direct/case grading (`RAG_GRADE`)

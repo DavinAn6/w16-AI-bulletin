@@ -173,6 +173,16 @@
 - 테스트 **157개 통과** (tool 34개)
 - 문서 검사 109개 OK
 
+### Day 4 설계 5번: 입력 검증 방식 (2026-12-13)
+
+- Tool 7개의 인자가 모두 평면이라 custom validator를 유지
+- `tools/definitions.py`의 JSON Schema 부분집합 + `tools/registry.py`의 `validate_arguments()`
+- 에러는 `INVALID_ARGUMENTS` + 한국어 메시지 + `{field, reason}`
+- 대안 `jsonschema`/Pydantic은 표준성·스키마 생성 장점이 있지만, 에러 매핑과 의존성이 추가됨
+- 트리거: 중첩 객체·배열·`format` 필요, tool 수 증가, 스키마 drift
+- [ADR-0018](adr/0018-custom-tool-validation.md)
+- 테스트 **177개 통과**, 문서 검사 124개 OK
+
 ### AI 태그 파생 데이터 (2026-12-12)
 
 - `posts.tags`는 작성자 표시용으로 그대로 유지

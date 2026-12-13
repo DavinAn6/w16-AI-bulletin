@@ -24,6 +24,7 @@
 | 답변 말투 | 1인칭 계획 귀속 | [0010](adr/0010-answer-voice-attribution.md) |
 | 참고 역할 | direct/case 분류 후 direct만 답변 | [0011](adr/0011-direct-case-grading.md) |
 | Tool | MCP 스타일 in-process registry | [0013](adr/0013-mcp-tool-registry.md) |
+| Tool 검증 | custom validator (JSON Schema 부분집합) | [0018](adr/0018-custom-tool-validation.md) |
 | 글 요약 | 제목 명시 시 본문/댓글/전체 | [0014](adr/0014-named-post-summary.md) |
 | AI 태그 | 표시 태그와 분리한 파생 테이블 | [0015](adr/0015-ai-tags-derived.md) |
 | 청크 선택 | MMR (λ=0.7, 후보 10) | [0017](adr/0017-mmr-default.md) |
@@ -166,7 +167,7 @@ post_ai_tags(post_id, tag, model, created_at)
 
 - 7개: `search_posts`, `get_post`, `detect_duplicate`, `suggest_title`, `suggest_tags`, `weekly_report`, `summarize_thread`
 - 정의: `name`, `description`, `inputSchema` (JSON Schema 부분집합)
-- 검증: 필수·타입·문자열 길이·정수 범위·알 수 없는 인자
+- 검증: 필수·타입·문자열 길이·정수 범위·알 수 없는 인자 ([ADR-0018](adr/0018-custom-tool-validation.md))
 - 응답: `{ok:true, tool, result}` 또는 `{ok:false, tool, error:{code,message,details}}`
 - 에러 코드: `UNKNOWN_TOOL`, `INVALID_ARGUMENTS`, `POST_NOT_FOUND`, `LLM_BAD_OUTPUT`, `TOOL_FAILED`
 - 로그: deque(100) + stdout, `GET /api/tools/logs`
