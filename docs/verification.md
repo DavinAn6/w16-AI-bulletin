@@ -369,6 +369,14 @@
 - [ADR-0034](adr/0034-day5-agent-log-context.md)
 - 테스트 변경 없음, 전체 **253개 통과**, 문서 **153개 OK**
 
+### Assistant 중복 요청 가드 (2026-12-14)
+
+- Enter keydown이 `button.disabled`를 우회해 요청이 2개 갈 수 있던 문제
+- `inFlight` guard + input/button disable + `e.isComposing` 확인
+- 늦게 도착한 응답이 이전 응답을 덮어쓰는 현상 방지
+- `test_assistant_page_guards_duplicate_requests` 추가
+- 전체 **254개 통과**, 문서 **153개 OK**
+
 ### AI 태그 파생 데이터 (2026-12-12)
 
 - `posts.tags`는 작성자 표시용으로 그대로 유지

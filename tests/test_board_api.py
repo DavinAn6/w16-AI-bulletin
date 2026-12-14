@@ -116,3 +116,12 @@ def test_static_pages_render(client):
     post_html = client.get("/post.html").get_data(as_text=True)
     assert "/api/tools/summarize_thread" in post_html
     assert "Day 3에 연결됩니다" not in post_html
+
+
+def test_assistant_page_guards_duplicate_requests(client):
+    html = client.get("/assistant.html").get_data(as_text=True)
+
+    assert "let inFlight = false;" in html
+    assert "if (inFlight) return;" in html
+    assert "!e.isComposing" in html
+    assert "inFlight = false;" in html

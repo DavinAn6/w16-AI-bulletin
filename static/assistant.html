@@ -50,8 +50,13 @@
         </div>`).join('');
     }
 
+    let inFlight = false;
+
     async function ask() {
-      const question = document.getElementById('q').value.trim();
+      if (inFlight) return;
+
+      const input = document.getElementById('q');
+      const question = input.value.trim();
       if (!question) return;
 
       const out = document.getElementById('out');
@@ -59,6 +64,8 @@
       const relatedEl = document.getElementById('related');
       const button = document.getElementById('ask');
 
+      inFlight = true;
+      input.disabled = true;
       button.disabled = true;
       out.innerHTML = '<p class="empty">생각 중…</p>';
       sourcesEl.className = 'sources empty';
@@ -87,14 +94,18 @@
 
         renderList(sourcesEl, sources, '근거', '답변에 사용된 근거가 없습니다.');
         renderList(relatedEl, related, '참고', '참고 게시글이 없습니다.');
+      } catch (err) {
+        out.innerHTML = '<div class="answer">답변 생성에 실패했습니다.</div>';
       } finally {
+        inFlight = false;
+        input.disabled = false;
         button.disabled = false;
       }
     }
 
     document.getElementById('ask').onclick = ask;
     document.getElementById('q').addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') ask();
+      if (e.key === 'Enter' && !e.isComposing) ask();
     });
   </script>
 </body>
