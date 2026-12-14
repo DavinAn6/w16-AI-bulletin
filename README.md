@@ -468,6 +468,7 @@ source fail: 0 | refusal fail: 0 | must_not fail: 0
 | [ADR](docs/adr/) | 결정의 정본 37개 (대체 포함, 대안·트레이드오프) |
 | [용어집](GLOSSARY.md) | 같은 것을 같은 단어로 |
 | [검증 기록](docs/verification.md) | 날짜별 테스트·수치 |
+| [Day 4–5 결정 정리](docs/day4-day5-decisions.md) | 팀 공유용 결정·고민·트레이드오프 |
 | [Day 5 설계 메모](docs/plans/day5-agent-design.md) | Agent 설계 결정과 남은 작업 |
 | [백로그](docs/backlog.md) | 조건이 되면 할 일과 비범위 |
 
