@@ -47,6 +47,8 @@
 | 전체 messages 예산 | Agent 실행이 길어짐 | tool별 제한만 있고 전체 context 제한은 Day 5 | [ADR-0022](adr/0022-agent-context-limit.md) |
 | duplicate eval 확장 | 라벨 45쌍은 작음 | threshold 재측정 | [ADR-0023](adr/0023-duplicate-levels.md) |
 | 태그 품질 eval | fallback/LLM 태그 품질 검증 필요 | 지금은 수동 확인 | [ADR-0024](adr/0024-suggest-tags-fallback.md) |
+| HTTP 인증/token | 외부 MCP/원격 배포 필요 | localhost 전제, 인증 없음 | [ADR-0026](adr/0026-http-localhost-only.md) |
+| 배포용 debug off | 외부 노출 | 현재 localhost `debug=True` | [ADR-0026](adr/0026-http-localhost-only.md) |
 | LLM_FAILED 분리 | Day 5 재시도에서 upstream/내부 오류 구분 필요 | 현재 `TOOL_FAILED` 500에 포함 | — |
 | 댓글 페이지네이션 | 댓글 수백 개 | 현재 전부 로드 | — |
 | 스트리밍 응답 | 체감 지연 | 현재 완성 후 반환 | — |
@@ -89,4 +91,5 @@
 - Day 4 보강: duplicate 45쌍 eval + threshold sweep (`eval/duplicate_pairs.json`)
 - Day 4 보강: `detect_duplicate` 3단계(0.80/0.70) + 후보 항상 반환 ([ADR-0023](adr/0023-duplicate-levels.md))
 - Day 4 보강: `suggest_tags` LLM + 기존 태그 fallback, autotag 재사용 ([ADR-0024](adr/0024-suggest-tags-fallback.md))
+- Day 4 보강: HTTP tool/MCP localhost 전제 문서화 ([ADR-0026](adr/0026-http-localhost-only.md))
 - Day 3 추가: 2콜 direct/case grading (`RAG_GRADE`)

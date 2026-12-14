@@ -408,7 +408,7 @@ source fail: 0 | refusal fail: 0 | must_not fail: 0
 | [설계](docs/design.md) | 현재 기준 요약 (범위·구조·API·계획) |
 | [함수 흐름](docs/function_flow.md) | 요청·배치별 호출 순서와 함수 카탈로그 |
 | [아키텍처](docs/architecture.md) | Mermaid 다이어그램 |
-| [ADR](docs/adr/) | 결정의 정본 25개 (대체 포함, 대안·트레이드오프) |
+| [ADR](docs/adr/) | 결정의 정본 26개 (대체 포함, 대안·트레이드오프) |
 | [용어집](GLOSSARY.md) | 같은 것을 같은 단어로 |
 | [검증 기록](docs/verification.md) | 날짜별 테스트·수치 |
 | [백로그](docs/backlog.md) | 조건이 되면 할 일과 비범위 |
@@ -454,6 +454,7 @@ source fail: 0 | refusal fail: 0 | must_not fail: 0
 - `LOG_VERBOSE=1`은 원문 preview를 남기므로 로컬 디버깅에서만 사용
 - `suggest_title`·`suggest_tags`는 LLM 출력 품질에 의존한다. `suggest_tags` fallback은 문자 그대로 등장하는 기존 태그만 잡고, `detect_duplicate`의 0.80/0.70은 45쌍 eval로 정한 경고 기준임
 - 한영 태그 alias는 없다. `임베딩`과 `embedding`, `운영체제`와 `os`는 서로 다른 태그다
+- `/api/tools*`, `/mcp`, `/api/agent/run`은 **localhost 전제**이며 인증이 없다. 외부 노출 시 reverse proxy 인증·HTTPS·`debug=False`가 필요하다 ([ADR-0026](docs/adr/0026-http-localhost-only.md))
 - `search_posts.days`는 **글 작성일** 기준이며 최근 N일(24시간×N)이다. 달력상 “어제”와 댓글 작성일 기준 검색은 별도 기능
 - `search_posts`의 query 없는 browse 모드는 최신순이고 `score=null`이다. `offset` 페이지네이션은 아직 없다
 - `weekly_report`의 `days=7`은 **최근 7일**이지 월~일 달력 주가 아님

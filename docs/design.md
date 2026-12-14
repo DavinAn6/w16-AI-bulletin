@@ -30,6 +30,7 @@
 | 중복 판정 | duplicate/similar/none 3단계 (0.80/0.70) | [0023](adr/0023-duplicate-levels.md) |
 | 태그 제안 | LLM + 기존 태그 fallback | [0024](adr/0024-suggest-tags-fallback.md) |
 | 태그 정규화 | normalize_tags 유지, alias 보류 | [0025](adr/0025-tag-normalization-alias.md) |
+| HTTP 노출 | localhost 전제, 인증 보류 | [0026](adr/0026-http-localhost-only.md) |
 | 글 요약 | 제목 명시 시 본문/댓글/전체 | [0014](adr/0014-named-post-summary.md) |
 | AI 태그 | 표시 태그와 분리한 파생 테이블 | [0015](adr/0015-ai-tags-derived.md) |
 | 청크 선택 | MMR (λ=0.7, 후보 10) | [0017](adr/0017-mmr-default.md) |
@@ -186,6 +187,7 @@ post_ai_tags(post_id, tag, model, created_at)
 - `search_posts`: `query`가 있으면 Dense 의미 검색, 없으면 `tag`·`days`·`keyword` 중 최소 하나로 최신순 조회 (`score=null`)
 - `search_posts` 검색 모드: `keyword`·`tag`·`days`가 있으면 검색 전에 해당 조건으로 청크를 제한. `include_ai_tags=true`면 AI 태그도 필터에 포함
 - `get_post`: 본문+댓글 full. Agent context 제한은 `agent/context.py`가 LLM messages에 넣기 전에 적용 ([ADR-0022](adr/0022-agent-context-limit.md))
+- `/api/tools*`, `/mcp`, `/api/agent/run`은 localhost 전제이며 인증이 없다. 외부 노출 시 reverse proxy 인증·HTTPS·`debug=False`가 필요하다 ([ADR-0026](adr/0026-http-localhost-only.md))
 - `search_posts`와 `detect_duplicate`는 분리 유지. 설명에 "중복 판정 아님/일반 검색 아님"을 명시해 Agent 선택을 돕는다.
 - 게시글 상세의 AI 요약 버튼은 `summarize_thread(post_id, scope="all")`을 호출한다.
 - `detect_duplicate`: `duplicate`(>=0.80)·`similar`(0.70~0.80)·`none`(<0.70) 3단계. `candidates`는 항상 반환 ([ADR-0023](adr/0023-duplicate-levels.md))

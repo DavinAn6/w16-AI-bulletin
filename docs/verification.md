@@ -276,6 +276,15 @@
 - 테스트 변경 없음, 전체 **223개 통과**, 문서 **153개 OK**
 - [ADR-0025](adr/0025-tag-normalization-alias.md)
 
+### Day 4 설계 14번: HTTP 노출 (2026-12-14)
+
+- `/api/tools*`, `/mcp`, `/api/agent/run`은 localhost 전제, 인증 없음
+- Flask 기본 바인딩 127.0.0.1, `debug=True`는 로컬 개발 전용
+- 외부 MCP/원격 배포 시 reverse proxy 인증·HTTPS·optional token·`debug=False` 필요
+- optional bearer token과 OAuth는 이번 범위에서 보류
+- 테스트 변경 없음, 전체 **223개 통과**, 문서 **153개 OK**
+- [ADR-0026](adr/0026-http-localhost-only.md)
+
 ### AI 태그 파생 데이터 (2026-12-12)
 
 - `posts.tags`는 작성자 표시용으로 그대로 유지
