@@ -45,6 +45,8 @@
 
 **열린 결정**: tool 선택 전에 규칙/임베딩 기반 후보 축소를 둘지.
 
+**향후 router seam**: 지금은 단일 모델·tool 7개라 별도 classifier/router를 두지 않는다. 나중에 모델 라우팅 표/eval이 생기면 `RouteDecision {intent, tool_hint, model, reason}` 경계에 classifier/router를 끼울 수 있게 한다. classifier를 지금 추가하지 않는다.
+
 ## 3. 루프와 종료
 
 - `MAX_STEPS=5`
