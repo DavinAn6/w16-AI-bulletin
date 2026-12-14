@@ -51,6 +51,7 @@ flowchart LR
 - Tool 스키마는 `tools/definitions.py`, 검증·실행은 `tools/registry.py`, 구현은 `tools/handlers.py`에 둔다.
 - MCP 경계는 `tools/mcp.py` adapter가 맡는다. core `registry.run()`은 `{ok, result|error}`를 유지하고, adapter가 MCP `CallToolResult`로 변환한다.
 - Tool 호출 로그의 redaction·rotation은 `tools/audit.py`가 맡는다. JSONL은 `logs/tool_calls.jsonl`에 남는다.
+- Agent context 길이 제한은 `agent/context.py`가 맡는다. tool/API는 full을 유지하고, LLM messages에 넣기 전에만 자른다.
 
 ## 인덱싱 흐름 (Day 2)
 

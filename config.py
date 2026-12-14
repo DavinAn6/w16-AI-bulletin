@@ -56,6 +56,8 @@ MIN_COMMENT_CHARS = int(os.getenv("MIN_COMMENT_CHARS", "15"))
 
 # --- Agent ---
 MAX_STEPS = int(os.getenv("MAX_STEPS", "5"))
+# tool 결과를 LLM messages에 넣기 전 길이 제한
+AGENT_TOOL_MAX_CHARS = int(os.getenv("AGENT_TOOL_MAX_CHARS", "8000"))
 
 # --- Tool 호출 로그 (JSONL, redaction + rotation) ---
 LOG_PATH = os.getenv("LOG_PATH", "logs/tool_calls.jsonl")

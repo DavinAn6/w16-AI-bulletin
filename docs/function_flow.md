@@ -40,6 +40,7 @@
 | `tools/audit.py` | tool 호출 로그 redaction·JSONL rotation |
 | `tools/handlers.py` | search/get/duplicate/title/tags/weekly/summary 구현 |
 | `tools/errors.py` | `ToolError` |
+| `agent/context.py` | Agent tool 결과 길이 제한(trim) |
 | `tools/__init__.py` | tool 패키지 표시 |
 | `scripts/eval_retrieval.py` | 검색 평가 CLI(tune/held-out) |
 | `scripts/eval_answer.py` | 답변 평가 CLI(결정적 검사 + 수동 리뷰) |
@@ -398,6 +399,16 @@ python scripts/check_docs.py
 | `packaging._dot(a, b)` | 벡터 2개 | 유사도 | MMR 중복 계산 |
 | `packaging.package_mmr(candidates, k, lam, budget)` | 청크 후보 | 글+chunks | MMR 선택, `RAG_MMR_CHUNKS` |
 | `eval.sweep(rows, thresholds)` | 평가 행 | 임계값별 오류 수 | — |
+
+### `agent/context.py`
+
+| 함수 | 입력 | 출력 | 비고 |
+|---|---|---|---|
+| `context._serialize(value)` | 값 | JSON text | 길이 계산 |
+| `context.trim_text(text, max_chars)` | 텍스트·한도 | `(trimmed, truncated)` | 문장/줄 경계 우선, `…` |
+| `context._shrink_strings(value, max_chars)` | 값·한도 | 값 | 긴 문자열 재귀 축소 |
+| `context._trim_get_post(result, max_chars)` | 결과·한도 | `(limited, meta)` | body/comments 예산 |
+| `context.limit_tool_result(name, result, max_chars)` | tool·결과 | `(limited, meta)` | Day 5 Agent 루프 진입점 |
 
 ### `autotag.py`
 

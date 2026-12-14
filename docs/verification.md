@@ -223,6 +223,16 @@
 - 테스트 7개 추가(search/browse/필수 필터/API 스키마/repo 필터 3), 전체 **208개 통과**, 문서 **136개 OK**
 - [ADR-0021](adr/0021-search-posts-modes.md)
 
+### Day 4 설계 10번: `get_post` + Agent context limit (2026-12-14)
+
+- `get_post`는 full 본문+댓글 유지, LLM-facing `include_comments`/`max_body_chars` 없음
+- `agent/context.py`가 `limit_tool_result()`로 LLM messages에 넣기 전에 자름
+- `get_post`는 body를 문장 경계에서, comments는 예산 안에서 유지
+- `truncated`, `original_chars`, `body_truncated`, `comments_truncated` 메타
+- 기본 `AGENT_TOOL_MAX_CHARS=8000`, 전체 messages 예산은 Day 5로 보류
+- 테스트 6개 추가, 전체 **214개 통과**, 문서 **141개 OK**
+- [ADR-0022](adr/0022-agent-context-limit.md)
+
 ### AI 태그 파생 데이터 (2026-12-12)
 
 - `posts.tags`는 작성자 표시용으로 그대로 유지

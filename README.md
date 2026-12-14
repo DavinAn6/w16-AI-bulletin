@@ -26,7 +26,7 @@
 | Embedding | `bge-m3` (1024차원) |
 | 검색 | Dense (코사인) |
 | Tool | in-process registry + MCP adapter (7개) |
-| Test | pytest (208개) |
+| Test | pytest (214개) |
 
 ## 실행
 
@@ -61,7 +61,7 @@ ollama pull bge-m3
 ## 테스트
 
 ```bash
-.venv/bin/pytest -q     # 208 passed
+.venv/bin/pytest -q     # 214 passed
 ```
 
 테스트마다 임시 SQLite 파일을 쓰고 끝나면 사라진다. 실제 `board.db`는 바뀌지 않는다.
@@ -96,6 +96,8 @@ ai-board-helper/
 │   ├── answer_eval.py     답변 eval 결정적 검사
 │   ├── eval.py            임계값 스윕
 │   └── index.py           재인덱싱 CLI
+├── agent/
+│   └── context.py         tool 결과 길이 제한 (Day 5 harness)
 ├── tools/
 │   ├── definitions.py     tool 스키마·handler 연결
 │   ├── registry.py        검증·실행·호출 로그
@@ -115,7 +117,7 @@ ai-board-helper/
 │   ├── load.py            날짜 shift + DB 적재
 │   └── posts.json         seed 54개 (검수 완료)
 ├── static/                목록·상세·작성·도우미 (common.js 공용)
-├── tests/                 208개
+├── tests/                 214개
 └── docs/                  설계 · 함수 흐름 · 아키텍처 · ADR · 검증 · 백로그
 ```
 
@@ -204,7 +206,7 @@ seed 54개는 **LLM 생성 + 수동 보강 후 검수**했고, load 시 **가장
 | Tool | 입력 | 출력 |
 |---|---|---|
 | `search_posts` | `query`(선택), `keyword`, `tag`, `days`, `include_ai_tags`, `limit` | `mode`, 결과 (post_id, title, score, snippet, created_at, tags) |
-| `get_post` | `post_id` | 글 + 댓글 |
+| `get_post` | `post_id` | 글 + 댓글 (full) |
 | `detect_duplicate` | `title`, `body`, `limit` | `is_duplicate`, `max_score`, 후보 |
 | `suggest_title` | `body`, `title`, `limit` | 제목 후보 |
 | `suggest_tags` | `title`, `body`, `limit` | 태그 후보 |
@@ -215,6 +217,7 @@ seed 54개는 **LLM 생성 + 수동 보강 후 검수**했고, load 시 **가장
 - 에러: `UNKNOWN_TOOL`, `INVALID_ARGUMENTS`, `POST_NOT_FOUND`, `LLM_BAD_OUTPUT`, `TOOL_FAILED`
 - 로그: 최근 100건 + JSONL(redaction/rotation), `GET /api/tools/logs?trace_id=...`
 - `search_posts`는 두 모드다. `query`가 있으면 Dense 의미 검색, 없으면 `tag`·`days`·`keyword` 중 최소 하나로 최신순 조회 (`score=null`).
+- `get_post`는 full을 반환하고, Agent context 제한은 `agent/context.py`가 LLM messages에 넣기 전에 적용한다 ([ADR-0022](docs/adr/0022-agent-context-limit.md)).
 - `search_posts`와 `detect_duplicate`는 분리 유지. 설명에 서로의 용도가 아님을 명시한다.
 - 게시글 상세의 **AI 요약** 버튼은 `summarize_thread(post_id, scope="all")`을 호출한다.
 
@@ -377,14 +380,14 @@ source fail: 0 | refusal fail: 0 | must_not fail: 0
 | [설계](docs/design.md) | 현재 기준 요약 (범위·구조·API·계획) |
 | [함수 흐름](docs/function_flow.md) | 요청·배치별 호출 순서와 함수 카탈로그 |
 | [아키텍처](docs/architecture.md) | Mermaid 다이어그램 |
-| [ADR](docs/adr/) | 결정의 정본 21개 (대체 포함, 대안·트레이드오프) |
+| [ADR](docs/adr/) | 결정의 정본 22개 (대체 포함, 대안·트레이드오프) |
 | [용어집](GLOSSARY.md) | 같은 것을 같은 단어로 |
 | [검증 기록](docs/verification.md) | 날짜별 테스트·수치 |
 | [백로그](docs/backlog.md) | 조건이 되면 할 일과 비범위 |
 
 ## 검증 요약
 
-- 테스트 **208개** 통과
+- 테스트 **214개** 통과
 - Tool 7개: 스키마 검증·구조화 에러·호출 로그 테스트 47개
 - AI 태그 6개: 생성·저장·표시 분리·AI 태그 필터·실패 허용
 - `search_posts`: `tag` 필터 (`#OS` → `os`), `days=7` 기간 필터, `include_ai_tags`
@@ -395,7 +398,7 @@ source fail: 0 | refusal fail: 0 | must_not fail: 0
 - 제목 명시 요약: `scope=post/comments/all`로 본문·댓글·전체 요약, `sources`는 해당 글
 - 요약 범위 밖 섹션 제거: 댓글 요약 요청에 `[글 요약]`이 섞여도 댓글만 반환
 - 모듈 경계 테스트: `flask`→`app.py`, `sqlite3`→`repo.py`, `openai`→`llm.py`
-- `scripts/check_docs.py`: 깨진 링크 0, 함수 카탈로그 136개 일치
+- `scripts/check_docs.py`: 깨진 링크 0, 함수 카탈로그 141개 일치
 - seed 54개 / 댓글 69개 / 청크 164개
 - 도메인 질문: "문맥 교환 비용" → `mode=answer`, 출처 2개
 - 관련 질문: "O(nlogn) 알고리즘 알려줘" → `mode=partial`, 출처 2개, related 3개
@@ -417,7 +420,7 @@ source fail: 0 | refusal fail: 0 | must_not fail: 0
 - **답변 eval은 결정적 검사 + 수동 리뷰**다. LLM judge 자동화는 아직 없음
 - 2콜 grading은 분류 호출이 추가됨 (`RAG_GRADE=auto`로 로컬에서만 켬)
 - top-3에 오탐이 1건 남음 (리랭커는 백로그)
-- Agent는 아직 없음 (Day 5)
+- Agent는 아직 없음 (Day 5). `agent/context.py`의 길이 제한은 Day 5 루프에서 연결한다
 - Tool core는 in-process registry이고, MCP 경계는 HTTP JSON-RPC adapter다. Streamable HTTP/SSE·stdio·세션·인증은 아직 없다
 - 조회 API는 메모리 최근 100건만 본다. JSONL 파일은 남지만 API가 파일을 읽지는 않는다. 다중 프로세스는 별도 writer가 필요
 - `LOG_VERBOSE=1`은 원문 preview를 남기므로 로컬 디버깅에서만 사용
