@@ -33,3 +33,11 @@ _Avoid_: 조각, segment
 **RAG Index**:
 모든 Chunk와 각 Chunk의 Embedding을 원본 Post와 연결해 모아 둔 것. 질문과 관련된 Chunk를 찾을 때 검색하는 대상이다.
 _Avoid_: Vector DB
+
+**Source (참고 게시글)**:
+AI 도우미가 답변의 근거로 사용했다고 밝힌 Post. 검색되어 답변 생성에 전달된 Post 중에서만 나올 수 있다. 검색되었더라도 답변에 쓰이지 않은 Post는 Source가 아니다.
+_Avoid_: 검색 결과, reference, 출처 글
+
+**Insufficient Evidence (근거 부족)**:
+게시판의 Post만으로는 질문에 완전히 답할 수 없는 상태. 관련 Post가 전혀 없는 경우와 일부만 답할 수 있는 경우(부분 근거)를 모두 포함한다. 검색이나 AI 호출이 실패하거나 AI 응답이 잘못된 상황은 근거 부족이 아니다.
+_Avoid_: 검색 실패, 답변 없음

@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AI 도우미 - AI 게시판</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <a class="logo" href="index.html"><span class="logo-mark">✦</span>AI 게시판</a>
+    <nav>
+      <a href="index.html">목록</a>
+      <a href="new.html">글쓰기</a>
+      <a href="assistant.html" class="active">AI 도우미</a>
+    </nav>
+  </header>
+
+  <main>
+    <h1 class="post-heading">AI 도우미</h1>
+    <p class="lead">게시판에 올라온 글을 근거로 답하고, 참고한 게시글을 함께 보여줘요.</p>
+
+    <form id="ask-form" class="card form">
+      <p id="error" class="error" hidden></p>
+      <label>질문
+        <textarea name="question" rows="4" required maxlength="500" placeholder="예: 문맥 교환 비용이 왜 스레드가 더 싼가요?"></textarea>
+      </label>
+      <div class="actions">
+        <button type="submit">질문하기</button>
+      </div>
+    </form>
+
+    <section id="result" hidden>
+      <h2 class="section-label">답변</h2>
+      <div class="card">
+        <p id="insufficient" class="notice" hidden>게시판에서 충분한 근거를 찾지 못했어요. 아래 답변은 근거가 부족하거나 일부만 답한 내용이에요.</p>
+        <p id="answer" class="body"></p>
+      </div>
+      <div id="source-section" hidden>
+        <h2 class="section-label">참고 게시글 <span id="source-count" class="badge"></span></h2>
+        <ul id="source-list" class="source-list"></ul>
+      </div>
+    </section>
+  </main>
+
+  <script src="common.js"></script>
+  <script src="assistant.js"></script>
+</body>
+</html>

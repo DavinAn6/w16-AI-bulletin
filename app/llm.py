@@ -10,6 +10,7 @@ import numpy as np
 from dotenv import load_dotenv
 from google import genai
 from google.genai import types
+from pydantic import BaseModel
 
 # .env를 읽어 환경 변수로 등록한다.
 # override=True: 같은 이름의 Windows 환경 변수가 있어도 .env 값을 쓴다.
@@ -40,12 +41,23 @@ def get_client() -> genai.Client:
     )
 
 
-def generate(prompt: str, system: str | None = None) -> str:
-    """질문 하나를 보내고 답변 텍스트를 돌려준다. system은 모델에게 주는 역할·규칙 지시다."""
+def generate(
+    prompt: str, system: str | None = None, schema: type[BaseModel] | None = None
+) -> str | None:
+    """질문 하나를 보내고 답변 텍스트를 돌려준다. system은 모델에게 주는 역할·규칙 지시다.
+
+    schema(Pydantic 모델)를 주면 그 형식의 JSON 문자열로 답하게 한다(Structured Output).
+    형식 검증은 호출하는 쪽이 한다. SDK의 response.parsed는 검증에 실패해도 예외 없이
+    None이 되어 실패 이유를 알 수 없기 때문이다. 응답이 비면 None이 올 수 있다.
+    """
     response = get_client().models.generate_content(
         model=env("GEMINI_CHAT_MODEL"),
         contents=prompt,
-        config=types.GenerateContentConfig(system_instruction=system),
+        config=types.GenerateContentConfig(
+            system_instruction=system,
+            response_mime_type="application/json" if schema else None,
+            response_schema=schema,
+        ),
     )
     return response.text
 

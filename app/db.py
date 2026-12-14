@@ -161,6 +161,23 @@ def create_comment(
     }
 
 
+def list_chunks(conn: sqlite3.Connection) -> list[dict]:
+    """RAG Index 전체를 원본 Post 제목과 함께 읽는다. 질문 Vector와 비교할 대상이다.
+
+    순서(chunks.id)를 고정해 두면 Score가 같을 때도 매번 같은 순위가 나온다.
+    """
+    rows = conn.execute(
+        """
+        SELECT c.post_id, c.chunk_index, c.text, c.embedding, c.embed_model, c.dim,
+               p.title
+        FROM chunks c
+        JOIN posts p ON p.id = c.post_id
+        ORDER BY c.id
+        """
+    ).fetchall()
+    return [dict(row) for row in rows]
+
+
 def replace_chunks(conn: sqlite3.Connection, rows: list[tuple]) -> None:
     """RAG Index 전체를 새 Chunk로 바꾼다.
 

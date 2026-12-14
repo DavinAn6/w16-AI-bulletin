@@ -510,6 +510,45 @@ main > .lead {
   gap: 8px;
 }
 
+/* AI 도우미 화면 */
+
+/* 근거 부족 안내. 오류(.error)와 구분되도록 빨강 대신 노랑을 쓴다. */
+.notice {
+  margin: 0 0 16px;
+  padding: 12px 16px;
+  font-size: 14px;
+  color: #92400e;
+  background: #fdf0d5;
+  border-radius: 12px;
+}
+
+.source-list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.source {
+  display: flex;
+  gap: 10px;
+  padding: 14px 18px;
+  font-weight: 600;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+}
+
+.source:hover {
+  border-color: var(--ink);
+}
+
+.source-id {
+  flex: none;
+  color: var(--muted);
+}
+
 @media (max-width: 600px) {
   header {
     margin: 8px 8px 0;
