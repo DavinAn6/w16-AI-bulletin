@@ -12,6 +12,8 @@
 - [ ] Agent 요청 유형 분류 (4가지 이상)
 - [ ] Agent 루프: `MAX_STEPS`, 같은 (tool, args) 반복 감지, 실행 로그
 - [ ] 최종 답변에 사용한 tool 목록 표시
+- [ ] 제목 없는 글 요약: `search_posts` 후보 → `needs_choice` → 사용자 선택 → `summarize_thread`
+- [ ] 후보에 `comment_count` 포함
 - [ ] 통합 시나리오: 글 작성 → "AI로 점검" → 중복/제목/태그 제안
 - [ ] 테스트 질문 5개와 실행 결과
 - [ ] README "배운 점 / 한계" 작성

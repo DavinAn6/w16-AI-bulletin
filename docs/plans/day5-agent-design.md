@@ -16,6 +16,27 @@
 
 **열린 결정**: 요청 유형을 LLM이 tool 선택으로만 판단할지, 규칙 기반 pre-classifier를 둘지.
 
+### 제목 없는 글 요약
+
+정확한 제목이 없을 때는 제목을 추측하지 않고 **검색 후보 선택**으로 간다.
+
+```text
+질문
+→ search_posts(질문, limit=5)
+→ 후보 확인
+   ├─ 후보 1개 또는 top1이 명확 → summarize_thread(post_id, scope)
+   └─ 후보 여러 개/점수 비슷 → needs_choice
+        → 사용자 선택
+        → summarize_thread(선택된 post_id, scope)
+```
+
+- 후보: `post_id`, `title`, `score`, `comment_count`
+- 선택 응답: `mode="needs_choice"`, `message`, `candidates`
+- 선택 후: `pending_candidates`/UI 버튼에서 `post_id` 확정
+- 정확한 제목 매칭은 fallback으로 유지한다.
+
+**열린 결정**: 자동 요약과 선택 요청을 가르는 점수/margin 기준, 선택 UI를 채팅과 글 화면 중 어디에 둘지.
+
 ## 2. Tool 선택 방식
 
 - v1은 LLM function calling에 tool 7개 schema를 제공한다.

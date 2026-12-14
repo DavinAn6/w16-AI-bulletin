@@ -39,5 +39,5 @@
 
 - 제목이 정확히(구두점 무시) 포함된 질문은 안정적으로 타깃 글을 찾는다.
 - 제목을 생략한 "이 글 요약해줘"는 여전히 generic RAG로 가며, 글 화면 context가 필요하다.
-- 이후 "검색 → 후보 선택/되묻기 → summarize_thread" 경로를 Agent에 붙이면 제목 없는 요청도 처리한다.
+- 이후 "검색 → 후보 선택/되묻기 → summarize_thread" 경로는 [백로그](../backlog.md)와 [Day 5 설계 메모](../plans/day5-agent-design.md)에 기록했다. 아직 구현 전이다.
 - `sources`의 score는 0.0으로 둔다. 검색 점수가 아니라 "제목으로 고정한 출처"이기 때문이다.
