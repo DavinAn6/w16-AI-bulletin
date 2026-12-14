@@ -50,7 +50,11 @@ MONGODB_DB=living_qa
 | `app/llm.py` | 모델 클라이언트, 범용 텍스트·구조화 응답·embedding 호출, 외부 API 오류 처리 |
 | `app/indexing.py` | 문서 분할, embedding 색인 생성, 활성 버전 전환과 실패 복구 |
 | `app/board_tools.py` | 조건 검색, 유사 게시글 기반 태그 추천 |
-| `app/mcp/tools.py` | 도구 입력·출력 스키마, 입력 검증, 오류 변환과 호출 로그 |
+| `app/mcp/tools.py` | 도구 실행 순서 관리와 게시판 서비스 호출 |
+| `app/mcp/schemas.py` | 도구 설명과 입출력 JSON 스키마 |
+| `app/mcp/validation.py` | 입력 검증·정규화와 출력 검증 |
+| `app/mcp/errors.py` | 예외를 MCP 오류 응답으로 변환 |
+| `app/mcp/call_log.py` | 검증된 인자, 실행 결과와 소요 시간 기록 |
 | `app/mcp/server.py` | 공식 SDK 기반 stdio MCP 서버와 DB·AI 수명 관리 |
 | `app/mcp/client.py` | MCP 서버 실행, 초기화와 클라이언트 세션 관리 |
 

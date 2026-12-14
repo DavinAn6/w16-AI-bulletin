@@ -9,7 +9,8 @@ from mcp.types import Tool, CallToolResult, TextContent, ToolAnnotations
 
 from app.db import connect_database
 from app.llm import AIService
-from app.mcp.tools import ToolService, INPUTS, DESCRIPTIONS, output_schema
+from app.mcp.schemas import DESCRIPTIONS, INPUTS, output_schema
+from app.mcp.tools import ToolService
 
 
 def create_server(service):
