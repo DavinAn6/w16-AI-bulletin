@@ -111,6 +111,16 @@ def list_posts(limit=20, offset=0, tag=None):
     return list_posts_filtered(limit=limit, offset=offset, tag=tag)
 
 
+def tag_counts():
+    """작성자 태그 빈도. suggest_tags fallback용."""
+    counts = Counter()
+    with db() as conn:
+        rows = conn.execute("SELECT tags FROM posts").fetchall()
+    for row in rows:
+        counts.update(json.loads(row["tags"] or "[]"))
+    return counts
+
+
 def count_posts(tag=None):
     if tag:
         normalized = normalize_tags([tag])

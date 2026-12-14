@@ -257,6 +257,16 @@
 - 테스트 2개 추가, 전체 **219개 통과**, 문서 **150개 OK**
 - [ADR-0023](adr/0023-duplicate-levels.md)
 
+### Day 4 설계 12번: `suggest_tags` fallback (2026-12-14)
+
+- LLM 우선, JSON 실패·빈 결과·LLM 예외면 기존 작성자 태그 빈도 fallback
+- fallback은 제목·본문에 등장하는 기존 태그만 사용, 영문은 단어 경계
+- `source: llm|fallback` 반환
+- `autotag.generate()`가 `suggest_tags`를 호출하므로 글 저장 경로도 같은 fallback 재사용
+- 테스트 4개 추가(LLM 성공/실패/예외/fallback 없음) + autotag 재사용 1개
+- 전체 **223개 통과**, 문서 **153개 OK**
+- [ADR-0024](adr/0024-suggest-tags-fallback.md)
+
 ### AI 태그 파생 데이터 (2026-12-12)
 
 - `posts.tags`는 작성자 표시용으로 그대로 유지

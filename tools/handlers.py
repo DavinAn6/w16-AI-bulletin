@@ -1,6 +1,7 @@
 """Tool 구현. registry가 인자를 검증한 뒤 이 함수들을 호출한다."""
 
 import json
+import re
 
 import config
 import llm
@@ -146,17 +147,44 @@ def _parse_tags(raw):
     return normalize_tags(values)
 
 
+def _contains_tag(text, tag):
+    if tag.isascii():
+        return re.search(rf"(?<![a-z0-9]){re.escape(tag)}(?![a-z0-9])", text) is not None
+    return tag in text
+
+
+def _fallback_tags(title, body, limit):
+    text = f"{title}\n{body}".casefold()
+    matched = [
+        (tag, count)
+        for tag, count in repo.tag_counts().items()
+        if _contains_tag(text, tag)
+    ]
+    matched.sort(key=lambda item: (-item[1], item[0]))
+    return [tag for tag, _ in matched[:limit]]
+
+
 def suggest_tags(args):
     body = args["body"] or "(없음)"
-    raw = llm.chat(
-        [
-            {"role": "system", "content": TAG_SYSTEM},
-            {"role": "user", "content": f"[제목] {args['title']}\n[본문]\n{body}"},
-        ],
-        max_tokens=150,
-    )
-    tags = _parse_tags(raw)
-    return {"tags": tags[: args["limit"]]}
+    try:
+        raw = llm.chat(
+            [
+                {"role": "system", "content": TAG_SYSTEM},
+                {"role": "user", "content": f"[제목] {args['title']}\n[본문]\n{body}"},
+            ],
+            max_tokens=150,
+        )
+        tags = _parse_tags(raw)
+    except Exception:
+        tags = []
+
+    if tags:
+        return {"tags": tags[: args["limit"]], "source": "llm"}
+
+    return {
+        "tags": _fallback_tags(args["title"], args["body"], args["limit"]),
+        "source": "fallback",
+    }
 
 
 def weekly_report(args):

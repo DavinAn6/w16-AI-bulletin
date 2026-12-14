@@ -1,3 +1,5 @@
+from collections import Counter
+
 import repo
 
 
@@ -48,3 +50,11 @@ def test_list_posts_filtered_includes_ai_tags(db):
 
     assert [row["title"] for row in rows] == ["AI 태그 글"]
     assert repo.list_posts_filtered(tag="rag", include_ai_tags=False) == []
+
+
+
+def test_tag_counts(db):
+    _seed("A", ["rag", "os"], 1)
+    _seed("B", ["rag"], 1)
+
+    assert repo.tag_counts() == Counter({"rag": 2, "os": 1})

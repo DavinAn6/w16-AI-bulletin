@@ -122,7 +122,7 @@ app.api_create_post()
    ← 201 post
      인덱싱 실패 시: 로그만 남기고 201 유지 (글은 저장됨)
      AUTO_TAG=1이면 autotag.generate()
-       ├─ registry.run("suggest_tags")  LLM 태그 제안
+       ├─ registry.run("suggest_tags")  LLM 태그 제안 + fallback
        └─ repo.replace_ai_tags()        post_ai_tags 저장
      AI 태그 실패 시: 로그만 남기고 201 유지
 ```
@@ -200,7 +200,7 @@ app.api_run_tool(name)
    │  ├─ get_post → repo.get_post()
    │  ├─ detect_duplicate → retriever.search() + config.DUPLICATE_THRESHOLD
    │  ├─ suggest_title → llm.chat() + _parse_titles()
-   │  ├─ suggest_tags → llm.chat() + normalize_tags()
+   │  ├─ suggest_tags → llm.chat() + normalize_tags() / fallback
    │  ├─ weekly_report → repo.weekly_stats()
    │  └─ summarize_thread → summary.summarize(scope)
    ├─ ToolError → {ok:false, error:{code,message,details}}
@@ -333,6 +333,7 @@ python scripts/check_docs.py
 | `repo._post(row)` | Row | dict | tags JSON 파싱 |
 | `repo.list_posts_filtered(limit, offset, tag, days, include_ai_tags, keyword)` | 필터 | 글 목록 | 최신순, 태그·기간·키워드 |
 | `repo.list_posts(limit, offset, tag)` | 정수, 태그 | 글 목록 | `list_posts_filtered` 위임 |
+| `repo.tag_counts()` | — | `Counter` | 작성자 태그 빈도 |
 | `repo.count_posts(tag)` | 태그 | 정수 | 태그 정규화 |
 | `repo.get_post(post_id)` | ID | 글+댓글 / None | — |
 | `repo.create_post(title, body, author, tags)` | 글 | dict | 태그 정규화 |
@@ -434,7 +435,7 @@ python scripts/check_docs.py
 
 | 함수 | 입력 | 출력 | 비고 |
 |---|---|---|---|
-| `autotag.generate(post)` | 글 | 태그 목록 / None | `suggest_tags` tool 호출 후 `post_ai_tags` 저장 |
+| `autotag.generate(post)` | 글 | 태그 목록 / None | `suggest_tags` 호출, fallback 재사용 후 `post_ai_tags` 저장 |
 
 ### `tools/`
 
@@ -461,11 +462,13 @@ python scripts/check_docs.py
 | `audit.write(entry)` | 로그 항목 | — | JSONL append + rotation |
 | `handlers._candidate(result)` | 검색 결과 | 요약 dict | snippet 160자 |
 | `handlers._duplicate_level(max_score)` | 점수 | duplicate/similar/none | 임계값 2개 |
+| `handlers._contains_tag(text, tag)` | 텍스트·태그 | bool | ASCII 경계, 한글 substring |
+| `handlers._fallback_tags(title, body, limit)` | 제목·본문 | 태그 목록 | 기존 태그 빈도 매칭 |
 | `handlers.search_posts(args)` | query(선택)·keyword·tag·days·include_ai_tags·limit | mode·결과 목록 | query 있으면 `retriever.search`, 없으면 `repo.list_posts_filtered` |
 | `handlers.get_post(args)` | post_id | 글+댓글 | 없으면 `POST_NOT_FOUND` |
 | `handlers.detect_duplicate(args)` | 제목·본문 | level·후보 | 0.80/0.70 3단계 |
 | `handlers._parse_tags(raw)` | LLM 출력 | 태그 목록 | JSON/배열 |
-| `handlers.suggest_tags(args)` | 제목·본문 | 태그 후보 | `llm.chat` |
+| `handlers.suggest_tags(args)` | 제목·본문 | `tags`, `source` | LLM 실패 시 기존 태그 fallback |
 | `handlers._parse_titles(raw)` | LLM 출력 | 제목 목록 | JSON/배열, 중복 제거 |
 | `handlers.suggest_title(args)` | 본문·제목 | 제목 후보 | `llm.chat` |
 | `handlers.weekly_report(args)` | 기간 | 주간 집계 | `repo.weekly_stats` |

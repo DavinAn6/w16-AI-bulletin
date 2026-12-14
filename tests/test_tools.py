@@ -381,17 +381,54 @@ def test_suggest_tags_parses_and_normalizes(monkeypatch):
     result = registry.run("suggest_tags", {"title": "RAG 정리", "body": "임베딩"})
 
     assert result["result"]["tags"] == ["rag", "embedding"]
+    assert result["result"]["source"] == "llm"
 
 
-def test_suggest_tags_bad_output_is_error(monkeypatch):
+def test_suggest_tags_bad_output_falls_back(db, monkeypatch):
+    repo.create_post(
+        title="RAG 정리",
+        body="RAG와 임베딩",
+        author="a",
+        tags=["rag", "embedding"],
+    )
     monkeypatch.setattr(
         handlers.llm, "chat", lambda messages, **kw: "태그는 rag입니다"
     )
 
+    result = registry.run(
+        "suggest_tags", {"title": "RAG", "body": "RAG와 embedding"}
+    )
+
+    assert result["ok"] is True
+    assert set(result["result"]["tags"]) == {"rag", "embedding"}
+    assert result["result"]["source"] == "fallback"
+
+
+def test_suggest_tags_llm_error_falls_back(db, monkeypatch):
+    repo.create_post(title="RAG 정리", body="RAG", author="a", tags=["rag"])
+
+    def fail(messages, **kw):
+        raise RuntimeError("llm down")
+
+    monkeypatch.setattr(handlers.llm, "chat", fail)
+
+    result = registry.run("suggest_tags", {"title": "RAG", "body": "RAG"})
+
+    assert result["ok"] is True
+    assert result["result"]["tags"] == ["rag"]
+    assert result["result"]["source"] == "fallback"
+
+
+def test_suggest_tags_fallback_without_match_is_empty(db, monkeypatch):
+    monkeypatch.setattr(
+        handlers.llm, "chat", lambda messages, **kw: "not json"
+    )
+
     result = registry.run("suggest_tags", {"title": "t", "body": "b"})
 
-    assert result["ok"] is False
-    assert result["error"]["code"] == "LLM_BAD_OUTPUT"
+    assert result["ok"] is True
+    assert result["result"]["tags"] == []
+    assert result["result"]["source"] == "fallback"
 
 
 def test_suggest_title_parses_and_dedupes(monkeypatch):

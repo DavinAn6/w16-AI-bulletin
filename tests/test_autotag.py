@@ -44,6 +44,15 @@ def test_generate_stores_ai_tags(db, monkeypatch):
     assert repo.ai_tags_for(post["id"]) == ["dp", "algorithm"]
 
 
+def test_generate_reuses_suggest_tags_fallback(db, monkeypatch):
+    repo.create_post(title="RAG 정리", body="RAG", author="a", tags=["rag"])
+    post = repo.create_post(title="새 글", body="RAG", author="a", tags=[])
+    monkeypatch.setattr(llm, "chat", lambda messages, **kw: "not json")
+
+    assert autotag.generate(post) == ["rag"]
+    assert repo.ai_tags_for(post["id"]) == ["rag"]
+
+
 def test_generate_returns_none_on_tool_failure(db, monkeypatch):
     post = repo.create_post(title="t", body="b", author="a", tags=[])
 

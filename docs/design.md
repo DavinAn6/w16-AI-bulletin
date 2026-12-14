@@ -28,6 +28,7 @@
 | Tool 로그 | redacted JSONL + rotation | [0020](adr/0020-tool-call-log.md) |
 | 검색 계약 | `search_posts` 의미 검색 + 조건 조회 | [0021](adr/0021-search-posts-modes.md) |
 | 중복 판정 | duplicate/similar/none 3단계 (0.80/0.70) | [0023](adr/0023-duplicate-levels.md) |
+| 태그 제안 | LLM + 기존 태그 fallback | [0024](adr/0024-suggest-tags-fallback.md) |
 | 글 요약 | 제목 명시 시 본문/댓글/전체 | [0014](adr/0014-named-post-summary.md) |
 | AI 태그 | 표시 태그와 분리한 파생 테이블 | [0015](adr/0015-ai-tags-derived.md) |
 | 청크 선택 | MMR (λ=0.7, 후보 10) | [0017](adr/0017-mmr-default.md) |
@@ -77,7 +78,7 @@ scripts/backfill_ai_tags.py  AI 태그 재생성
 seed/generate.py       LLM으로 seed 생성
 seed/load.py           날짜 shift + 적재
 static/                목록·상세·작성·도우미 (common.js 공용)
-tests/                 219개
+tests/                 223개
 docs/                  설계 · 함수 흐름 · 아키텍처 · ADR · 검증 · 백로그
 ```
 
@@ -188,13 +189,13 @@ post_ai_tags(post_id, tag, model, created_at)
 - 게시글 상세의 AI 요약 버튼은 `summarize_thread(post_id, scope="all")`을 호출한다.
 - `detect_duplicate`: `duplicate`(>=0.80)·`similar`(0.70~0.80)·`none`(<0.70) 3단계. `candidates`는 항상 반환 ([ADR-0023](adr/0023-duplicate-levels.md))
 - `suggest_title`: LLM이 JSON 제목 후보를 제안, 중복 제거
-- `suggest_tags`: LLM이 JSON 태그를 제안 → `normalize_tags`로 정규화
+- `suggest_tags`: LLM이 JSON 태그를 제안 → `normalize_tags`로 정규화. 실패/빈 결과면 기존 태그 빈도 fallback, `source` 반환 ([ADR-0024](adr/0024-suggest-tags-fallback.md))
 - `weekly_report`: 최근 N일 글·댓글 수와 상위 태그를 SQL로 집계
 - `summarize_thread`: 글 ID로 본문/댓글/전체 요약 (`scope`)
 
 ### AI 태그 (Day 4 보강)
 
-- 글 저장 후 `AUTO_TAG=1`이면 `autotag.generate()`가 `suggest_tags` tool로 AI 태그를 생성한다.
+- 글 저장 후 `AUTO_TAG=1`이면 `autotag.generate()`가 `suggest_tags` tool로 AI 태그를 생성한다. fallback 로직도 그대로 재사용한다.
 - `post_ai_tags`에 `(post_id, tag, model, created_at)`로 저장한다. 표시 태그는 건드리지 않는다.
 - `GET /api/posts/<id>`에는 AI 태그를 노출하지 않는다.
 - `search_posts(tag=..., include_ai_tags=true)`로 내부 검색에 사용할 수 있다.
