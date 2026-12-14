@@ -347,6 +347,17 @@
 - [ADR-0032](adr/0032-day5-loop-end.md)
 - 테스트 변경 없음, 전체 **253개 통과**, 문서 **153개 OK**
 
+### Day 5 설계 4번: 반복 호출 감지 (2026-12-14)
+
+- run-level `CallLedger`, key=`(tool, canonical_json(args))`
+- object key 정렬, 문자열 trim/공백 축약, 배열 순서 유지
+- 성공 후 같은 호출 → skip + finalize
+- 오류 후 1회 재시도, 2회째 오류 → finalize
+- `result_hash`는 보조 로그(`possible_exhaustion`)로만
+- escalation 시 ledger 유지(continue) 또는 요약(clean replan)
+- [ADR-0033](adr/0033-day5-call-ledger.md)
+- 테스트 변경 없음, 전체 **253개 통과**, 문서 **153개 OK**
+
 ### AI 태그 파생 데이터 (2026-12-12)
 
 - `posts.tags`는 작성자 표시용으로 그대로 유지

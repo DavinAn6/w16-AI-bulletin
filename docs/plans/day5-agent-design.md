@@ -56,7 +56,10 @@
 - 종료 조건:
   1. LLM이 tool call 없이 최종 답변
   2. `MAX_STEPS` 도달 → 마지막 호출은 tool 없이 finalize
-  3. 같은 `(tool, normalized_args)` 반복 → 실행하지 않고 finalize
+  3. run-level `CallLedger`에서 같은 `(tool, normalized_args)` 반복 → 상태 기반으로 skip/finalize
+     - 성공 후 반복: 실행하지 않고 finalize
+     - 오류 후: 1회 재시도 허용, 2회째 오류면 finalize
+     - `result_hash`는 보조 로그(`possible_exhaustion`)로만
 - 마지막 finalize에서 tool 요청/빈 응답/형식 위반이면 `partial`/`insufficient`, `stop_reason=max_steps`, `can_continue=true`
 - 오류 처리:
   - `INVALID_ARGUMENTS` → allowed를 보고 인자 수정 재시도

@@ -12,6 +12,7 @@
 - [x] Agent 요청 유형 분류 설계: UI/API intent + LLM tool 선택 ([ADR-0030](adr/0030-day5-request-intent.md))
 - [x] Agent tool 선택/모델 seam 설계: native function calling + default/None policy ([ADR-0031](adr/0031-day5-default-model-seam.md))
 - [x] Agent loop 종료 설계: LLM turn 기준 + forced final ([ADR-0032](adr/0032-day5-loop-end.md))
+- [x] Agent 반복 감지 설계: run-level CallLedger + 정규화 args ([ADR-0033](adr/0033-day5-call-ledger.md))
 - [ ] Agent 요청 유형 분류 구현
 - [ ] Agent 루프: `MAX_STEPS`, 같은 (tool, args) 반복 감지, 실행 로그
 - [ ] 최종 답변에 사용한 tool 목록 표시
