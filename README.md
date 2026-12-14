@@ -10,7 +10,7 @@
 |---|---|---|
 | Day 1 | 게시판 웹앱 (목록, 상세, 작성, 댓글, Tag 필터) | 구현 완료 |
 | Day 2 | Gemini API 연결, Post를 RAG Document와 Chunk로 변환, Embedding 생성·저장 | 구현 완료 |
-| Day 3 | RAG 질의응답과 AI 도우미 화면 | 예정 |
+| Day 3 | RAG 질의응답과 AI 도우미 화면 | 구현 완료 |
 | Day 4 | MCP Tool 구현 | 예정 |
 | Day 5 | Agent와 통합 시나리오 | 예정 |
 
@@ -18,8 +18,9 @@
 
 ```mermaid
 flowchart LR
-    Browser["브라우저<br/>목록 · 상세 · 작성"] --> API["FastAPI"]
+    Browser["브라우저<br/>목록 · 상세 · 작성 · AI 도우미"] --> API["FastAPI"]
     API --> DB["app/db.py"]
+    API -->|/api/rag/ask| RAG
     CLI["scripts/build_index.py"] --> RAG["app/rag.py"]
     RAG --> DB
     RAG --> LLM["app/llm.py"]
@@ -27,7 +28,7 @@ flowchart LR
     DB --> SQLite[("SQLite<br/>posts · comments · post_tags · chunks")]
 ```
 
-브라우저에서 글이나 댓글을 저장하면 FastAPI가 게시판 테이블에 반영한다. RAG Index는 `scripts/build_index.py`가 별도로 만들어 같은 DB의 `chunks` 테이블에 저장한다.
+브라우저에서 글이나 댓글을 저장하면 FastAPI가 게시판 테이블에 반영한다. RAG Index는 `scripts/build_index.py`가 별도로 만들어 같은 DB의 `chunks` 테이블에 저장한다. AI 도우미에서 질문하면 `rag.py`가 이 Index를 검색하고 Gemini로 답변을 만든다.
 
 ## 핵심 구현
 
@@ -60,11 +61,37 @@ SQLite RAG Index (chunks)
 | 수동 전체 재생성 | 현재 데이터 규모에서 Index 동기화를 단순하게 유지하기 위해 |
 | Transaction | 새 Chunk를 저장하다가 실패하면 기존 Index를 유지하기 위해 |
 
-### Day 3~5. RAG 질의응답, MCP, Agent (예정)
+### Day 3. RAG 질의응답과 AI 도우미
+
+AI 도우미 화면(`assistant.html`)에서 질문하면 게시판 글을 근거로 답하고, 답변이 근거로 쓴 Post(참고 게시글)를 링크로 보여 준다.
+
+```text
+질문
+  ↓ Gemini Embedding (RETRIEVAL_QUERY)
+질문 Vector와 Chunk 40개의 내적 = Cosine Similarity
+  ↓ 상위 3개 → Score 0.60 미만 제거
+  ├─ 남은 Chunk 없음 → 생성 호출 없이 "근거를 찾지 못했어요"
+  ↓
+질문 + Context(Post 번호 + Chunk 텍스트) → Gemini 생성 (JSON 형식 지정)
+  ↓ {"answer", "source_ids", "insufficient_evidence"}
+source_ids가 Context에 넣은 Post인지 확인, 제목은 DB에서
+  ↓
+답변 + 참고 게시글 + 근거 부족 여부
+```
+
+| 설계 | 선택 이유 |
+|---|---|
+| Top-3 | 측정에서 정답 Post가 2위인 질문이 있었고, 4~5위는 대부분 무관했다 |
+| Threshold 0.60 (잠정) | 무관한 질문을 코드에서 막고 생성 호출을 아끼기 위해. 질문 10개 측정에서 관련 질문 1위 최저 0.617, 무관 질문 1위 최고 0.573 |
+| LLM이 근거 충분성 판단 | 주제는 맞지만 답할 정보가 없는 질문은 Score로 구분할 수 없어서 |
+| Structured Output | LLM이 근거로 쓴 Post와 근거 부족 판단을 코드가 읽기 위해. 검색만 됐고 답변에 쓰이지 않은 글은 참고 게시글로 보여 주지 않는다 |
+| 오류와 근거 부족 구분 | 근거 부족은 200 정상 응답. LLM 출력 오류와 Gemini 호출 실패는 502, Index 문제는 503 |
+| `search()`와 `answer()` 분리 | 검색만 필요한 중복 탐지(Day 4~5)에서 다른 기준으로 재사용하기 위해 |
+
+### Day 4~5. MCP, Agent (예정)
 
 | 단계 | 구현할 내용 |
 |---|---|
-| Day 3 | 질문과 유사한 Chunk를 검색해 답변을 만들고, AI 도우미 화면에 참고 Post를 표시한다. |
 | Day 4 | 게시판 기능을 AI가 호출할 수 있는 MCP Tool로 제공한다. |
 | Day 5 | Agent가 요청을 판단해 필요한 RAG 또는 MCP Tool을 호출하고 결과를 정리한다. |
 
@@ -74,22 +101,31 @@ SQLite RAG Index (chunks)
 
 ## 검증 및 실행 결과
 
-| 검증 항목 | Day 2 결과 |
+| 검증 항목 | 결과 |
 |---|---|
-| pytest | 32개 통과 |
+| pytest | 55개 통과 (게시판 21, RAG Index 11, RAG 질의응답 23) |
 | Ruff | `ruff check`, `ruff format --check` 통과 |
 | RAG Document | 36개 |
 | 저장된 Chunk | 40개 |
 | 저장된 Embedding | 768차원, 정규화 후 Vector 길이 약 1 |
 | 실제 Gemini Embedding API | Day 2 Index 생성 시 호출 성공 |
 
-Day 3 구현 전에 진행한 수동 검색 실험이다. “문맥 교환 비용이 왜 스레드가 더 싼가요?”라는 질문을 저장된 Chunk와 비교했을 때 다음 3개가 가장 유사했다.
+### RAG 질의응답 테스트 질문
 
-| 순위 | 검색 결과 | Cosine Similarity |
-|---|---|---:|
-| 1 | 34번 · 문맥 교환(context switch) 때 실제로 저장되는 것들 | 0.745 |
-| 2 | 3번 · 프로세스와 스레드의 차이를 한 문장으로 정리하면? | 0.673 |
-| 3 | 19번 · 웹 프록시 과제 회고: 캐시 동시성 문제 | 0.644 |
+기본 Seed와 실제 Gemini API로 실행한 결과다. 생성 모델은 `gemini-3.5-flash-lite`다.
+
+| 질문 | 검색 상위 3개 (Score) | 참고 게시글 | 근거 부족 | 결과 |
+|---|---|---|---|---|
+| 문맥 교환 비용이 왜 스레드가 더 싼가요? | #34 0.745, #3 0.672, #19 0.644 | #34 | 아니오 | 주소 공간 공유로 페이지 테이블·TLB를 유지한다고 답함 |
+| TCP 연결에서 두 번만 메시지를 주고받으면 무엇이 문제인가요? | #11 0.710, #18 0.655, #30 0.600 | #11 | 아니오 | 댓글의 sequence number 확인 내용으로 답함 |
+| 잠근 사람만 해제할 수 있는 동기화 도구는 무엇인가요? | #19 0.617, #22 0.611, #27 0.603 | #22 | 아니오 | 뮤텍스. 검색 1위 #19 대신 실제 근거 #22만 참고 게시글로 표시 |
+| PintOS에서 lazy loading 중 같은 주소의 page fault가 계속 발생한 이유는? | #35 0.804, #35 0.740, #26 0.649 | #35 | 아니오 | 페이지 테이블 매핑 누락. 긴 글의 Chunk 2개가 검색됨 |
+| priority donation에서 여러 lock을 잡고 있을 때 우선순위를 어떻게 복구하나요? | #27 0.745, #27 0.713, #27 0.691 | #27 | 아니오 | 같은 글의 Chunk 3개를 근거로 답함 |
+| 이 게시판에서 문맥 교환 비용을 측정한 정확한 ns 수치는 얼마인가요? | #34 0.718, #27 0.625, #15 0.623 | 없음 | 예 | 수치를 만들지 않고 근거가 없다고 답함 |
+| 서울에서 딸기 농장을 운영하려면 어떤 비료를 써야 하나요? | 0.541, 0.525, 0.505 | 없음 | 예 | 기준 미만, 생성 호출 없음 |
+| 김치찌개 맛있게 끓이는 법 알려줘 | 0.558, 0.557, 0.548 | 없음 | 예 | 기준 미만, 생성 호출 없음 |
+
+같은 평가에서 GPU 전력 측정값, React `useEffect` 질문도 기준 미만으로 생성 없이 근거 부족 처리됐다. 생성 6회 모두 지정한 JSON 형식으로 응답했다.
 
 ## 구현하며 배운 점
 
@@ -97,13 +133,20 @@ Day 3 구현 전에 진행한 수동 검색 실험이다. “문맥 교환 비�
 - 질문과 Chunk Vector의 길이를 모두 1로 맞추면 두 Vector의 내적으로 Cosine Similarity를 구할 수 있다.
 - Embedding을 모두 만든 뒤에 DB를 바꾸면 API 호출 실패 시 기존 Index가 남는다. 기존 Chunk 삭제와 새 Chunk 저장을 하나의 Transaction으로 묶으면 저장 중 실패해도 이전 상태로 돌아갈 수 있다.
 - 테스트에서 Gemini Client만 가짜로 바꾸면 실제 API를 호출하지 않고도 응답 검증, 정규화, DB 저장까지 확인할 수 있다.
+- Top-k는 후보 수만 정한다. 무관한 질문에도 1~3위는 항상 있어서, "관련 있다"고 볼 절대 기준이 따로 필요하다. 실제로 측정해 보니 무관한 질문도 0.5 이상을 받아 Score를 확률처럼 읽으면 안 됐다.
+- 관련성과 충분성은 다르다. ns 수치 질문은 관련 글을 0.718로 찾지만 그 글에 수치가 없다. Score는 관련성만 보므로 충분성은 LLM에게 판단시켰다.
+- 검색된 글과 답변이 근거로 쓴 글은 다르다. 검색 1위가 무관한 글이어도 LLM이 실제 근거만 고르게 하면 출처 표시가 더 정확해진다.
+- Structured Output을 쓰면 LLM의 판단(근거 부족 여부, 근거 글 번호)을 코드의 분기 조건으로 쓸 수 있다. 다만 SDK의 `parsed`는 검증 실패를 조용히 `None`으로 바꾸므로 응답 텍스트를 직접 검증했다.
 
 ## 한계점과 개선 아이디어
 
 - 새 Post나 Comment는 Index를 다시 만들 때 반영된다. Comment만 추가해도 해당 Post의 RAG Document가 바뀐다.
-- Chunk Size 500자와 Overlap 100자는 Seed 길이를 기준으로 정한 초기값이다. Day 3에서 질문별 검색 결과를 보고 조정한다.
+- Chunk Size 500자와 Overlap 100자는 Seed 길이를 기준으로 정한 초기값이다. Day 3 평가에서는 문제가 보이지 않아 유지했다.
 - 요청당 Chunk 수를 20개로 제한해도 Gemini API의 분당 Token 한도는 넘을 수 있다.
-- 검색 결과를 몇 개 쓸지, 어떤 경우에 근거 부족으로 답할지는 Day 3에서 정한다.
+- Threshold 0.60은 현재 모델·Chunk 정책·Seed에서 질문 10개로 정한 잠정값이다. 관련/무관 질문의 경계 차이가 0.044뿐이라 질문을 늘려 다시 검증해야 한다.
+- 근거 부족 판단(`insufficient_evidence`)은 LLM의 자기 판단이라 틀릴 수 있다.
+- 참고 게시글 검증은 "Context에 넣은 글인가"까지다. 답변 문장이 그 글로 실제 뒷받침되는지는 검증하지 않는다.
+- System Instruction으로 게시글 안의 지시를 따르지 말라고 했지만, Prompt Injection을 완전히 막지는 못한다.
 
 ## 기술 스택
 
@@ -140,7 +183,7 @@ Copy-Item .env.example .env
 # 5. seed data 넣기 (게시글 36개, 댓글 90개)
 python -m scripts.seed
 
-# 6. RAG Index 만들기 (Gemini Embedding API 호출)
+# 6. RAG Index 만들기 (Gemini Embedding API 호출, AI 도우미에 필요)
 python -m scripts.build_index
 
 # 7. 서버 실행
@@ -179,6 +222,7 @@ python -m scripts.build_index
 | 주소 | 설명 |
 |---|---|
 | http://127.0.0.1:8000/ | 게시판 화면 |
+| http://127.0.0.1:8000/assistant.html | AI 도우미 (RAG 질의응답) |
 | http://127.0.0.1:8000/docs | API 문서 (FastAPI 자동 생성) |
 
 문제가 생기면 먼저 아래를 확인한다.
@@ -186,6 +230,8 @@ python -m scripts.build_index
 - `Activate.ps1`이 스크립트 실행 정책 때문에 막히면 `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`를 한 번 실행하거나, 명령 프롬프트(cmd)에서 `.venv\Scripts\activate.bat`을 사용한다.
 - `python -m scripts.seed`는 기존 Post와 Comment를 모두 지우고 처음 상태로 되돌린다. 직접 작성한 글도 사라진다. RAG Index도 함께 지워지므로 `python -m scripts.build_index`를 다시 실행한다.
 - DB 파일(`data/bulletin.db`)은 처음 실행할 때 생성되며 Git에는 포함되지 않는다.
+- AI 도우미가 503을 반환하면 RAG Index가 없거나 다른 Embedding 모델로 만들어진 것이다. `python -m scripts.build_index`를 실행한다.
+- AI 도우미가 502 "AI 서비스 호출에 실패했습니다."를 반환하면 `.env` 값(특히 `GEMINI_CHAT_MODEL`)과 서버 콘솔의 오류를 확인한다.
 
 ### 테스트 실행
 
@@ -197,7 +243,7 @@ ruff format --check
 
 게시판 테스트는 FastAPI TestClient로 API를 호출해 상태 코드와 응답 JSON을 검증한다. 테스트마다 임시 DB 파일을 쓰므로 실제 `data/bulletin.db`는 바뀌지 않는다.
 
-RAG 테스트는 RAG Document 변환, Chunk 분할, RAG Index 저장을 검증한다. 실제 Gemini API는 호출하지 않는다. API를 호출하는 Client만 가짜로 바꾸고, 응답 검증·정규화·저장은 실제 코드로 실행한다.
+RAG 테스트는 RAG Document 변환, Chunk 분할, RAG Index 저장(`test_rag.py`)과 검색, Threshold, 답변 형식 검증, 참고 게시글 검증, 오류 응답(`test_rag_ask.py`)을 검증한다. 실제 Gemini API는 호출하지 않는다. API를 호출하는 Client만 가짜로 바꾸고, 나머지는 실제 코드로 실행한다. 검색 순위를 검증하려고 방향이 서로 다른 가짜 Vector를 쓴다.
 
 ## 폴더 구조
 
@@ -207,7 +253,7 @@ w16-AI-bulletin/
 │   ├── main.py          FastAPI 앱, 라우트, 입력 검증, 정적 파일 서빙
 │   ├── db.py            DB 연결, SQL 함수, Tag 정규화 (FastAPI에 의존하지 않음)
 │   ├── llm.py           Gemini Client, 텍스트 생성, Embedding 생성·검증·정규화
-│   ├── rag.py           RAG Document 변환, Chunk 분할, RAG Index 생성
+│   ├── rag.py           RAG Index 생성, 검색(search), 답변 생성(answer)
 │   ├── schema.sql       테이블 정의
 │   └── static/          화면별 HTML, JS와 공통 JS, CSS
 ├── scripts/
@@ -230,6 +276,21 @@ w16-AI-bulletin/
 | GET | `/api/posts/{id}` | Post 상세 (Comment 포함) |
 | POST | `/api/posts` | Post 작성 |
 | POST | `/api/posts/{id}/comments` | Comment 작성 |
+| POST | `/api/rag/ask` | 게시판 근거 질의응답 |
+
+`/api/rag/ask` 요청과 응답:
+
+```json
+{"question": "잠근 사람만 해제할 수 있는 동기화 도구는 무엇인가요?"}
+```
+
+```json
+{
+  "answer": "뮤텍스는 소유권이 있어서 잠근 스레드만 해제할 수 있습니다.",
+  "insufficient_evidence": false,
+  "sources": [{"id": 22, "title": "뮤텍스와 세마포어, 언제 무엇을 쓰나요?"}]
+}
+```
 
 입력 검증은 Pydantic으로 한다.
 
@@ -240,8 +301,9 @@ w16-AI-bulletin/
 | 작성자 | 1~30자 |
 | Comment 본문 | 1~1,000자 |
 | Tag | 정규화 후 최대 5개, 각 20자 이하 |
+| 질문 | 1~500자 |
 
-없는 Post는 404, 입력 검증 실패는 422를 반환한다.
+없는 Post는 404, 입력 검증 실패는 422를 반환한다. AI 도우미는 근거가 부족해도 200으로 답하고, Gemini 호출 실패나 잘못된 AI 응답은 502, RAG Index 문제는 503을 반환한다.
 
 ## 데이터 모델
 
@@ -256,4 +318,4 @@ w16-AI-bulletin/
 
 - [PRD](docs/PRD.md): 범위, 구조, API, 테스트 기준
 - [ADR](docs/adr/): 주요 설계 결정과 이유
-- [GLOSSARY](GLOSSARY.md): Post, Comment, Author, Tag, RAG Document, Chunk, RAG Index 용어
+- [GLOSSARY](GLOSSARY.md): Post, Comment, Author, Tag, RAG Document, Chunk, RAG Index, Source(참고 게시글), Insufficient Evidence(근거 부족) 용어
