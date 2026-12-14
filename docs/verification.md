@@ -191,6 +191,8 @@
 - `tools/call` 결과: `content`(JSON text) + `structuredContent`(core 그대로) + `isError`
 - `tests/test_mcp.py` 10개 + `tests/test_mcp_api.py` 5개 = 15개
 - 전체 **192개 통과**, 문서 검사 **130개 OK**
+- 제품 데모는 Agent→registry, MCP 데모는 `/mcp` 테스트 클라이언트/curl
+- 외부 실제 클라이언트 연결은 선택. transport를 stdio/Streamable HTTP로 바꿔도 core는 그대로
 - [ADR-0019](adr/0019-mcp-adapter.md)
 
 ### AI 태그 파생 데이터 (2026-12-12)

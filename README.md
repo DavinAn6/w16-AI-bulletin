@@ -244,6 +244,8 @@ curl -X POST http://localhost:5001/api/tools/search_posts \
 - `structuredContent`에 core의 구조화 에러 코드를 보존한다.
 - 알 수 없는 tool·인자는 JSON-RPC `-32602`, 알 수 없는 메서드는 `-32601`.
 - 현재 transport는 HTTP JSON-RPC다. Streamable HTTP/SSE·stdio·세션·인증은 범위 밖 ([ADR-0019](docs/adr/0019-mcp-adapter.md)).
+- 제품 데모는 Agent가 `registry.run()`을 직접 호출하고, MCP 데모는 `/mcp`에 테스트 클라이언트/curl로 확인한다. 외부 실제 클라이언트 연결은 선택이다.
+- transport는 **교체 가능한 경계**다. stdio/Streamable HTTP로 바꿔도 `registry`·`handlers`·tool 스키마는 그대로다.
 
 ```bash
 curl -X POST http://localhost:5001/mcp \

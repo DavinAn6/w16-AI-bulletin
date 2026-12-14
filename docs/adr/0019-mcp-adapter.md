@@ -37,3 +37,5 @@
 - 현재 transport는 HTTP JSON-RPC 하나다. Streamable HTTP/SSE, stdio, 세션, 인증은 범위 밖이다.
 - `structuredContent`는 MCP의 optional field라 클라이언트가 무시해도 `content` text로 동작한다.
 - 완전한 MCP SDK 클라이언트 호환이 필요해지면 transport를 보강하거나 SDK 서버를 추가한다.
+- 이 결정은 transport 경계에 한정된다. stdio/Streamable HTTP로 바꿔도 `registry`·`handlers`·tool 스키마는 그대로다.
+- 제품 데모는 Agent→`registry.run()`, MCP 데모는 `/mcp`에 테스트 클라이언트/curl로 확인한다. 외부 실제 클라이언트 연결은 과제 범위에서 선택이다.
