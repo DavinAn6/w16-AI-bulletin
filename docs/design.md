@@ -216,6 +216,7 @@ post_ai_tags(post_id, tag, model, created_at)
 - 로그: `logs/agent_runs.jsonl` + 메모리 tail, `trace_id`로 tool 로그와 연결 ([ADR-0034](adr/0034-day5-agent-log-context.md))
 - context: tool별 8000자 + messages 전체 24000자, 초과 시 오래된 tool 결과 제거·truncated 표시
 - 실패 답변: `answer`/`partial`/`insufficient`/`error` status, related만 있으면 partial ([ADR-0035](adr/0035-day5-failure-answer.md))
+- write AI 점검: `/api/agent/run` + `intent=writing_check`, workflow가 duplicate/title/tags 실행 ([ADR-0036](adr/0036-day5-write-check.md))
 - 모델 라우팅: 현재 `default`/`None` policy, multi-model router/step policy seam 유지
 - 제목 없는 요약: `search_posts` 후보 → `needs_choice` → 사용자 선택 → `summarize_thread` (아직 구현 전)
 - 요청 유형 분류 → tool 선택 → 실행 → 결과 확인 → 반복

@@ -99,13 +99,14 @@
 ```text
 글 작성 화면
 → "AI로 점검"
-→ detect_duplicate 후보 표시
-→ suggest_title 제목 후보
-→ suggest_tags 태그 후보
-→ 사용자가 확인 후 저장
+→ POST /api/agent/run {intent:"writing_check", draft}
+→ RequestRouter: workflow=writing_check
+→ detect_duplicate (None) → suggest_title (small) → suggest_tags (small)
+→ 통합 응답: duplicate, titles, tags, tools_used, tools_failed, trace_id
+→ 사용자가 후보 확인/클릭 후 저장 (POST /api/posts)
 ```
 
-**열린 결정**: write 화면에서 `/api/agent/run`을 호출할지, tool들을 개별 호출할지.
+**결정**: [ADR-0036](../adr/0036-day5-write-check.md) Agent 1회 호출, 저장은 기존 API가 담당.
 
 ## 7. 테스트
 

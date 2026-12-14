@@ -389,6 +389,18 @@
 - [ADR-0035](adr/0035-day5-failure-answer.md)
 - 테스트 변경 없음, 전체 **254개 통과**, 문서 **153개 OK**
 
+### Day 5 설계 7번: write 화면 AI 점검 (2026-12-14)
+
+- write 화면은 `/api/agent/run` 1회 호출
+- body: `intent=writing_check`, `draft`
+- router가 writing_check workflow로 라우팅
+- detect_duplicate(None) → suggest_title(small) → suggest_tags(small)
+- 응답: duplicate/titles/tags/tools_used/tools_failed/trace_id
+- 저장은 기존 `POST /api/posts`가 담당, AI 점검은 저장하지 않음
+- 일부 실패는 partial로 나머지 결과 표시
+- [ADR-0036](adr/0036-day5-write-check.md)
+- 테스트 변경 없음, 전체 **254개 통과**, 문서 **153개 OK**
+
 ### AI 태그 파생 데이터 (2026-12-12)
 
 - `posts.tags`는 작성자 표시용으로 그대로 유지
