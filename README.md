@@ -26,7 +26,7 @@
 | Embedding | `bge-m3` (1024차원) |
 | 검색 | Dense (코사인) |
 | Tool | in-process registry + MCP adapter (7개) |
-| Test | pytest (343개) |
+| Test | pytest (344개) |
 
 ## 실행
 
@@ -61,7 +61,7 @@ ollama pull bge-m3
 ## 테스트
 
 ```bash
-.venv/bin/pytest -q     # 343 passed
+.venv/bin/pytest -q     # 344 passed
 ```
 
 테스트마다 임시 SQLite 파일을 쓰고 끝나면 사라진다. 실제 `board.db`는 바뀌지 않는다.
@@ -130,7 +130,7 @@ ai-board-helper/
 │   ├── load.py            날짜 shift + DB 적재
 │   └── posts.json         seed 54개 (검수 완료)
 ├── static/                목록·상세·작성·도우미 (common.js 공용)
-├── tests/                 343개
+├── tests/                 344개
 └── docs/                  설계 · 함수 흐름 · 아키텍처 · ADR · 검증 · 백로그
 ```
 
@@ -149,6 +149,8 @@ ai-board-helper/
 | POST | `/mcp` | MCP JSON-RPC (`tools/list`·`tools/call`) | ✅ |
 | POST | `/api/agent/run` | Agent 실행 (`writing_check`·`post_summary`·auto) | ✅ |
 | GET | `/api/agent/runs` | 최근 Agent run 로그 (`limit`, `trace_id`) | ✅ |
+
+AI 도우미의 자유 질문은 **Agent `auto`** 를 사용합니다. `/api/rag/ask`는 RAG 단독 호출과 eval용으로 남아 있습니다.
 
 `/api/rag/ask` 응답:
 
@@ -313,6 +315,7 @@ curl -X POST http://localhost:5001/api/agent/run \
   -d '{"intent":"auto","question":"게시판에서 RAG 관련 글 찾아줘"}'
 ```
 
+- AI 도우미 **"질문"(자유 채팅)** → `/api/agent/run` `intent=auto`. Agent가 tool을 골라 답하고 근거를 반환
 - `intent=writing_check` + `draft`: `detect_duplicate` → `suggest_title` → `suggest_tags` 고정 workflow
 - `intent=post_summary` + `question`: 후보 검색 → `needs_choice` → 선택한 `post_id` 요약. AI 도우미의 "글 요약" 버튼이 사용
 - `intent=auto`: native function calling으로 tool 선택. `MAX_STEPS=8`, route별 `max_steps`
@@ -469,7 +472,7 @@ source fail: 0 | refusal fail: 0 | must_not fail: 0
 
 ## 검증 요약
 
-- 테스트 **343개** 통과
+- 테스트 **344개** 통과
 - Tool 7개: 스키마 검증·구조화 에러·호출 로그·schema contract 테스트 78개
 - Agent: native function calling selector, intent 기반 `RequestRouter`, `writing_check`·`post_summary` workflow, 공통 envelope
 - Agent 안전장치: run-level `CallLedger`(성공 반복 skip, 오류 1회 재시도), tool별 8000자 + global 24000자 context 예산

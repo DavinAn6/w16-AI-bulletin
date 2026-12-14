@@ -192,6 +192,23 @@ app.api_rag_ask()
      실패 시 502
 ```
 
+### AI 도우미 자유 질문 (Day 5)
+
+```text
+assistant.html #ask
+├─ POST /api/agent/run {intent:"auto", question}
+├─ router.RequestRouter: auto → agent
+├─ AgentLoop: system prompt → tool 선택·실행 반복
+├─ Evidence: tool 결과 → sources/related/max_score
+└─ renderAgentResult(): answer + sources + related
+
+assistant.html #summarize
+└─ POST /api/agent/run {intent:"post_summary", question [, post_id]}
+```
+
+- 자유 질문은 Agent `auto`가 tool을 고른다. 날짜·태그 목록은 `search_posts(days/tag/query)`로 처리한다.
+- `/api/rag/ask`는 UI가 아니라 RAG 단독 호출·eval용으로 남긴다.
+
 ### Agent 실행 `POST /api/agent/run` (Day 5)
 
 ```text

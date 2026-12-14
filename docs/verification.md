@@ -514,6 +514,20 @@
   - system prompt에 검색 예시를 추가한 뒤 `search_posts` → sources 5개, answer로 통과
 - 테스트 28개 추가, 전체 **343개 통과**, 문서 **174개 OK**
 
+### Day 5 보정: 자유 질문을 Agent auto로 전환 (2026-12-14)
+
+- 재현: `다시 돌아와서 이틀 전에 올라온 문맥 교환 관련 글 보여줘`
+  - RAG `/api/rag/ask`: `mode=insufficient`, related 3개, max_score 0.6177
+  - 원인: RAG는 `이틀 전` 날짜 조건을 검색에 넣지 않고, created_at도 프롬프트에 없다. 목록 요청을 일반 답변으로 채점한다.
+- 같은 질문을 Agent `auto`로 실행
+  - `search_posts(query="문맥 교환", days=2)` → 2개
+  - `get_post(...)` → 2026-12-12 글 요약
+  - `status=answer`, sources 2개
+- `assistant.html`의 "질문" 버튼을 `/api/agent/run` `intent=auto`로 변경
+  - "글 요약"은 `post_summary`, 글쓰기 "AI로 점검"은 `writing_check`
+  - `/api/rag/ask`는 UI에서 호출하지 않고 RAG 단독 호출·eval용으로 유지
+- 프론트 테스트 1개 추가, 전체 **344개 통과**, 문서 **174개 OK**
+
 ### AI 태그 파생 데이터 (2026-12-12)
 
 - `posts.tags`는 작성자 표시용으로 그대로 유지

@@ -162,3 +162,11 @@ def test_assistant_page_connects_post_summary(client):
     assert "needs_choice" in html
     assert "data-post-id" in html
     assert "lastSummaryQuestion" in html
+
+
+def test_assistant_page_uses_agent_for_free_chat(client):
+    html = client.get("/assistant.html").get_data(as_text=True)
+
+    assert "intent: 'auto'" in html
+    assert "fetch('/api/agent/run'" in html
+    assert "/api/rag/ask" not in html

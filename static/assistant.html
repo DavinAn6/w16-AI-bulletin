@@ -94,7 +94,7 @@
       const out = document.getElementById('out');
       const sourcesEl = document.getElementById('sources');
       const relatedEl = document.getElementById('related');
-      const answer = result.answer || '요약 결과가 없습니다.';
+      const answer = result.answer || '답변 결과가 없습니다.';
 
       out.innerHTML = `<div class="answer">${esc(answer)}</div>`;
 
@@ -120,7 +120,7 @@
       const related = (result.related || []).filter(
         (source) => !used.has(source.post_id)
       );
-      renderList(sourcesEl, sources, '근거', '요약에 사용된 근거가 없습니다.');
+      renderList(sourcesEl, sources, '근거', '답변에 사용된 근거가 없습니다.');
       renderList(relatedEl, related, '참고', '참고 게시글이 없습니다.');
     }
 
@@ -133,10 +133,10 @@
       const view = begin('생각 중…');
 
       try {
-        const res = await fetch('/api/rag/ask', {
+        const res = await fetch('/api/agent/run', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ question }),
+          body: JSON.stringify({ intent: 'auto', question }),
         });
         const data = await res.json().catch(() => ({}));
 
@@ -144,17 +144,7 @@
           view.out.innerHTML = `<div class="answer">${esc(errorText(data))}</div>`;
           return;
         }
-
-        view.out.innerHTML = `<div class="answer">${esc(data.answer)}</div>`;
-
-        const sources = data.sources || [];
-        const used = new Set(sources.map((source) => source.post_id));
-        const related = (data.related || []).filter(
-          (source) => !used.has(source.post_id)
-        );
-
-        renderList(view.sourcesEl, sources, '근거', '답변에 사용된 근거가 없습니다.');
-        renderList(view.relatedEl, related, '참고', '참고 게시글이 없습니다.');
+        renderAgentResult(data);
       } catch (err) {
         view.out.innerHTML = '<div class="answer">답변 생성에 실패했습니다.</div>';
       } finally {

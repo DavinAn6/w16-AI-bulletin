@@ -107,6 +107,8 @@ sequenceDiagram
   end
 ```
 
+AI 도우미의 자유 질문은 Day 5부터 **Agent `auto`** 흐름을 사용한다. 위 RAG 흐름은 `/api/rag/ask` 직접 호출과 eval용으로 유지한다.
+
 ## Tool 호출 흐름 (Day 4)
 
 ```mermaid
