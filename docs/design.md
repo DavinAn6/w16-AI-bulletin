@@ -29,6 +29,7 @@
 | 검색 계약 | `search_posts` 의미 검색 + 조건 조회 | [0021](adr/0021-search-posts-modes.md) |
 | 중복 판정 | duplicate/similar/none 3단계 (0.80/0.70) | [0023](adr/0023-duplicate-levels.md) |
 | 태그 제안 | LLM + 기존 태그 fallback | [0024](adr/0024-suggest-tags-fallback.md) |
+| 태그 정규화 | normalize_tags 유지, alias 보류 | [0025](adr/0025-tag-normalization-alias.md) |
 | 글 요약 | 제목 명시 시 본문/댓글/전체 | [0014](adr/0014-named-post-summary.md) |
 | AI 태그 | 표시 태그와 분리한 파생 테이블 | [0015](adr/0015-ai-tags-derived.md) |
 | 청크 선택 | MMR (λ=0.7, 후보 10) | [0017](adr/0017-mmr-default.md) |

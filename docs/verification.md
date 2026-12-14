@@ -267,6 +267,15 @@
 - 전체 **223개 통과**, 문서 **153개 OK**
 - [ADR-0024](adr/0024-suggest-tags-fallback.md)
 
+### Day 4 설계 13번: 태그 정규화 alias (2026-12-14)
+
+- 현재 `normalize_tags` 유지: trim·#·공백·소문자·중복·최대 5
+- 한영 alias map은 보류. 사전만으로는 coverage·동음이의어·구·신조어를 해결하기 어렵다
+- 작성자 태그 표시를 canonical로 바꾸지 않는다
+- 검색 miss가 반복되면 AI-only alias 또는 임베딩 기반 canonical 정렬 검토
+- 테스트 변경 없음, 전체 **223개 통과**, 문서 **153개 OK**
+- [ADR-0025](adr/0025-tag-normalization-alias.md)
+
 ### AI 태그 파생 데이터 (2026-12-12)
 
 - `posts.tags`는 작성자 표시용으로 그대로 유지

@@ -30,7 +30,7 @@
 | 프롬프트 캐싱 | 반복되는 긴 system/tool 정의 | 지금은 이득이 작다 | — |
 | 모델 라우팅 표 | eval 결과 | 비교 근거 없이 정하면 추측 | — |
 | 리랭커 | top-3 오탐이 늘거나 hit@3 하락 | 현재 hit@3 11/11, 오탐 1건 | [ADR-0012](adr/0012-dense-only-ranking.md) |
-| alias map | seed에 `운영체제`/`os` 혼용 등장 | 지금은 영어 태그 위주 | [ADR-0002](adr/0002-tags-free-text-normalization.md) |
+| alias map | 한영 표기 차이로 검색 miss가 반복 | 사전 coverage·동음이의어·구 한계 | [ADR-0025](adr/0025-tag-normalization-alias.md) |
 | eval 50문항+ | 임계값 과적합 우려 | 현재 42문항 (tune 23 + held-out 19) | [ADR-0008](adr/0008-rag-answer-policy.md) |
 | 소스 정밀도 평가 (avoid) | 혼동 질문 발견 | 지금은 hit@3만 보고 오탐은 안 본다 | — |
 | 생성 품질 eval (LLM judge) | 답변 품질 문제 발견 | 결정적 answer eval은 있지만 말투·귀속 자동 채점은 없다 | [ADR-0010](adr/0010-answer-voice-attribution.md) |
