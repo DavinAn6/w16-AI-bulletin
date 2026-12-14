@@ -2,7 +2,7 @@
 
 팀 공유용 요약. “무엇을 만들었나”보다 **왜 그렇게 결정했고, 무엇을 버렸고, 무엇이 아직 불확실한지**에 초점을 둔다. 결정의 정본은 각 ADR이고, 이 문서는 설명용이다.
 
-## 3분 요약
+## 요약
 
 - **Day 4**: 게시판 기능을 AI가 안전하게 호출할 수 있도록 tool 계약을 만들었다. 핵심은 7개 tool, 엄격한 입력 검증, 구조화 에러, MCP adapter, redacted JSONL 로그다. tool 결과는 full로 유지하고, LLM에 넣기 전에만 자른다.
 - **Day 5**: 그 tool을 스스로 고르는 Agent loop를 붙였다. 별도 요약 classifier 없이 `intent`를 구조 신호로 쓰고, native function calling으로 tool을 고른다. 루프는 `MAX_STEPS`, run-level `CallLedger`, context 예산, run 로그로 제한한다.
@@ -105,6 +105,78 @@
 - **HTTP 보안**: `/api/tools*`, `/mcp`, `/api/agent/*`는 localhost 전제이며 인증이 없다.
 - **context 예산**: tokenizer가 아니라 글자 수 근사치다. 모델이 바뀌면 재조정해야 한다.
 - **최종 답변의 tool 목록 UI**: envelope에는 `tools_used`가 있지만 화면에 항상 표시하지는 않는다.
+
+## 설계가 바뀐 지점: 의문 → 실험 → 결정
+
+### 1. 중복 기준: 단일 0.80~0.90 → 3단계 0.80/0.70
+
+처음에는 `max_score >= 0.80~0.90`이면 duplicate로 보는 **단일 boolean**이었다. “0.8이면 충분한가, 0.9가 안전한가?”라는 의문에서 45쌍 eval을 돌렸다.
+
+| label | n | min | median | max |
+|---|---:|---:|---:|---:|
+| duplicate | 15 | 0.7694 | 0.8307 | 0.9159 |
+| similar | 15 | 0.6144 | 0.7234 | 0.8153 |
+| none | 15 | 0.4137 | 0.4445 | 0.5134 |
+
+duplicate와 similar가 **0.769~0.815에서 겹쳤다.** 단일 threshold 결과:
+
+| threshold | precision | recall | similar FP | none FP |
+|---:|---:|---:|---:|---:|
+| 0.82 | 1.000 | 0.600 | 0 | 0 |
+| 0.80 | 0.923 | 0.800 | 1 | 0 |
+| 0.78 | 0.933 | 0.933 | 1 | 0 |
+| 0.75 | 0.882 | 1.000 | 2 | 0 |
+
+0.82는 duplicate 6개를 놓치고, 0.75는 similar 2개를 duplicate로 올린다. **어떤 단일 값도 “같은 글”과 “같은 주제”를 완전히 분리하지 못했다.**
+
+그래서:
+
+- `duplicate >= 0.80`
+- `similar >= 0.70`
+- `none < 0.70`
+- `candidates`는 항상 반환
+
+로 바꿨다. 0.80 아래로 내려간 duplicate 3개는 사라지는 게 아니라 **similar로 남고**, similar 1개는 duplicate로 올라갈 수 있다. 이건 “삭제 판정”이 아니라 **사용자에게 후보를 보여주는 경고 정책**이라, 경계가 완벽하지 않아도 후보를 잃지 않는 쪽을 택했다. 45쌍은 작아서 라벨이 늘면 다시 측정해야 한다.
+
+### 2. 내가 던진 질문이 바꾼 것
+
+| 의문/질문 | 바뀐 것 |
+|---|---|
+| “중복 0.80/0.70은 그냥 정한 건가? 처음엔 80~90이었는데” | 45쌍 eval로 분포를 확인하고 단일 threshold를 버림. duplicate/similar/none 3단계 + candidates always |
+| “제목 없는 글 요약이 뭐야? 제목을 빼고 요약한다는 거야?” | 출력에서 제목을 빼는 게 아니라, **사용자 요청에 정확한 글 제목이 없는 경우**. 검색 후보 → `needs_choice` → 선택 `post_id` 요약으로 정의 |
+| “질문은 자유 채팅이니까 항상 Agent로 가고, 글 요약은 별도 탭 아닌가?” | AI 도우미의 “질문”이 아직 RAG를 쓰고 있던 걸 발견. 자유 질문을 Agent `auto`로 전환. RAG API는 eval/직접 호출용으로 유지 |
+| “이런 걸 요약이라고 봐도 되나? 8B 문제인가?” | `snippet`은 160자 미리보기, 요약은 `summarize_thread` 결과만 사용. top1보다 0.15 이상 낮은 검색 결과 제외 |
+| “글 요약 버튼을 없애고 질문에 통합하는 게 맞지 않나?” | 한 입력 UX에는 동의. 다만 `needs_choice` terminal result와 `selected_post_id` 후속 계약이 먼저 필요. 지금은 버튼을 deterministic fallback으로 유지 |
+| “LLM이 판단해서 후보만 보여주고 종료하면 되지 않나?” | 그 2단계 흐름이 더 낫다고 판단. 다만 loop가 tool 결과의 `needs_choice`를 최종 구조화 결과로 받아들이고, finalizer를 부르지 않는 계약이 필요. `summary_candidates` tool로 다음 단계에 통합 후보 |
+
+### 3. Day 4~5에서 “처음 생각 → 바꾼 이유”가 있었던 것들
+
+| 걸린 점 | 처음 생각 | 바꾼 이유 | 최종 |
+|---|---|---|---|
+| 목록 조회 tool | `list_posts`를 따로 둘까 | tool이 8개가 되어 8B 선택 부담이 커지고, 과제의 `search_posts(tag=...)` 계약과 어긋남 | `search_posts` 두 모드 |
+| MCP 구현 깊이 | MCP SDK/stdio까지? | 별도 프로세스·세션·의존성·디버깅이 큼. core를 유지하는 adapter로 경계를 보여주는 게 목적에 맞음 | JSON-RPC adapter |
+| 검증 엄격도 | unknown 인자는 무시할까 | 잘못된 호출을 조용히 숨기면 Agent가 고칠 기회를 잃음 | strict + `allowed` 안내 |
+| context 제한 위치 | tool에서 잘라서 반환? | API/MCP/UI도 잘린 데이터를 받게 됨. LLM만 예산이 필요 | tool은 full, harness가 trim |
+| AI 태그 표시 | 화면에 같이 보여줄까 | 작성자 태그 의도가 바뀌고 표시/검색 관심사가 섞임 | `post_ai_tags` 분리, 검색에만 사용 |
+| 요청 분류 | 텍스트 classifier/router? | 표현 목록이 brittle하고 추가 LLM 호출 이득이 작음 | UI/API intent + LLM tool 선택 |
+| tool prefilter | 8B가 7개를 다 못 고르니 미리 줄일까 | 검색어 개선 같은 정당한 재선택을 막고, prefilter 자체가 틀릴 수 있음 | 전체 tool + ledger로 반복 제한 |
+| step 기준 | tool call 1개를 step으로? | 병렬 tool 호출과 최종 답변 turn을 세기 어려움 | LLM 호출 1회 = step |
+| 반복 감지 | exact args? tool 이름만? 결과 hash만? | 공백/key 순서 차이, 정당한 재검색, 같은 결과의 다른 검색어를 각각 놓침 | canonical args + 상태, result hash는 보조 |
+| 로그/context | 원문 JSONL + token 기반? | 원문 저장은 프라이버시 위험, tokenizer는 의존성·복잡도 | redacted JSONL + 글자 수 예산 |
+| 실패 답변 | 항상 LLM이 자연스럽게? 템플릿만? | LLM은 환각, 템플릿은 근거 있을 때 정보 손실 | status 기반 best-effort |
+| write 점검 호출 | 프론트가 tool 3개를 각각 호출? | orchestration·부분 실패·trace가 분산됨 | `/api/agent/run` 1회 + 저장 분리 |
+| 응답 계약 | flattened union? RAG-compatible? | route별 필드가 섞이거나 writing_check payload가 어긋남 | 공통 envelope + route별 result |
+| 제목 없는 요약 | top1을 그냥 요약? | 틀린 글을 요약할 수 있음. 사용자 선택이 필요 | `needs_choice` + 후보 버튼 |
+| 자유 질문의 백엔드 | RAG 그대로? | 날짜·목록 질문을 RAG가 처리하지 못하고 “직접 답 없음”이 됨 | Agent `auto` |
+| snippet과 요약 | 검색 결과를 그대로 요약이라고? | 160자 미리보기를 요약으로 오인. 무관한 낮은 점수 결과도 섞임 | prompt 규칙 + top1 margin 0.15 |
+
+### 4. 가장 큰 교훈
+
+- **판단과 안전장치를 분리한다.** tool 선택·자연어 답변은 LLM, 후보 판정·반복 감지·context 제한·status 코드는 코드.
+- **threshold는 감이 아니라 분포로 정한다.** duplicate 0.80/0.70도 45쌍 eval의 overlap을 보고 단일 threshold를 포기한 결과다.
+- **tool 결과가 곧 UX다.** `snippet`이라는 필드명과 160자 제한이 “요약”처럼 보이는 답변을 만들었다. tool contract를 고치지 않으면 모델만 바꿔도 재발한다.
+- **explicit intent는 나쁜 설계가 아니다.** 자유 채팅은 auto가 맞지만, 후보 선택처럼 결정성이 필요한 순간에는 `post_summary` 같은 구조 신호가 여전히 유용하다.
+- **live 호출이 unit test가 놓치는 것을 잡는다.** `model="default"` 404, tool 메시지 순서, snippet-as-summary, RAG 날짜/목록 한계는 실제 호출에서 발견했다.
 
 ## 팀원에게 설명할 때의 흐름
 
