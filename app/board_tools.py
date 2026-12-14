@@ -54,8 +54,8 @@ def suggest_tags(db, title, body, ai_provider, existing_tags=None):
             scores[identifier] = max(scores.get(identifier, 0), chunk['score'])
     weights = defaultdict(float)
     excluded = set(existing_tags or [])
+    tags_by_post = posts.get_tags_by_post(db, scores.keys())
     for identifier, score in scores.items():
-        post = posts.get_post(db, identifier)
-        for tag in set(post['tags']) - excluded:
+        for tag in set(tags_by_post[identifier]) - excluded:
             weights[tag] += score
     return {'tags': sorted(weights, key=lambda tag: (-weights[tag], tag))[:5]}

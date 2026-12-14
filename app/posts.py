@@ -45,6 +45,17 @@ def list_posts(db):
     return [serialize(post) for post in db.posts.find().sort([('created_at', -1), ('_id', -1)]).limit(100)]
 
 
+def get_tags_by_post(db, post_ids):
+    ids = {object_id(value) for value in post_ids}
+    if not ids:
+        return {}
+    rows = db.posts.find({'_id': {'$in': list(ids)}}, {'tags': 1})
+    tags = {str(row['_id']): row['tags'] for row in rows}
+    if len(tags) != len(ids):
+        raise PostNotFoundError('게시글을 찾을 수 없습니다.')
+    return tags
+
+
 def get_post(db, post_id):
     post = db.posts.find_one({'_id': object_id(post_id)})
     if post is None:
