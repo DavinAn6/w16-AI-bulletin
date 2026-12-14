@@ -38,6 +38,21 @@ def list_tools():
     ]
 
 
+def openai_tools():
+    """Native function calling용 OpenAI tool schema."""
+    return [
+        {
+            "type": "function",
+            "function": {
+                "name": tool["name"],
+                "description": tool["description"],
+                "parameters": tool["inputSchema"],
+            },
+        }
+        for tool in list_tools()
+    ]
+
+
 def _validate_value(name, spec, value):
     kind = spec.get("type")
 

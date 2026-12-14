@@ -56,3 +56,47 @@ def chat(messages, *, model=None, **kwargs):
         **kwargs,
     )
     return resp.choices[0].message.content
+
+
+def _assistant_message(message):
+    content = getattr(message, "content", None) or ""
+    calls = []
+    for call in getattr(message, "tool_calls", None) or []:
+        function = getattr(call, "function", None)
+        calls.append(
+            {
+                "id": getattr(call, "id", None),
+                "type": "function",
+                "function": {
+                    "name": getattr(function, "name", ""),
+                    "arguments": getattr(function, "arguments", "{}"),
+                },
+            }
+        )
+
+    result = {"role": "assistant", "content": content}
+    if calls:
+        result["tool_calls"] = calls
+    return result
+
+
+def chat_tools(messages, tools, *, model=None, allow_tools=True, **kwargs):
+    """Native function calling. tool_calls를 정규화한 assistant message를 반환."""
+    if config.MOCK_LLM:
+        return {
+            "role": "assistant",
+            "content": "[MOCK] LLM 응답",
+            "tool_calls": [],
+        }
+
+    if config.LLM_NO_THINK and "reasoning_effort" not in kwargs:
+        kwargs["reasoning_effort"] = "none"
+
+    kwargs["model"] = model or config.LLM_MODEL
+    kwargs["messages"] = messages
+    if allow_tools and tools:
+        kwargs["tools"] = tools
+        kwargs["tool_choice"] = "auto"
+
+    resp = _get_client().chat.completions.create(**kwargs)
+    return _assistant_message(resp.choices[0].message)

@@ -62,3 +62,16 @@ def test_list_tools_matches_definitions():
 
 def test_mcp_tools_list_matches_registry():
     assert mcp.list_tools()["tools"] == registry.list_tools()
+
+
+def test_openai_tools_format():
+    tools = registry.openai_tools()
+    search = next(
+        tool for tool in tools if tool["function"]["name"] == "search_posts"
+    )
+
+    assert search["type"] == "function"
+    assert search["function"]["description"]
+    assert search["function"]["parameters"] == (
+        definitions.TOOLS["search_posts"]["input_schema"]
+    )

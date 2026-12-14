@@ -18,6 +18,7 @@
 - [x] write AI 점검 설계: `/api/agent/run` intent=writing_check ([ADR-0036](adr/0036-day5-write-check.md))
 - [x] Agent 응답 계약 설계: 공통 envelope + route별 result ([ADR-0037](adr/0037-day5-agent-response.md))
 - [x] Agent loop skeleton + fake selector/executor 테스트
+- [x] native function calling adapter (`llm.chat_tools` + `LlmToolSelector`)
 - [ ] Agent 요청 유형 분류 구현
 - [ ] Agent 루프: `MAX_STEPS`, 같은 (tool, args) 반복 감지, 실행 로그
 - [ ] 최종 답변에 사용한 tool 목록 표시

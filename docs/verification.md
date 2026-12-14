@@ -423,6 +423,15 @@
   - finalize에서 tool call 무시
 - 전체 **259개 통과**, 문서 **153개 OK**
 
+### Day 5 구현 2: native function calling (2026-12-14)
+
+- `llm.chat_tools()`: tools/tool_choice 전달, assistant tool_calls 정규화
+- `agent/selector.LlmToolSelector`: tool_calls → `Selection`, finalize는 tools 없이 호출
+- `registry.openai_tools()`: `inputSchema` → OpenAI function schema
+- 테스트 8개 추가(LLM adapter 3, selector 4, openai_tools 1)
+- 실제 qwen3:8b 호출 확인: `search_posts({"tag":"RAG"})` tool_call 반환
+- 전체 **267개 통과**, 문서 **156개 OK**
+
 ### AI 태그 파생 데이터 (2026-12-12)
 
 - `posts.tags`는 작성자 표시용으로 그대로 유지

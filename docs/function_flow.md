@@ -45,6 +45,7 @@
 | `agent/types.py` | RouteDecision/ToolCall/Selection dataclass |
 | `agent/router.py` | DefaultRouter (현재 default route) |
 | `agent/loop.py` | Agent loop skeleton (selector/executor) |
+| `agent/selector.py` | native function calling → Selection |
 | `tools/__init__.py` | tool 패키지 표시 |
 | `scripts/eval_retrieval.py` | 검색 평가 CLI(tune/held-out) |
 | `scripts/eval_duplicate.py` | duplicate 평가 CLI |
@@ -362,6 +363,8 @@ python scripts/check_docs.py
 | `llm._mock_vector(text)` | 텍스트 | 16차원 벡터 | 결정적, `MOCK_LLM=1` |
 | `llm.embed(texts, model)` | 텍스트 목록 | 벡터 목록 | mock 또는 원격, L2 |
 | `llm.chat(messages, model, **kw)` | 메시지 | 텍스트 | `LLM_NO_THINK=1`이면 `reasoning_effort="none"` |
+| `llm._assistant_message(message)` | API message | dict | `tool_calls` 정규화 |
+| `llm.chat_tools(messages, tools, model, allow_tools)` | 메시지·tool schema | assistant message | native function calling |
 
 ### `rag/` · `tags.py`
 
@@ -457,6 +460,7 @@ python scripts/check_docs.py
 | 함수 | 입력 | 출력 | 비고 |
 |---|---|---|---|
 | `registry.list_tools()` | — | tool 정의 목록 | handler 제외, `inputSchema` |
+| `registry.openai_tools()` | — | OpenAI tool 목록 | native function calling용 변환 |
 | `registry._validate_value(name, spec, value)` | 필드·스펙·값 | 검증된 값 | 타입·길이·범위 |
 | `registry.validate_arguments(schema, arguments)` | 스키마·인자 | 정리된 인자 | 필수·미지 인자, allowed 안내 |
 | `registry._log_call(name, arguments, response, code, started, trace_id, step)` | 호출 정보 | — | deque(100) + stdout + JSONL |

@@ -64,7 +64,11 @@ rag/packaging.py       청크 선택(window/MMR/single)
 rag/answer_eval.py     답변 eval 결정적 검사
 rag/eval.py            임계값 스윕
 rag/index.py           재인덱싱 CLI
-agent/context.py       tool 결과 길이 제한 (Day 5 harness)
+agent/context.py       tool 결과 길이 제한
+agent/loop.py          Agent loop skeleton
+agent/router.py        default route
+agent/selector.py      native function calling selector
+agent/types.py         shared dataclasses
 tools/definitions.py   tool 스키마·handler 연결 (SEARCH/WRITING/REPORT)
 tools/registry.py      tool 검증·실행·로그
 tools/mcp.py           MCP JSON-RPC adapter
@@ -80,7 +84,7 @@ scripts/backfill_ai_tags.py  AI 태그 재생성
 seed/generate.py       LLM으로 seed 생성
 seed/load.py           날짜 shift + 적재
 static/                목록·상세·작성·도우미 (common.js 공용)
-tests/                 259개
+tests/                 267개
 docs/                  설계 · 함수 흐름 · 아키텍처 · ADR · 검증 · 백로그
 ```
 

@@ -26,7 +26,7 @@
 | Embedding | `bge-m3` (1024차원) |
 | 검색 | Dense (코사인) |
 | Tool | in-process registry + MCP adapter (7개) |
-| Test | pytest (259개) |
+| Test | pytest (267개) |
 
 ## 실행
 
@@ -61,7 +61,7 @@ ollama pull bge-m3
 ## 테스트
 
 ```bash
-.venv/bin/pytest -q     # 259 passed
+.venv/bin/pytest -q     # 267 passed
 ```
 
 테스트마다 임시 SQLite 파일을 쓰고 끝나면 사라진다. 실제 `board.db`는 바뀌지 않는다.
@@ -98,7 +98,11 @@ ai-board-helper/
 │   ├── eval.py            임계값 스윕
 │   └── index.py           재인덱싱 CLI
 ├── agent/
-│   └── context.py         tool 결과 길이 제한 (Day 5 harness)
+│   ├── context.py         tool 결과 길이 제한
+│   ├── loop.py            Agent loop skeleton
+│   ├── router.py          default route decision
+│   ├── selector.py        native function calling selector
+│   └── types.py           RouteDecision/ToolCall/Selection
 ├── tools/
 │   ├── definitions.py     tool 스키마·handler 연결
 │   ├── registry.py        검증·실행·호출 로그
@@ -120,7 +124,7 @@ ai-board-helper/
 │   ├── load.py            날짜 shift + DB 적재
 │   └── posts.json         seed 54개 (검수 완료)
 ├── static/                목록·상세·작성·도우미 (common.js 공용)
-├── tests/                 259개
+├── tests/                 267개
 └── docs/                  설계 · 함수 흐름 · 아키텍처 · ADR · 검증 · 백로그
 ```
 
@@ -418,8 +422,8 @@ source fail: 0 | refusal fail: 0 | must_not fail: 0
 
 ## 검증 요약
 
-- 테스트 **259개** 통과
-- Tool 7개: 스키마 검증·구조화 에러·호출 로그·schema contract 테스트 77개
+- 테스트 **267개** 통과
+- Tool 7개: 스키마 검증·구조화 에러·호출 로그·schema contract 테스트 78개
 - AI 태그 6개: 생성·저장·표시 분리·AI 태그 필터·실패 허용
 - `search_posts`: `tag` 필터 (`#OS` → `os`), `days=7` 기간 필터, `include_ai_tags`
 - `weekly_report`: 최근 7일 글·댓글 수 + 상위 태그
@@ -429,7 +433,7 @@ source fail: 0 | refusal fail: 0 | must_not fail: 0
 - 제목 명시 요약: `scope=post/comments/all`로 본문·댓글·전체 요약, `sources`는 해당 글
 - 요약 범위 밖 섹션 제거: 댓글 요약 요청에 `[글 요약]`이 섞여도 댓글만 반환
 - 모듈 경계 테스트: `flask`→`app.py`, `sqlite3`→`repo.py`, `openai`→`llm.py`
-- `scripts/check_docs.py`: 깨진 링크 0, 함수 카탈로그 153개 일치
+- `scripts/check_docs.py`: 깨진 링크 0, 함수 카탈로그 156개 일치
 - seed 54개 / 댓글 69개 / 청크 164개
 - 도메인 질문: "문맥 교환 비용" → `mode=answer`, 출처 2개
 - 관련 질문: "O(nlogn) 알고리즘 알려줘" → `mode=partial`, 출처 2개, related 3개
