@@ -213,6 +213,8 @@ post_ai_tags(post_id, tag, model, created_at)
 - Tool 선택: native function calling + tool 7개, prefilter 없음 ([ADR-0031](adr/0031-day5-default-model-seam.md))
 - 루프: step=LLM 호출, 전역 `MAX_STEPS=8` + `RouteDecision.max_steps`, step당 tool 최대 3개, 마지막 turn은 tool 없이 finalize ([ADR-0032](adr/0032-day5-loop-end.md))
 - 반복: run-level `CallLedger` + 정규화 args + 상태 기반 skip/retry ([ADR-0033](adr/0033-day5-call-ledger.md))
+- 로그: `logs/agent_runs.jsonl` + 메모리 tail, `trace_id`로 tool 로그와 연결 ([ADR-0034](adr/0034-day5-agent-log-context.md))
+- context: tool별 8000자 + messages 전체 24000자, 초과 시 오래된 tool 결과 제거·truncated 표시
 - 모델 라우팅: 현재 `default`/`None` policy, multi-model router/step policy seam 유지
 - 제목 없는 요약: `search_posts` 후보 → `needs_choice` → 사용자 선택 → `summarize_thread` (아직 구현 전)
 - 요청 유형 분류 → tool 선택 → 실행 → 결과 확인 → 반복

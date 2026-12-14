@@ -69,12 +69,17 @@
 
 ## 4. 로그와 context
 
+**결정**: [ADR-0034](../adr/0034-day5-agent-log-context.md)
+
 - `trace_id` 하나로 run 전체를 묶고, tool 호출마다 `step`을 붙인다.
 - registry는 이미 redacted JSONL 호출 로그를 남긴다.
-- Agent run 로그: 요청, 각 step의 tool/args 요약, 결과 상태, 최종 답변, tools_used.
-- `agent/context.py`의 `limit_tool_result()`로 LLM messages에 들어가는 tool 결과를 제한한다.
-
-**열린 결정**: Agent run 로그를 메모리/JSONL/DB 중 어디에 둘지.
+- Agent run 로그는 `logs/agent_runs.jsonl`에 run 1개당 1줄 append + 메모리 최근 100개.
+  - `trace_id`, `route`, `model`, `steps`, `tools_used`, `status`, `stop_reason`, `duration_ms`, `context_chars`, `truncated`, `escalated`
+  - 요청/답변 원문은 저장하지 않고 길이/해시/출처 ID만 남긴다.
+- context는 `AGENT_TOOL_MAX_CHARS=8000`(tool 하나) + `AGENT_CONTEXT_MAX_CHARS=24000`(messages 전체).
+  - global 초과 시 오래된 tool 결과부터 제거하고 stub/truncated 메타를 남긴다.
+  - system/user/finalization 메시지는 유지한다.
+  - tokenizer 기반은 필요해지면 추가한다.
 
 ## 5. 최종 답변
 
@@ -103,6 +108,7 @@
 - fake LLM/tool로 루프 unit 테스트
 - MAX_STEPS, 반복 감지, 오류 복구 테스트
 - 통합 시나리오 mock 테스트
+- 목록/필터 질문: "이번 주 RAG 관련 글 있어?" → `search_posts(days=7, tag="rag")` → 글 목록
 - 실제 Ollama/Gemini는 eval 스크립트로 분리
 
 ## 8. 검토 순서

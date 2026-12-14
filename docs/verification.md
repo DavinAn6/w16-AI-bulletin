@@ -358,6 +358,17 @@
 - [ADR-0033](adr/0033-day5-call-ledger.md)
 - 테스트 변경 없음, 전체 **253개 통과**, 문서 **153개 OK**
 
+### Day 5 설계 5번: 로그와 context (2026-12-14)
+
+- run 로그: `logs/agent_runs.jsonl` 1 run 1줄 + 메모리 최근 100개
+- `trace_id`로 tool 로그(`logs/tool_calls.jsonl`)와 연결
+- 요청/답변 원문 대신 길이/해시/출처 ID
+- per-tool `AGENT_TOOL_MAX_CHARS=8000`
+- global `AGENT_CONTEXT_MAX_CHARS=24000`, 초과 시 오래된 tool 결과 제거 + stub/truncated
+- system/user/finalization 메시지는 유지
+- [ADR-0034](adr/0034-day5-agent-log-context.md)
+- 테스트 변경 없음, 전체 **253개 통과**, 문서 **153개 OK**
+
 ### AI 태그 파생 데이터 (2026-12-12)
 
 - `posts.tags`는 작성자 표시용으로 그대로 유지
