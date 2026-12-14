@@ -33,6 +33,7 @@
 | `rag/packaging.py` | 글당 청크 패키징, neighbor window, 예산, single/adaptive/mmr |
 | `rag/answer_eval.py` | 답변 eval 결정적 검사(출처·거절·키포인트) |
 | `rag/eval.py` | 임계값별 false refusal/answer 스윕 |
+| `rag/duplicate_eval.py` | duplicate 점수 분포·threshold sweep |
 | `rag/index.py` | 재인덱싱 CLI(`--all`/`--missing`/`--post`) |
 | `tools/definitions.py` | `TOOLS` 스키마·handler 연결(SEARCH/WRITING/REPORT) |
 | `tools/registry.py` | tool 검증·실행·구조화 에러·호출 로그 |
@@ -43,6 +44,7 @@
 | `agent/context.py` | Agent tool 결과 길이 제한(trim) |
 | `tools/__init__.py` | tool 패키지 표시 |
 | `scripts/eval_retrieval.py` | 검색 평가 CLI(tune/held-out) |
+| `scripts/eval_duplicate.py` | duplicate 평가 CLI |
 | `scripts/eval_answer.py` | 답변 평가 CLI(결정적 검사 + 수동 리뷰) |
 | `scripts/check_docs.py` | 문서 링크·함수 카탈로그 검사 |
 | `scripts/backfill_ai_tags.py` | 기존 글의 AI 태그 일괄 재생성 |
@@ -409,6 +411,24 @@ python scripts/check_docs.py
 | `context._shrink_strings(value, max_chars)` | 값·한도 | 값 | 긴 문자열 재귀 축소 |
 | `context._trim_get_post(result, max_chars)` | 결과·한도 | `(limited, meta)` | body/comments 예산 |
 | `context.limit_tool_result(name, result, max_chars)` | tool·결과 | `(limited, meta)` | Day 5 Agent 루프 진입점 |
+
+### `rag/duplicate_eval.py`
+
+| 함수 | 입력 | 출력 | 비고 |
+|---|---|---|---|
+| `duplicate_eval.load_pairs(path)` | 경로 | 쌍 목록 | JSON |
+| `duplicate_eval.score_pair(pair, k, search_fn)` | 쌍 | 점수 row | `max_score`, `expected_hit` |
+| `duplicate_eval.summarize(rows)` | row 목록 | label별 분포 | min/median/max |
+| `duplicate_eval.sweep(rows, thresholds)` | rows·thresholds | 지표 목록 | precision/recall/f1 |
+
+### `scripts/eval_duplicate.py`
+
+| 함수 | 입력 | 출력 | 비고 |
+|---|---|---|---|
+| `eval_duplicate._print_distribution(summary)` | 분포 | — | label별 표 |
+| `eval_duplicate._print_hits(rows)` | rows | — | expected hit/miss |
+| `eval_duplicate._print_sweep(rows)` | rows | — | threshold 표 |
+| `eval_duplicate.main()` | — | — | CLI |
 
 ### `autotag.py`
 

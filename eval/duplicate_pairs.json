@@ -1,0 +1,317 @@
+[
+  {
+    "id": "dup-01",
+    "label": "duplicate",
+    "query_title": "문맥 교환 비용이 정확히 무엇 때문에 비싼가요?",
+    "query_body": "프로세스와 스레드 공부 중인데 레지스터 저장복원만으로는 비용이 이해되지 않습니다. 캐시나 TLB 때문인지 궁금합니다.",
+    "expected_post": "문맥 교환 비용이 왜 발생하는지 모르겠어요"
+  },
+  {
+    "id": "dup-02",
+    "label": "duplicate",
+    "query_title": "동적 계획법 개념을 다시 정리하고 싶어요",
+    "query_body": "큰 문제를 작은 문제로 나누고 답을 저장하는 방식이 DP라고 들었습니다. 최적 부분 구조와 중복 부분 문제가 왜 필요한지 궁금합니다.",
+    "expected_post": "동적 계획법(DP)이란 무엇인가"
+  },
+  {
+    "id": "dup-03",
+    "label": "duplicate",
+    "query_title": "RAG 청크 크기와 오버랩은 어떻게 정하나요?",
+    "query_body": "청킹할 때 400~700자 기준과 문장 단위 오버랩을 사용한다고 들었습니다. 너무 작거나 크면 어떤 문제가 생기는지 알고 싶습니다.",
+    "expected_post": "RAG 청킹 실전 가이드: chunk size, overlap, 평가"
+  },
+  {
+    "id": "dup-04",
+    "label": "duplicate",
+    "query_title": "SQLite WAL 모드의 동시성 장점이 궁금합니다",
+    "query_body": "WAL을 쓰면 읽기와 쓰기가 덜 막힌다고 하는데, 동시 쓰기까지 허용되는 것은 아니라고 들었습니다. busy_timeout과 체크포인트도 궁금합니다.",
+    "expected_post": "SQLite WAL 모드와 동시성"
+  },
+  {
+    "id": "dup-05",
+    "label": "duplicate",
+    "query_title": "pytest fixture로 테스트 환경을 분리하는 방법",
+    "query_body": "tmp_path와 monkeypatch로 DB 경로를 바꿔 테스트를 격리한다고 들었습니다. fixture scope와 mock 설정은 어떻게 나누는 게 좋나요?",
+    "expected_post": "pytest fixture로 테스트 격리하기"
+  },
+  {
+    "id": "dup-06",
+    "label": "duplicate",
+    "query_title": "RAG 검색 평가에서 hit@k와 false answer 보는 법",
+    "query_body": "검색 평가를 할 때 hit@1, hit@3와 임계값별 false refusal, false answer를 함께 본다고 들었습니다. avoid 지표도 궁금합니다.",
+    "expected_post": "RAG 검색 평가 지표: hit@k와 false answer"
+  },
+  {
+    "id": "dup-07",
+    "label": "duplicate",
+    "query_title": "OS 스케줄링 알고리즘을 한 번에 정리하고 싶어요",
+    "query_body": "FCFS, SJF, 라운드 로빈, 우선순위, MLFQ, EDF의 차이와 장단점을 정리하고 싶습니다. convoy effect와 aging도 궁금합니다.",
+    "expected_post": "운영체제 스케줄링 알고리즘 총정리"
+  },
+  {
+    "id": "dup-08",
+    "label": "duplicate",
+    "query_title": "DP 점화식을 세우는 순서가 궁금합니다",
+    "query_body": "상태 정의부터 선택지, 점화식, 초기값, 계산 순서를 어떤 순서로 잡아야 하는지 알고 싶습니다. 계단 오르기 예시도 궁금합니다.",
+    "expected_post": "DP 점화식 세우는 방법"
+  },
+  {
+    "id": "dup-09",
+    "label": "duplicate",
+    "query_title": "HTTPS 인증서 오류를 디버깅하는 방법",
+    "query_body": "인증서 만료, 체인, SAN, SNI, 사내 프록시 CA를 어떤 순서로 확인해야 하나요? curl -v와 openssl s_client 사용법도 궁금합니다.",
+    "expected_post": "HTTPS 인증서 오류 디버깅"
+  },
+  {
+    "id": "dup-10",
+    "label": "duplicate",
+    "query_title": "DFS와 BFS 중 무엇을 선택해야 하나요?",
+    "query_body": "가중치 없는 최단 경로는 BFS, 연결 요소와 사이클은 DFS라고 들었습니다. 가중치가 있으면 다익스트라를 써야 하는 이유도 알고 싶습니다.",
+    "expected_post": "DFS와 BFS 선택 기준"
+  },
+  {
+    "id": "dup-11",
+    "label": "duplicate",
+    "query_title": "문맥 교환에서 TLB와 캐시 미스가 비용인 이유",
+    "query_body": "프로세스 전환 때 페이지 테이블과 TLB가 바뀌고 캐시도 오염된다고 들었습니다. 스레드 전환은 왜 TLB flush가 없는지 궁금합니다.",
+    "expected_post": "문맥 교환에서 TLB와 캐시가 왜 비용인가"
+  },
+  {
+    "id": "dup-12",
+    "label": "duplicate",
+    "query_title": "프로세스 전환과 스레드 전환 비용 차이",
+    "query_body": "프로세스는 주소 공간이 바뀌고 스레드는 같은 주소 공간을 쓴다고 들었습니다. 그래서 스레드 전환이 항상 싼 것은 아니라는 이유가 궁금합니다.",
+    "expected_post": "프로세스 전환과 스레드 전환 비용 비교"
+  },
+  {
+    "id": "dup-13",
+    "label": "duplicate",
+    "query_title": "캐시 지역성이 성능에 미치는 영향",
+    "query_body": "시간 지역성과 공간 지역성, 캐시 라인, false sharing, 블로킹이 성능에 어떤 영향을 주는지 정리하고 싶습니다.",
+    "expected_post": "캐시 지역성과 성능"
+  },
+  {
+    "id": "dup-14",
+    "label": "duplicate",
+    "query_title": "해시 테이블 충돌 해결 방법을 비교하고 싶어요",
+    "query_body": "체이닝과 개방 주소법, 선형 탐사와 이차 탐사, load factor와 rehashing의 장단점을 알고 싶습니다.",
+    "expected_post": "해시 테이블 충돌 해결 방식 정리"
+  },
+  {
+    "id": "dup-15",
+    "label": "duplicate",
+    "query_title": "코드 리뷰에서 성능 최적화 의견이 갈렸을 때",
+    "query_body": "O(n^2) 루프를 지금 고쳐야 하는지, 실제 병목을 먼저 측정해야 하는지 의견이 갈렸던 경험이 있습니다. 프로파일링 기준을 알고 싶습니다.",
+    "expected_post": "코드 리뷰에서 성능 최적화 의견이 갈린 사례"
+  },
+  {
+    "id": "sim-01",
+    "label": "similar",
+    "query_title": "RAG에서 청크를 작게 나누면 어떤 단점이 있나요?",
+    "query_body": "검색 정밀도는 올라갈 것 같은데 문맥이 끊기는 문제가 걱정됩니다. 작은 청크의 단점과 보완 방법을 알고 싶습니다.",
+    "expected_post": "RAG 청킹 실전 가이드: chunk size, overlap, 평가"
+  },
+  {
+    "id": "sim-02",
+    "label": "similar",
+    "query_title": "DP와 분할 정복은 어떻게 다른가요?",
+    "query_body": "둘 다 큰 문제를 작은 문제로 나누는 것 같은데, 중복 부분 문제와 메모이제이션 관점에서 차이를 알고 싶습니다.",
+    "expected_post": "동적 계획법(DP)이란 무엇인가"
+  },
+  {
+    "id": "sim-03",
+    "label": "similar",
+    "query_title": "BFS로 최단 경로를 찾을 때 가중치가 있으면 어떻게 하나요?",
+    "query_body": "가중치가 없는 그래프에서는 BFS를 쓴다고 들었습니다. 가중치가 있으면 다익스트라나 벨만-포드를 써야 하는 이유가 궁금합니다.",
+    "expected_post": "DFS와 BFS 선택 기준"
+  },
+  {
+    "id": "sim-04",
+    "label": "similar",
+    "query_title": "라운드 로빈 타임 슬라이스는 어떻게 정하나요?",
+    "query_body": "타임 슬라이스가 너무 짧으면 문맥 교환 오버헤드가 커진다고 들었습니다. 적절한 값을 정하는 기준이 궁금합니다.",
+    "expected_post": "운영체제 스케줄링 알고리즘 총정리"
+  },
+  {
+    "id": "sim-05",
+    "label": "similar",
+    "query_title": "TLS 핸드셰이크 단계를 설명해줘",
+    "query_body": "HTTPS 연결이 어떻게 수립되는지, 인증서 검증이 어느 단계에서 일어나는지 알고 싶습니다.",
+    "expected_post": "HTTPS 인증서 오류 디버깅"
+  },
+  {
+    "id": "sim-06",
+    "label": "similar",
+    "query_title": "SQLite에서 읽기와 쓰기 동시성은 어떻게 보장되나요?",
+    "query_body": "WAL 모드에서 읽기와 쓰기가 서로를 덜 막는 원리와, 그래도 쓰기 직렬성이 남는 이유를 알고 싶습니다.",
+    "expected_post": "SQLite WAL 모드와 동시성"
+  },
+  {
+    "id": "sim-07",
+    "label": "similar",
+    "query_title": "pytest fixture의 scope 차이는 뭔가요?",
+    "query_body": "function, class, module, session scope가 테스트 격리와 속도에 어떤 영향을 주는지 궁금합니다.",
+    "expected_post": "pytest fixture로 테스트 격리하기"
+  },
+  {
+    "id": "sim-08",
+    "label": "similar",
+    "query_title": "RAG 평가에서 precision과 recall은 어떻게 보나요?",
+    "query_body": "hit@k와 함께 precision, recall, false answer를 어떤 기준으로 측정하는지 알고 싶습니다.",
+    "expected_post": "RAG 검색 평가 지표: hit@k와 false answer"
+  },
+  {
+    "id": "sim-09",
+    "label": "similar",
+    "query_title": "CPU 캐시 L1/L2 차이가 성능에 어떤 영향을 주나요?",
+    "query_body": "캐시 크기와 계층에 따라 접근 지연이 어떻게 달라지는지, false sharing과 어떤 관련이 있는지 궁금합니다.",
+    "expected_post": "캐시 지역성과 성능"
+  },
+  {
+    "id": "sim-10",
+    "label": "similar",
+    "query_title": "해시 테이블의 load factor가 성능에 어떤 영향을 주나요?",
+    "query_body": "load factor가 높아지면 충돌과 rehashing 비용이 어떻게 변하는지 알고 싶습니다.",
+    "expected_post": "해시 테이블 충돌 해결 방식 정리"
+  },
+  {
+    "id": "sim-11",
+    "label": "similar",
+    "query_title": "코드 리뷰에서 성능 피드백은 어떻게 해야 하나요?",
+    "query_body": "측정 없이 최적화를 요구하지 않으려면 어떤 기준과 자료를 준비해야 하는지 궁금합니다.",
+    "expected_post": "코드 리뷰에서 성능 최적화 의견이 갈린 사례"
+  },
+  {
+    "id": "sim-12",
+    "label": "similar",
+    "query_title": "TLB miss를 줄이려면 어떻게 해야 하나요?",
+    "query_body": "huge page나 CPU affinity가 TLB miss를 줄이는 데 어떤 도움이 되는지 알고 싶습니다.",
+    "expected_post": "문맥 교환에서 TLB와 캐시가 왜 비용인가"
+  },
+  {
+    "id": "sim-13",
+    "label": "similar",
+    "query_title": "스레드 전환이 프로세스 전환보다 항상 빠른가요?",
+    "query_body": "같은 주소 공간을 쓰면 TLB flush가 없다고 들었는데, 락 경합이나 캐시 경쟁까지 고려하면 항상 빠른지 궁금합니다.",
+    "expected_post": "프로세스 전환과 스레드 전환 비용 비교"
+  },
+  {
+    "id": "sim-14",
+    "label": "similar",
+    "query_title": "문맥 교환 횟수를 측정하는 도구가 있나요?",
+    "query_body": "voluntary/nonvoluntary context switch와 vmstat, perf sched로 무엇을 볼 수 있는지 알고 싶습니다.",
+    "expected_post": "문맥 교환 비용이 왜 발생하는지 모르겠어요"
+  },
+  {
+    "id": "sim-15",
+    "label": "similar",
+    "query_title": "프로젝트 회고에서 협업 개선안을 어떻게 도출하나요?",
+    "query_body": "역할 분담, 리뷰 범위, 일정 공유, 소통 채널을 회고에서 어떻게 정리하고 실행 계획으로 바꾸는지 궁금합니다.",
+    "expected_post": "프로젝트 회고: 협업 방식 개선 전략"
+  },
+  {
+    "id": "none-01",
+    "label": "none",
+    "query_title": "고양이 사료 추천해줘",
+    "query_body": "우리 고양이가 잘 먹는 사료를 찾고 있습니다.",
+    "expected_post": null
+  },
+  {
+    "id": "none-02",
+    "label": "none",
+    "query_title": "엑셀 VLOOKUP 사용법",
+    "query_body": "엑셀에서 다른 시트의 값을 찾고 싶습니다.",
+    "expected_post": null
+  },
+  {
+    "id": "none-03",
+    "label": "none",
+    "query_title": "비트코인 시세 알려줘",
+    "query_body": "오늘 비트코인 가격이 궁금합니다.",
+    "expected_post": null
+  },
+  {
+    "id": "none-04",
+    "label": "none",
+    "query_title": "김치찌개 레시피",
+    "query_body": "돼지고기 김치찌개 끓이는 법을 알고 싶습니다.",
+    "expected_post": null
+  },
+  {
+    "id": "none-05",
+    "label": "none",
+    "query_title": "제주도 여행 일정",
+    "query_body": "3박 4일 제주도 여행 코스를 짜고 있습니다.",
+    "expected_post": null
+  },
+  {
+    "id": "none-06",
+    "label": "none",
+    "query_title": "헬스 초보 운동 루틴",
+    "query_body": "3대 운동 중량을 늘리는 방법이 궁금합니다.",
+    "expected_post": null
+  },
+  {
+    "id": "none-07",
+    "label": "none",
+    "query_title": "영어 현재완료 이해",
+    "query_body": "have p.p.와 과거형의 차이를 알고 싶습니다.",
+    "expected_post": null
+  },
+  {
+    "id": "none-08",
+    "label": "none",
+    "query_title": "주식 배당주 고르는 법",
+    "query_body": "배당 수익률이 높은 주식을 찾는 방법이 궁금합니다.",
+    "expected_post": null
+  },
+  {
+    "id": "none-09",
+    "label": "none",
+    "query_title": "기타 코드 잡는 법",
+    "query_body": "초보 기타 코드 연습 방법을 알고 싶습니다.",
+    "expected_post": null
+  },
+  {
+    "id": "none-10",
+    "label": "none",
+    "query_title": "오늘 서울 날씨",
+    "query_body": "내일 비가 오는지 궁금합니다.",
+    "expected_post": null
+  },
+  {
+    "id": "none-11",
+    "label": "none",
+    "query_title": "롤 챔피언 공략",
+    "query_body": "탑 라인 챔피언 상성을 알고 싶습니다.",
+    "expected_post": null
+  },
+  {
+    "id": "none-12",
+    "label": "none",
+    "query_title": "자동차 엔진 오일 교환",
+    "query_body": "엔진 오일 교환 주기가 궁금합니다.",
+    "expected_post": null
+  },
+  {
+    "id": "none-13",
+    "label": "none",
+    "query_title": "꿀벌 생태계",
+    "query_body": "꿀벌이 사라지면 생기는 일을 알고 싶습니다.",
+    "expected_post": null
+  },
+  {
+    "id": "none-14",
+    "label": "none",
+    "query_title": "우주 블랙홀 원리",
+    "query_body": "블랙홀이 어떻게 생기는지 궁금합니다.",
+    "expected_post": null
+  },
+  {
+    "id": "none-15",
+    "label": "none",
+    "query_title": "베란다 텃밭 가꾸기",
+    "query_body": "상추를 베란다에서 키우는 방법을 알고 싶습니다.",
+    "expected_post": null
+  }
+]

@@ -233,6 +233,21 @@
 - 테스트 6개 추가, 전체 **214개 통과**, 문서 **141개 OK**
 - [ADR-0022](adr/0022-agent-context-limit.md)
 
+### Duplicate threshold eval (2026-12-14)
+
+- `eval/duplicate_pairs.json`: duplicate 15, similar 15, none 15 (수동 라벨)
+- `scripts/eval_duplicate.py`: score 분포 + threshold 0.70~0.95 sweep
+- duplicate: min 0.7694, median 0.8307, max 0.9159
+- similar: min 0.6144, median 0.7234, max 0.8153
+- none: min 0.4137, median 0.4445, max 0.5134
+- `expected_post` hit@3: duplicate 15/15, similar 13/15
+- 0.78: precision 0.933, recall 0.933, F1 0.933, similar FP 1, none FP 0
+- 0.80: precision 0.923, recall 0.800, F1 0.857, similar FP 1, none FP 0
+- 0.75: precision 0.882, recall 1.000, F1 0.938, similar FP 2
+- 0.82: precision 1.000, recall 0.600, F1 0.750, similar FP 0
+- 단일 threshold로 duplicate/similar를 완전히 분리하지 못한다. 3단계 여부와 최종 threshold는 별도 결정.
+- 테스트 **217개 통과**, 문서 **149개 OK**
+
 ### AI 태그 파생 데이터 (2026-12-12)
 
 - `posts.tags`는 작성자 표시용으로 그대로 유지

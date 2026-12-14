@@ -76,7 +76,7 @@ scripts/backfill_ai_tags.py  AI 태그 재생성
 seed/generate.py       LLM으로 seed 생성
 seed/load.py           날짜 shift + 적재
 static/                목록·상세·작성·도우미 (common.js 공용)
-tests/                 214개
+tests/                 217개
 docs/                  설계 · 함수 흐름 · 아키텍처 · ADR · 검증 · 백로그
 ```
 
@@ -218,6 +218,7 @@ post_ai_tags(post_id, tag, model, created_at)
 ## 10. 평가
 
 - `eval/questions.json`: **tune 23 + held-out 19 = 42문항**
+- `eval/duplicate_pairs.json`: duplicate/similar/none 각 15쌍, `scripts/eval_duplicate.py`로 sweep
 - `scripts/eval_retrieval.py`: hit@1/hit@3, threshold별 false refusal/answer, related retrieved, avoid(오탐)
 - `scripts/check_docs.py`: 문서 링크 + `모듈.함수` 카탈로그 (경로 기준)
 - 결과:
@@ -231,6 +232,7 @@ post_ai_tags(post_id, tag, model, created_at)
 - **답변 eval은 결정적 검사 + 수동 리뷰**다. `eval/answer_questions.json` 13문항으로 source/refusal/must_not/키포인트를 확인한다. LLM judge 자동화는 아직 없다.
 - **청크 패키징 A/B**: single/adaptive/MMR. MMR은 다중 청크 질문을 3/3으로 올렸고 프롬프트는 single과 비슷, adaptive보다 작다. 기본 MMR ([ADR-0017](adr/0017-mmr-default.md)).
 - **긴 글(11청크) 검증**: MMR 3청크는 context recall 3/4·2/4, 답변 키포인트 2/4·0~1/4. 5청크는 context recall 4/4·3/4로 올랐지만 키포인트는 1/4·0/4로 악화됐다. 8B가 긴 context에서 핵심을 놓치는 생성 병목이라 `RAG_MMR_CHUNKS=3`을 유지한다. 이 결론은 로컬 8B 기준이며, 운영 Gemini 전환 시 3 vs 5를 재평가한다.
+- **duplicate eval**: duplicate median 0.8307, similar median 0.7234, none max 0.5134. threshold 0.78은 precision/recall 0.933, 0.80은 precision 0.923/recall 0.800. 단일 threshold로 완전 분리는 어렵다.
 - **리랭커는 보류**: hit@3는 좋지만 top-3 정밀도에 오탐이 있다. 코퍼스가 커지거나 오탐이 늘면 도입한다.
 
 확장·보류 항목과 트리거는 [백로그](backlog.md)에 정리한다.

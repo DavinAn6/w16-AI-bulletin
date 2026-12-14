@@ -26,7 +26,7 @@
 | Embedding | `bge-m3` (1024차원) |
 | 검색 | Dense (코사인) |
 | Tool | in-process registry + MCP adapter (7개) |
-| Test | pytest (214개) |
+| Test | pytest (217개) |
 
 ## 실행
 
@@ -61,7 +61,7 @@ ollama pull bge-m3
 ## 테스트
 
 ```bash
-.venv/bin/pytest -q     # 214 passed
+.venv/bin/pytest -q     # 217 passed
 ```
 
 테스트마다 임시 SQLite 파일을 쓰고 끝나면 사라진다. 실제 `board.db`는 바뀌지 않는다.
@@ -94,6 +94,7 @@ ai-board-helper/
 │   ├── summary.py         제목 명시 글 요약 (scope)
 │   ├── packaging.py       청크 선택(window/MMR/single)
 │   ├── answer_eval.py     답변 eval 결정적 검사
+│   ├── duplicate_eval.py  duplicate 점수 분포·sweep
 │   ├── eval.py            임계값 스윕
 │   └── index.py           재인덱싱 CLI
 ├── agent/
@@ -107,9 +108,11 @@ ai-board-helper/
 │   └── errors.py          구조화된 ToolError
 ├── eval/
 │   ├── questions.json     검색 평가 42개 (tune 23 + heldout 19)
-│   └── answer_questions.json  답변 평가 13개
+│   ├── answer_questions.json  답변 평가 13개
+│   └── duplicate_pairs.json   duplicate 평가 45쌍
 ├── scripts/eval_retrieval.py  검색 평가 CLI
 ├── scripts/eval_answer.py     답변 평가 CLI
+├── scripts/eval_duplicate.py  duplicate 평가 CLI
 ├── scripts/check_docs.py      문서 링크·함수 카탈로그 검사
 ├── scripts/backfill_ai_tags.py  AI 태그 재생성
 ├── seed/
@@ -117,7 +120,7 @@ ai-board-helper/
 │   ├── load.py            날짜 shift + DB 적재
 │   └── posts.json         seed 54개 (검수 완료)
 ├── static/                목록·상세·작성·도우미 (common.js 공용)
-├── tests/                 214개
+├── tests/                 217개
 └── docs/                  설계 · 함수 흐름 · 아키텍처 · ADR · 검증 · 백로그
 ```
 
@@ -343,6 +346,28 @@ source fail: 0 | refusal fail: 0 | must_not fail: 0
 
 8B 출력은 비결정적이라 **한 번의 통과가 보장은 아니다.** `must_include` 누락은 스크립트가 `리뷰`로 표시하고, 최종 판단은 사람이 한다.
 
+### Duplicate eval
+
+`eval/duplicate_pairs.json` 45쌍(duplicate 15, similar 15, none 15)으로 점수 분포와 threshold를 측정한다.
+
+```bash
+.venv/bin/python scripts/eval_duplicate.py
+```
+
+| label | n | min | median | max |
+|---|---|---|---|---|
+| duplicate | 15 | 0.7694 | 0.8307 | 0.9159 |
+| similar | 15 | 0.6144 | 0.7234 | 0.8153 |
+| none | 15 | 0.4137 | 0.4445 | 0.5134 |
+
+- `expected_post` hit@3: duplicate 15/15, similar 13/15
+- threshold 0.78: precision 0.933, recall 0.933, F1 0.933, similar FP 1, none FP 0
+- threshold 0.80: precision 0.923, recall 0.800, F1 0.857, similar FP 1, none FP 0
+- threshold 0.75: precision 0.882, recall 1.000, F1 0.938, similar FP 2
+- threshold 0.82: precision 1.000, recall 0.600, F1 0.750, similar FP 0
+
+즉 단일 threshold로 duplicate와 similar를 완전히 분리하지는 못한다. 0.78은 균형점, 0.80은 보수적, 0.75는 재현율 우선이다. 최종 정책은 3단계 여부와 함께 결정한다.
+
 ### 청크 패키징 A/B
 
 `single` / `adaptive` / `mmr`을 기존 11문항으로 비교했다.
@@ -387,7 +412,7 @@ source fail: 0 | refusal fail: 0 | must_not fail: 0
 
 ## 검증 요약
 
-- 테스트 **214개** 통과
+- 테스트 **217개** 통과
 - Tool 7개: 스키마 검증·구조화 에러·호출 로그 테스트 47개
 - AI 태그 6개: 생성·저장·표시 분리·AI 태그 필터·실패 허용
 - `search_posts`: `tag` 필터 (`#OS` → `os`), `days=7` 기간 필터, `include_ai_tags`
@@ -398,7 +423,7 @@ source fail: 0 | refusal fail: 0 | must_not fail: 0
 - 제목 명시 요약: `scope=post/comments/all`로 본문·댓글·전체 요약, `sources`는 해당 글
 - 요약 범위 밖 섹션 제거: 댓글 요약 요청에 `[글 요약]`이 섞여도 댓글만 반환
 - 모듈 경계 테스트: `flask`→`app.py`, `sqlite3`→`repo.py`, `openai`→`llm.py`
-- `scripts/check_docs.py`: 깨진 링크 0, 함수 카탈로그 141개 일치
+- `scripts/check_docs.py`: 깨진 링크 0, 함수 카탈로그 149개 일치
 - seed 54개 / 댓글 69개 / 청크 164개
 - 도메인 질문: "문맥 교환 비용" → `mode=answer`, 출처 2개
 - 관련 질문: "O(nlogn) 알고리즘 알려줘" → `mode=partial`, 출처 2개, related 3개
