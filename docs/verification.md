@@ -294,6 +294,19 @@
 - 테스트 1개 수정, 전체 **223개 통과**, 문서 **153개 OK**
 - [ADR-0027](adr/0027-strict-validation-allowed.md)
 
+### Day 4 설계 16번: 테스트 전략 (2026-12-14)
+
+- 기본 pytest는 unit/API mock 유지
+- tool schema contract 30개 추가(parametrize 7개 tool):
+  - metadata·inputSchema·handler
+  - required ⊆ properties
+  - 지원 타입·min/max
+  - default 자기 schema 통과
+  - list_tools/TOOLS/MCP 일치
+- 실제 LLM은 eval 스크립트로 분리, pytest에는 넣지 않음
+- 전체 **253개 통과**, 문서 **153개 OK**
+- [ADR-0028](adr/0028-test-strategy-schema-contract.md)
+
 ### AI 태그 파생 데이터 (2026-12-12)
 
 - `posts.tags`는 작성자 표시용으로 그대로 유지

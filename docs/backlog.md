@@ -48,6 +48,7 @@
 | duplicate eval 확장 | 라벨 45쌍은 작음 | threshold 재측정 | [ADR-0023](adr/0023-duplicate-levels.md) |
 | 태그 품질 eval | fallback/LLM 태그 품질 검증 필요 | 지금은 수동 확인 | [ADR-0024](adr/0024-suggest-tags-fallback.md) |
 | HTTP 인증/token | 외부 MCP/원격 배포 필요 | localhost 전제, 인증 없음 | [ADR-0026](adr/0026-http-localhost-only.md) |
+| Ollama integration pytest | 실제 모델 회귀를 CI에서 | 느리고 flaky, 현재 eval 스크립트로 대체 | [ADR-0028](adr/0028-test-strategy-schema-contract.md) |
 | 배포용 debug off | 외부 노출 | 현재 localhost `debug=True` | [ADR-0026](adr/0026-http-localhost-only.md) |
 | LLM_FAILED 분리 | Day 5 재시도에서 upstream/내부 오류 구분 필요 | 현재 `TOOL_FAILED` 500에 포함 | — |
 | 댓글 페이지네이션 | 댓글 수백 개 | 현재 전부 로드 | — |
@@ -93,4 +94,5 @@
 - Day 4 보강: `suggest_tags` LLM + 기존 태그 fallback, autotag 재사용 ([ADR-0024](adr/0024-suggest-tags-fallback.md))
 - Day 4 보강: HTTP tool/MCP localhost 전제 문서화 ([ADR-0026](adr/0026-http-localhost-only.md))
 - Day 4 보강: strict 검증 + allowed 키 안내 ([ADR-0027](adr/0027-strict-validation-allowed.md))
+- Day 4 보강: tool schema contract 테스트 30개 ([ADR-0028](adr/0028-test-strategy-schema-contract.md))
 - Day 3 추가: 2콜 direct/case grading (`RAG_GRADE`)

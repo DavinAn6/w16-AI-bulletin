@@ -80,7 +80,7 @@ scripts/backfill_ai_tags.py  AI 태그 재생성
 seed/generate.py       LLM으로 seed 생성
 seed/load.py           날짜 shift + 적재
 static/                목록·상세·작성·도우미 (common.js 공용)
-tests/                 223개
+tests/                 253개
 docs/                  설계 · 함수 흐름 · 아키텍처 · ADR · 검증 · 백로그
 ```
 
@@ -188,6 +188,7 @@ post_ai_tags(post_id, tag, model, created_at)
 - `search_posts` 검색 모드: `keyword`·`tag`·`days`가 있으면 검색 전에 해당 조건으로 청크를 제한. `include_ai_tags=true`면 AI 태그도 필터에 포함
 - `get_post`: 본문+댓글 full. Agent context 제한은 `agent/context.py`가 LLM messages에 넣기 전에 적용 ([ADR-0022](adr/0022-agent-context-limit.md))
 - `/api/tools*`, `/mcp`, `/api/agent/run`은 localhost 전제이며 인증이 없다. 외부 노출 시 reverse proxy 인증·HTTPS·`debug=False`가 필요하다 ([ADR-0026](adr/0026-http-localhost-only.md))
+- 테스트: 기본 pytest는 unit/API mock + tool schema contract, 실제 LLM은 eval 스크립트 ([ADR-0028](adr/0028-test-strategy-schema-contract.md))
 - `search_posts`와 `detect_duplicate`는 분리 유지. 설명에 "중복 판정 아님/일반 검색 아님"을 명시해 Agent 선택을 돕는다.
 - 게시글 상세의 AI 요약 버튼은 `summarize_thread(post_id, scope="all")`을 호출한다.
 - `detect_duplicate`: `duplicate`(>=0.80)·`similar`(0.70~0.80)·`none`(<0.70) 3단계. `candidates`는 항상 반환 ([ADR-0023](adr/0023-duplicate-levels.md))
