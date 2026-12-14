@@ -194,7 +194,7 @@ app.api_run_tool(name)
 ├─ JSON에서 arguments 추출
 └─ registry.run(name, arguments)
    ├─ TOOLS[name] 확인               없으면 UNKNOWN_TOOL
-   ├─ validate_arguments()           필수·타입·범위·미지 인자
+   ├─ validate_arguments()           필수·타입·범위·미지 인자 + allowed
    ├─ handler(args)
    │  ├─ search_posts → retriever.search(tag, days, keyword, include_ai_tags)
    │  ├─ get_post → repo.get_post()
@@ -445,7 +445,7 @@ python scripts/check_docs.py
 |---|---|---|---|
 | `registry.list_tools()` | — | tool 정의 목록 | handler 제외, `inputSchema` |
 | `registry._validate_value(name, spec, value)` | 필드·스펙·값 | 검증된 값 | 타입·길이·범위 |
-| `registry.validate_arguments(schema, arguments)` | 스키마·인자 | 정리된 인자 | 필수·미지 인자 |
+| `registry.validate_arguments(schema, arguments)` | 스키마·인자 | 정리된 인자 | 필수·미지 인자, allowed 안내 |
 | `registry._log_call(name, arguments, response, code, started, trace_id, step)` | 호출 정보 | — | deque(100) + stdout + JSONL |
 | `registry.run(name, arguments, trace_id, step)` | 이름·인자 | `{ok, tool, result\|error}` | 검증·실행·로그 |
 | `registry.call_log(trace_id)` | trace_id | 호출 목록 | 복사본, trace 필터 |

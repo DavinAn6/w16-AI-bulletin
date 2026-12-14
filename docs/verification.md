@@ -285,6 +285,15 @@
 - 테스트 변경 없음, 전체 **223개 통과**, 문서 **153개 OK**
 - [ADR-0026](adr/0026-http-localhost-only.md)
 
+### Day 4 설계 15번: 검증 엄격도 (2026-12-14)
+
+- strict 유지: 미지 인자는 계속 `INVALID_ARGUMENTS`
+- 미지 인자 오류 `details`에 `allowed` 키 목록 추가
+- `top_k → limit` alias, `"5" → 5` coerce는 넣지 않음
+- Agent는 allowed를 보고 다음 호출에서 인자를 고침
+- 테스트 1개 수정, 전체 **223개 통과**, 문서 **153개 OK**
+- [ADR-0027](adr/0027-strict-validation-allowed.md)
+
 ### AI 태그 파생 데이터 (2026-12-12)
 
 - `posts.tags`는 작성자 표시용으로 그대로 유지

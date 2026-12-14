@@ -103,11 +103,22 @@ def test_search_posts_requires_query_or_filter():
     assert result["error"]["details"] == {"reason": "empty"}
 
 
-def test_unknown_argument_is_rejected():
+def test_unknown_argument_is_rejected_with_allowed_keys():
     result = registry.run("search_posts", {"query": "x", "extra": 1})
 
     assert result["error"]["code"] == "INVALID_ARGUMENTS"
-    assert result["error"]["details"] == {"field": "extra", "reason": "unknown"}
+    assert result["error"]["details"] == {
+        "field": "extra",
+        "reason": "unknown",
+        "allowed": [
+            "days",
+            "include_ai_tags",
+            "keyword",
+            "limit",
+            "query",
+            "tag",
+        ],
+    }
 
 
 def test_limit_must_be_integer_in_range():

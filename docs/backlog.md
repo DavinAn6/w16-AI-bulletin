@@ -92,4 +92,5 @@
 - Day 4 보강: `detect_duplicate` 3단계(0.80/0.70) + 후보 항상 반환 ([ADR-0023](adr/0023-duplicate-levels.md))
 - Day 4 보강: `suggest_tags` LLM + 기존 태그 fallback, autotag 재사용 ([ADR-0024](adr/0024-suggest-tags-fallback.md))
 - Day 4 보강: HTTP tool/MCP localhost 전제 문서화 ([ADR-0026](adr/0026-http-localhost-only.md))
+- Day 4 보강: strict 검증 + allowed 키 안내 ([ADR-0027](adr/0027-strict-validation-allowed.md))
 - Day 3 추가: 2콜 direct/case grading (`RAG_GRADE`)

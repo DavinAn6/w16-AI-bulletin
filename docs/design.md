@@ -177,7 +177,7 @@ post_ai_tags(post_id, tag, model, created_at)
 
 - 7개: `search_posts`, `get_post`, `detect_duplicate`, `suggest_title`, `suggest_tags`, `weekly_report`, `summarize_thread`
 - 정의: `name`, `description`, `inputSchema` (JSON Schema 부분집합)
-- 검증: 필수·타입·문자열 길이·정수 범위·알 수 없는 인자 ([ADR-0018](adr/0018-custom-tool-validation.md))
+- 검증: 필수·타입·문자열 길이·정수 범위·알 수 없는 인자. 미지 인자 오류에는 `allowed` 키 목록 ([ADR-0018](adr/0018-custom-tool-validation.md), [ADR-0027](adr/0027-strict-validation-allowed.md))
 - 응답: `{ok:true, tool, result}` 또는 `{ok:false, tool, error:{code,message,details}}`
 - 에러 코드: `UNKNOWN_TOOL`, `INVALID_ARGUMENTS`, `POST_NOT_FOUND`, `LLM_BAD_OUTPUT`, `TOOL_FAILED`
 - 로그: deque(100) + stdout + redacted JSONL(`logs/tool_calls.jsonl`), `GET /api/tools/logs?trace_id=...`

@@ -217,6 +217,7 @@ seed 54개는 **LLM 생성 + 수동 보강 후 검수**했고, load 시 **가장
 | `summarize_thread` | `post_id`, `scope` | 본문/댓글/전체 요약 |
 
 - 검증: 필수·타입·길이·범위·알 수 없는 인자 (custom validator, [ADR-0018](docs/adr/0018-custom-tool-validation.md))
+- 미지 인자 오류에는 `allowed` 키 목록을 넣어 Agent가 다음 호출에서 고칠 수 있게 한다 ([ADR-0027](docs/adr/0027-strict-validation-allowed.md))
 - 에러: `UNKNOWN_TOOL`, `INVALID_ARGUMENTS`, `POST_NOT_FOUND`, `LLM_BAD_OUTPUT`, `TOOL_FAILED`
 - 로그: 최근 100건 + JSONL(redaction/rotation), `GET /api/tools/logs?trace_id=...`
 - `search_posts`는 두 모드다. `query`가 있으면 Dense 의미 검색, 없으면 `tag`·`days`·`keyword` 중 최소 하나로 최신순 조회 (`score=null`).
@@ -244,6 +245,7 @@ curl -X POST http://localhost:5001/api/tools/search_posts \
 ```json
 {"ok": true, "tool": "search_posts", "result": {"mode": "search", "count": 3, "results": []}}
 {"ok": false, "tool": "search_posts", "error": {"code": "INVALID_ARGUMENTS", "message": "query 또는 tag/days/keyword 중 하나가 필요합니다.", "details": {"reason": "empty"}}}
+{"ok": false, "tool": "search_posts", "error": {"code": "INVALID_ARGUMENTS", "message": "알 수 없는 인자입니다: top_k", "details": {"field": "top_k", "reason": "unknown", "allowed": ["days", "include_ai_tags", "keyword", "limit", "query", "tag"]}}}
 ```
 
 ### MCP adapter
@@ -408,7 +410,7 @@ source fail: 0 | refusal fail: 0 | must_not fail: 0
 | [설계](docs/design.md) | 현재 기준 요약 (범위·구조·API·계획) |
 | [함수 흐름](docs/function_flow.md) | 요청·배치별 호출 순서와 함수 카탈로그 |
 | [아키텍처](docs/architecture.md) | Mermaid 다이어그램 |
-| [ADR](docs/adr/) | 결정의 정본 26개 (대체 포함, 대안·트레이드오프) |
+| [ADR](docs/adr/) | 결정의 정본 27개 (대체 포함, 대안·트레이드오프) |
 | [용어집](GLOSSARY.md) | 같은 것을 같은 단어로 |
 | [검증 기록](docs/verification.md) | 날짜별 테스트·수치 |
 | [백로그](docs/backlog.md) | 조건이 되면 할 일과 비범위 |

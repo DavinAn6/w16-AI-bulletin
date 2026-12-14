@@ -121,7 +121,11 @@ def validate_arguments(schema, arguments):
         raise ToolError(
             "INVALID_ARGUMENTS",
             f"알 수 없는 인자입니다: {field}",
-            {"field": field, "reason": "unknown"},
+            {
+                "field": field,
+                "reason": "unknown",
+                "allowed": sorted(properties),
+            },
         )
 
     cleaned = {}
