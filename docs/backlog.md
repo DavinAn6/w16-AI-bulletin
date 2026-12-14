@@ -8,6 +8,7 @@
 
 - [x] MCP Tool 3개 이상 — `search_posts`, `get_post`, `detect_duplicate`, `suggest_title`, `suggest_tags`, `weekly_report`, `summarize_thread`
 - [x] Tool 입력 검증, 구조화된 에러 응답, 호출 로그
+- [x] Day 5 설계 메모 초안 (`docs/plans/day5-agent-design.md`)
 - [ ] Agent 요청 유형 분류 (4가지 이상)
 - [ ] Agent 루프: `MAX_STEPS`, 같은 (tool, args) 반복 감지, 실행 로그
 - [ ] 최종 답변에 사용한 tool 목록 표시
@@ -49,6 +50,7 @@
 | 태그 품질 eval | fallback/LLM 태그 품질 검증 필요 | 지금은 수동 확인 | [ADR-0024](adr/0024-suggest-tags-fallback.md) |
 | HTTP 인증/token | 외부 MCP/원격 배포 필요 | localhost 전제, 인증 없음 | [ADR-0026](adr/0026-http-localhost-only.md) |
 | Ollama integration pytest | 실제 모델 회귀를 CI에서 | 느리고 flaky, 현재 eval 스크립트로 대체 | [ADR-0028](adr/0028-test-strategy-schema-contract.md) |
+| Agent 요청 유형 규칙 분류 | LLM만으로 불안정 | 현재 설계 메모의 열린 결정 | [ADR-0029](adr/0029-day5-design-first.md) |
 | 배포용 debug off | 외부 노출 | 현재 localhost `debug=True` | [ADR-0026](adr/0026-http-localhost-only.md) |
 | LLM_FAILED 분리 | Day 5 재시도에서 upstream/내부 오류 구분 필요 | 현재 `TOOL_FAILED` 500에 포함 | — |
 | 댓글 페이지네이션 | 댓글 수백 개 | 현재 전부 로드 | — |

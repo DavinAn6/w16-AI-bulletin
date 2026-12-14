@@ -307,6 +307,14 @@
 - 전체 **253개 통과**, 문서 **153개 OK**
 - [ADR-0028](adr/0028-test-strategy-schema-contract.md)
 
+### Day 4 설계 17번: ADR 타이밍 (2026-12-14)
+
+- Day 5는 설계 메모 → 사용자 확인 → TDD 구현 → 결정 시점 ADR 순서
+- 검토용 메모: `docs/plans/day5-agent-design.md`
+- Day 4 리뷰 17개 완료
+- 테스트 변경 없음, 전체 **253개 통과**, 문서 **153개 OK**
+- [ADR-0029](adr/0029-day5-design-first.md)
+
 ### AI 태그 파생 데이터 (2026-12-12)
 
 - `posts.tags`는 작성자 표시용으로 그대로 유지

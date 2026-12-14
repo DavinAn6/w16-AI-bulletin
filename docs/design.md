@@ -206,10 +206,12 @@ post_ai_tags(post_id, tag, model, created_at)
 - 기존 글은 `scripts/backfill_ai_tags.py`로 재생성한다.
 - AI 태그 생성 실패는 글 저장을 막지 않는다.
 
-### Agent (Day 5 예정)
+### Agent (Day 5 설계 중)
 
+- 검토용 설계 메모: [day5-agent-design.md](plans/day5-agent-design.md)
 - 요청 유형 분류 → tool 선택 → 실행 → 결과 확인 → 반복
 - 안전장치: `MAX_STEPS`, 같은 (tool, args) 반복 감지, 실패 사유 최종 답변 반영, tool 목록 표시, 실행 로그
+- 진행 순서: 설계 메모 확인 → TDD 구현 → 결정 시점 ADR ([ADR-0029](adr/0029-day5-design-first.md))
 
 ## 9. 계획과 현황
 
@@ -219,7 +221,7 @@ post_ai_tags(post_id, tag, model, created_at)
 | 2 | LLM 통로 + 인덱싱 | 완료 |
 | 3 | RAG 검색 + 답변 + 출처 | 완료 |
 | 4 | MCP Tool | 완료 |
-| 5 | Agent + 통합 시나리오 | 예정 |
+| 5 | Agent + 통합 시나리오 | 설계 중 |
 
 ## 10. 평가
 

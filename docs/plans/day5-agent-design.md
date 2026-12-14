@@ -1,0 +1,89 @@
+# Day 5 Agent 설계 메모 (검토용)
+
+- 상태: 초안 · 구현 전
+- 목표: 게시판 tool을 사용하는 Agent 루프 + 통합 시나리오
+- 원칙: **LLM이 판단하고, Agent loop가 실행·제한한다.** tool/API/MCP는 이미 있는 registry를 재사용한다.
+
+## 1. 요청 유형
+
+| 유형 | 예 | 필요한 tool |
+|---|---|---|
+| 게시판 질문 | "문맥 교환 비용 관련 글 찾아줘" | `search_posts`, `get_post` |
+| 글 작성 점검 | "이 글 올리기 전에 중복/제목/태그 봐줘" | `detect_duplicate`, `suggest_title`, `suggest_tags` |
+| 글 상세/요약 | "이 글 요약해줘" | `get_post`, `summarize_thread` |
+| 주간 리포트 | "이번 주 뭐가 올라왔어?" | `weekly_report` |
+| 무관/거절 | "고양이 사료 추천해줘" | 없음 |
+
+**열린 결정**: 요청 유형을 LLM이 tool 선택으로만 판단할지, 규칙 기반 pre-classifier를 둘지.
+
+## 2. Tool 선택 방식
+
+- v1은 LLM function calling에 tool 7개 schema를 제공한다.
+- `search_posts`와 `detect_duplicate`는 설명으로 용도를 배타적으로 안내한다.
+- 8B가 tool을 잘못 고르는 경우가 있으므로, 오류를 messages에 넣고 재시도한다.
+
+**열린 결정**: tool 선택 전에 규칙/임베딩 기반 후보 축소를 둘지.
+
+## 3. 루프와 종료
+
+- `MAX_STEPS=5`
+- 종료 조건:
+  1. LLM이 tool call 없이 최종 답변
+  2. step 한도 도달
+  3. 같은 `(tool, arguments)` 반복 감지
+- 오류 처리:
+  - `INVALID_ARGUMENTS` → allowed를 보고 인자 수정 재시도
+  - `POST_NOT_FOUND` → 검색으로 대체
+  - `LLM_BAD_OUTPUT` → 해당 tool 결과 없이 진행
+  - `TOOL_FAILED` → 중단 또는 대체 답변
+
+**열린 결정**: 반복 감지 키를 정확한 arguments로 할지, 정규화한 arguments로 할지.
+
+## 4. 로그와 context
+
+- `trace_id` 하나로 run 전체를 묶고, tool 호출마다 `step`을 붙인다.
+- registry는 이미 redacted JSONL 호출 로그를 남긴다.
+- Agent run 로그: 요청, 각 step의 tool/args 요약, 결과 상태, 최종 답변, tools_used.
+- `agent/context.py`의 `limit_tool_result()`로 LLM messages에 들어가는 tool 결과를 제한한다.
+
+**열린 결정**: Agent run 로그를 메모리/JSONL/DB 중 어디에 둘지.
+
+## 5. 최종 답변
+
+- 사용한 tool 목록(`tools_used`)을 응답에 포함한다.
+- 근거가 부족하면 `partial`/`insufficient`와 이유를 밝힌다.
+- tool 오류로 중단해도 지금까지의 결과와 실패 사유를 남긴다.
+- 게시판 글의 계획/의견을 자기 말처럼 하지 않는다. 기존 답변 말투 규칙을 재사용한다.
+
+**열린 결정**: 실패 시 최종 답변을 어디까지 생성할지.
+
+## 6. 통합 시나리오
+
+```text
+글 작성 화면
+→ "AI로 점검"
+→ detect_duplicate 후보 표시
+→ suggest_title 제목 후보
+→ suggest_tags 태그 후보
+→ 사용자가 확인 후 저장
+```
+
+**열린 결정**: write 화면에서 `/api/agent/run`을 호출할지, tool들을 개별 호출할지.
+
+## 7. 테스트
+
+- fake LLM/tool로 루프 unit 테스트
+- MAX_STEPS, 반복 감지, 오류 복구 테스트
+- 통합 시나리오 mock 테스트
+- 실제 Ollama/Gemini는 eval 스크립트로 분리
+
+## 8. 검토 순서
+
+1. 요청 유형 분류
+2. tool 선택 방식
+3. 루프 종료/MAX_STEPS
+4. 반복 호출 감지
+5. 로그 저장
+6. 실패 시 최종 답변
+7. write 화면 연결
+8. API 응답 계약

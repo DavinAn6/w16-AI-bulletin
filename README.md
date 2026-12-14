@@ -12,7 +12,7 @@
 | Day 2 | LLM 단일 통로, 문서 변환, 청킹, 임베딩, 인덱싱 | 완료 |
 | Day 3 | RAG 검색 + 답변 + 출처 + 근거 부족 응답 | 완료 |
 | Day 4 | MCP Tool 3개 이상 + 검증/에러/로그 | 완료 |
-| Day 5 | Agent 루프 + 통합 시나리오 | 예정 |
+| Day 5 | Agent 루프 + 통합 시나리오 | 설계 중 |
 
 ## 기술 스택
 
@@ -410,9 +410,10 @@ source fail: 0 | refusal fail: 0 | must_not fail: 0
 | [설계](docs/design.md) | 현재 기준 요약 (범위·구조·API·계획) |
 | [함수 흐름](docs/function_flow.md) | 요청·배치별 호출 순서와 함수 카탈로그 |
 | [아키텍처](docs/architecture.md) | Mermaid 다이어그램 |
-| [ADR](docs/adr/) | 결정의 정본 28개 (대체 포함, 대안·트레이드오프) |
+| [ADR](docs/adr/) | 결정의 정본 29개 (대체 포함, 대안·트레이드오프) |
 | [용어집](GLOSSARY.md) | 같은 것을 같은 단어로 |
 | [검증 기록](docs/verification.md) | 날짜별 테스트·수치 |
+| [Day 5 설계 메모](docs/plans/day5-agent-design.md) | Agent 구현 전 검토할 결정 |
 | [백로그](docs/backlog.md) | 조건이 되면 할 일과 비범위 |
 
 ## 검증 요약
@@ -450,7 +451,7 @@ source fail: 0 | refusal fail: 0 | must_not fail: 0
 - **답변 eval은 결정적 검사 + 수동 리뷰**다. LLM judge 자동화는 아직 없음
 - 2콜 grading은 분류 호출이 추가됨 (`RAG_GRADE=auto`로 로컬에서만 켬)
 - top-3에 오탐이 1건 남음 (리랭커는 백로그)
-- Agent는 아직 없음 (Day 5). `agent/context.py`의 길이 제한은 Day 5 루프에서 연결한다
+- Agent는 아직 없음. Day 5 설계 메모를 먼저 검토한 뒤 구현하고, `agent/context.py`의 길이 제한은 그 루프에서 연결한다
 - Tool core는 in-process registry이고, MCP 경계는 HTTP JSON-RPC adapter다. Streamable HTTP/SSE·stdio·세션·인증은 아직 없다
 - 조회 API는 메모리 최근 100건만 본다. JSONL 파일은 남지만 API가 파일을 읽지는 않는다. 다중 프로세스는 별도 writer가 필요
 - `LOG_VERBOSE=1`은 원문 preview를 남기므로 로컬 디버깅에서만 사용
