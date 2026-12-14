@@ -56,7 +56,14 @@ def _post(row):
 # --- posts ---
 
 
-def list_posts(limit=20, offset=0, tag=None):
+def list_posts_filtered(
+    limit=20,
+    offset=0,
+    tag=None,
+    days=None,
+    include_ai_tags=False,
+    keyword=None,
+):
     if tag:
         normalized = normalize_tags([tag])
         tag = normalized[0] if normalized else None
@@ -68,8 +75,28 @@ def list_posts(limit=20, offset=0, tag=None):
     )
     where, params = [], []
     if tag:
-        where.append("EXISTS (SELECT 1 FROM json_each(p.tags) WHERE json_each.value = ?)")
-        params.append(tag)
+        if include_ai_tags:
+            where.append(
+                "(EXISTS (SELECT 1 FROM json_each(p.tags) WHERE value = ?) "
+                "OR EXISTS (SELECT 1 FROM post_ai_tags ai "
+                "WHERE ai.post_id = p.id AND ai.tag = ?))"
+            )
+            params.extend([tag, tag])
+        else:
+            where.append("EXISTS (SELECT 1 FROM json_each(p.tags) WHERE json_each.value = ?)")
+            params.append(tag)
+    if days is not None:
+        cutoff = (datetime.now(timezone.utc) - timedelta(days=days)).isoformat(
+            timespec="seconds"
+        )
+        where.append("p.created_at >= ?")
+        params.append(cutoff)
+    if keyword:
+        where.append(
+            "(instr(lower(p.title), lower(?)) > 0 "
+            "OR instr(lower(p.body), lower(?)) > 0)"
+        )
+        params.extend([keyword, keyword])
     if where:
         sql += " WHERE " + " AND ".join(where)
     sql += " ORDER BY p.created_at DESC LIMIT ? OFFSET ?"
@@ -78,6 +105,10 @@ def list_posts(limit=20, offset=0, tag=None):
     with db() as conn:
         rows = conn.execute(sql, params).fetchall()
     return [_post(r) for r in rows]
+
+
+def list_posts(limit=20, offset=0, tag=None):
+    return list_posts_filtered(limit=limit, offset=offset, tag=tag)
 
 
 def count_posts(tag=None):

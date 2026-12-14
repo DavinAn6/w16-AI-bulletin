@@ -8,7 +8,7 @@ from tools import handlers
 
 SEARCH_TOOLS = {
     "search_posts": {
-        "description": "게시판 글을 키워드·태그·기간·의미로 검색해 관련 글 후보를 찾는다. 중복 판정에는 쓰지 않는다.",
+        "description": "게시판 글을 의미 검색하거나 태그·기간·키워드로 조회한다. query가 없으면 tag/days/keyword 중 최소 하나가 필요하다. 중복 판정에는 쓰지 않는다.",
         "input_schema": {
             "type": "object",
             "properties": {
@@ -28,7 +28,6 @@ SEARCH_TOOLS = {
                     "default": 5,
                 },
             },
-            "required": ["query"],
             "additionalProperties": False,
         },
         "handler": handlers.search_posts,

@@ -30,6 +30,8 @@ def _candidate(result, snippet_len=160):
         "score": result["score"],
         "source_type": result["source_type"],
         "snippet": result["text"][:snippet_len],
+        "created_at": result.get("created_at"),
+        "tags": result.get("tags", []),
     }
 
 
@@ -45,15 +47,50 @@ def search_posts(args):
             )
         tag = normalized[0]
 
-    results = retriever.search(
-        args["query"],
-        k=args["limit"],
-        tag=tag,
-        days=args.get("days"),
-        include_ai_tags=args.get("include_ai_tags", False),
-        keyword=args.get("keyword"),
-    )
-    return {"count": len(results), "results": [_candidate(r) for r in results]}
+    query = args.get("query")
+    if query:
+        results = retriever.search(
+            query,
+            k=args["limit"],
+            tag=tag,
+            days=args.get("days"),
+            include_ai_tags=args.get("include_ai_tags", False),
+            keyword=args.get("keyword"),
+        )
+        mode = "search"
+    else:
+        if not any([tag, args.get("days"), args.get("keyword")]):
+            raise ToolError(
+                "INVALID_ARGUMENTS",
+                "query 또는 tag/days/keyword 중 하나가 필요합니다.",
+                {"reason": "empty"},
+            )
+        posts = repo.list_posts_filtered(
+            tag=tag,
+            days=args.get("days"),
+            include_ai_tags=args.get("include_ai_tags", False),
+            keyword=args.get("keyword"),
+            limit=args["limit"],
+        )
+        results = [
+            {
+                "post_id": post["id"],
+                "title": post["title"],
+                "score": None,
+                "text": post["body"],
+                "source_type": "post",
+                "created_at": post["created_at"],
+                "tags": post["tags"],
+            }
+            for post in posts
+        ]
+        mode = "browse"
+
+    return {
+        "mode": mode,
+        "count": len(results),
+        "results": [_candidate(r) for r in results],
+    }
 
 
 def get_post(args):

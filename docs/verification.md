@@ -214,6 +214,15 @@
 - 테스트 7개 추가(redaction·trace 필터·JSONL·rotation·로그 실패 비치명), 전체 **201개 통과**, 문서 **135개 OK**
 - [ADR-0020](adr/0020-tool-call-log.md)
 
+### Day 4 설계 9번: `search_posts` 두 모드 (2026-12-14)
+
+- `query` optional. 있으면 Dense 의미 검색, 없으면 `tag`·`days`·`keyword` 중 최소 하나로 최신순 조회
+- browse는 `repo.list_posts_filtered()` 사용, `score=null`, `source_type=post`
+- 결과에 `created_at`·`tags` 추가, 응답에 `mode=search|browse`
+- query 없이 필터도 없으면 `INVALID_ARGUMENTS`
+- 테스트 7개 추가(search/browse/필수 필터/API 스키마/repo 필터 3), 전체 **208개 통과**, 문서 **136개 OK**
+- [ADR-0021](adr/0021-search-posts-modes.md)
+
 ### AI 태그 파생 데이터 (2026-12-12)
 
 - `posts.tags`는 작성자 표시용으로 그대로 유지

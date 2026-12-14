@@ -68,7 +68,7 @@ def test_list_tools_exposes_schema():
         "weekly_report",
         "summarize_thread",
     }
-    assert tools["search_posts"]["inputSchema"]["required"] == ["query"]
+    assert "required" not in tools["search_posts"]["inputSchema"]
     assert "tag" in tools["search_posts"]["inputSchema"]["properties"]
     assert "days" in tools["search_posts"]["inputSchema"]["properties"]
     assert "keyword" in tools["search_posts"]["inputSchema"]["properties"]
@@ -95,12 +95,12 @@ def test_unknown_tool_returns_structured_error():
     assert result["error"]["code"] == "UNKNOWN_TOOL"
 
 
-def test_missing_required_argument():
+def test_search_posts_requires_query_or_filter():
     result = registry.run("search_posts", {})
 
     assert result["ok"] is False
     assert result["error"]["code"] == "INVALID_ARGUMENTS"
-    assert result["error"]["details"] == {"field": "query", "reason": "required"}
+    assert result["error"]["details"] == {"reason": "empty"}
 
 
 def test_unknown_argument_is_rejected():
@@ -222,7 +222,7 @@ def test_search_posts_tag_without_match_is_empty(db, monkeypatch):
     result = registry.run("search_posts", {"query": "q", "tag": "none"})
 
     assert result["ok"] is True
-    assert result["result"] == {"count": 0, "results": []}
+    assert result["result"] == {"mode": "search", "count": 0, "results": []}
 
 
 def test_search_posts_rejects_empty_normalized_tag():
@@ -527,3 +527,71 @@ def test_jsonl_log_failure_does_not_break_tool(tmp_path, monkeypatch):
     result = registry.run("get_post", {"post_id": "p1"})
 
     assert result["ok"] is True
+
+
+def test_search_posts_without_query_browses_by_days(monkeypatch):
+    captured = {}
+
+    def fake_list_posts_filtered(**kwargs):
+        captured.update(kwargs)
+        return [
+            {
+                "id": "p1",
+                "title": "어제 글",
+                "body": "본문 내용",
+                "tags": ["rag"],
+                "created_at": "2026-12-13T10:00:00+00:00",
+            }
+        ]
+
+    monkeypatch.setattr(handlers.repo, "list_posts_filtered", fake_list_posts_filtered)
+
+    result = registry.run("search_posts", {"days": 1, "limit": 3})
+
+    assert result["ok"] is True
+    assert result["result"]["mode"] == "browse"
+    assert captured == {
+        "tag": None,
+        "days": 1,
+        "include_ai_tags": False,
+        "keyword": None,
+        "limit": 3,
+    }
+    item = result["result"]["results"][0]
+    assert item["post_id"] == "p1"
+    assert item["score"] is None
+    assert item["created_at"] == "2026-12-13T10:00:00+00:00"
+    assert item["tags"] == ["rag"]
+    assert item["snippet"] == "본문 내용"
+
+
+def test_search_posts_without_query_requires_filter():
+    result = registry.run("search_posts", {})
+
+    assert result["ok"] is False
+    assert result["error"]["code"] == "INVALID_ARGUMENTS"
+    assert result["error"]["details"] == {"reason": "empty"}
+
+
+def test_search_posts_result_includes_metadata(monkeypatch):
+    monkeypatch.setattr(
+        handlers.retriever,
+        "search",
+        lambda *args, **kwargs: [
+            {
+                "post_id": "p1",
+                "title": "제목",
+                "score": 0.8,
+                "text": "본문",
+                "source_type": "post",
+                "created_at": "2026-12-13T10:00:00+00:00",
+                "tags": ["rag"],
+            }
+        ],
+    )
+
+    result = registry.run("search_posts", {"query": "질문"})
+
+    item = result["result"]["results"][0]
+    assert item["created_at"] == "2026-12-13T10:00:00+00:00"
+    assert item["tags"] == ["rag"]

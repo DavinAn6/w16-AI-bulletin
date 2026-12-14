@@ -50,6 +50,17 @@ def test_tool_api_requires_arguments_object(client):
     assert res.get_json()["error"]["code"] == "INVALID_ARGUMENTS"
 
 
+def test_tool_api_search_without_query(client):
+    res = client.post(
+        "/api/tools/search_posts", json={"arguments": {"days": 1}}
+    )
+
+    data = res.get_json()["result"]
+    assert res.status_code == 200
+    assert data["mode"] == "browse"
+    assert data["count"] == 0
+
+
 def test_tool_api_tool_failed_is_500(client, monkeypatch):
     from tools import registry
 

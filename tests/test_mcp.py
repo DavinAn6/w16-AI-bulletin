@@ -22,7 +22,7 @@ def test_tools_list_exposes_registry_schemas():
 
     tools = {tool["name"]: tool for tool in response["result"]["tools"]}
     assert "search_posts" in tools
-    assert tools["search_posts"]["inputSchema"]["required"] == ["query"]
+    assert "required" not in tools["search_posts"]["inputSchema"]
 
 
 def test_tools_call_success_wraps_content_and_structured_content(db):

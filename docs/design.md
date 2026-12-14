@@ -26,6 +26,7 @@
 | Tool | in-process registry + MCP adapter | [0013](adr/0013-mcp-tool-registry.md), [0019](adr/0019-mcp-adapter.md) |
 | Tool 검증 | custom validator (JSON Schema 부분집합) | [0018](adr/0018-custom-tool-validation.md) |
 | Tool 로그 | redacted JSONL + rotation | [0020](adr/0020-tool-call-log.md) |
+| 검색 계약 | `search_posts` 의미 검색 + 조건 조회 | [0021](adr/0021-search-posts-modes.md) |
 | 글 요약 | 제목 명시 시 본문/댓글/전체 | [0014](adr/0014-named-post-summary.md) |
 | AI 태그 | 표시 태그와 분리한 파생 테이블 | [0015](adr/0015-ai-tags-derived.md) |
 | 청크 선택 | MMR (λ=0.7, 후보 10) | [0017](adr/0017-mmr-default.md) |
@@ -74,7 +75,7 @@ scripts/backfill_ai_tags.py  AI 태그 재생성
 seed/generate.py       LLM으로 seed 생성
 seed/load.py           날짜 shift + 적재
 static/                목록·상세·작성·도우미 (common.js 공용)
-tests/                 201개
+tests/                 208개
 docs/                  설계 · 함수 흐름 · 아키텍처 · ADR · 검증 · 백로그
 ```
 
@@ -178,7 +179,8 @@ post_ai_tags(post_id, tag, model, created_at)
 - 로그 redaction: `post_id`·`scope`·`days`·`limit`·`tag`만 값, `title`·`body`·`query`는 길이·해시. 결과는 키·개수만
 - MCP 경계: `tools/mcp.py`가 JSON-RPC `initialize`/`tools/list`/`tools/call`을 처리하고, core 응답을 `content`+`structuredContent`+`isError`로 변환 ([ADR-0019](adr/0019-mcp-adapter.md))
 - MCP transport는 교체 가능한 경계다. 제품 데모는 Agent→registry, MCP 데모는 `/mcp` 테스트 클라이언트로 확인한다. 외부 실제 클라이언트 연결은 선택.
-- `search_posts`: `keyword`·`tag`·`days`가 있으면 검색 전에 해당 조건으로 청크를 제한. `include_ai_tags=true`면 AI 태그도 필터에 포함
+- `search_posts`: `query`가 있으면 Dense 의미 검색, 없으면 `tag`·`days`·`keyword` 중 최소 하나로 최신순 조회 (`score=null`)
+- `search_posts` 검색 모드: `keyword`·`tag`·`days`가 있으면 검색 전에 해당 조건으로 청크를 제한. `include_ai_tags=true`면 AI 태그도 필터에 포함
 - `search_posts`와 `detect_duplicate`는 분리 유지. 설명에 "중복 판정 아님/일반 검색 아님"을 명시해 Agent 선택을 돕는다.
 - 게시글 상세의 AI 요약 버튼은 `summarize_thread(post_id, scope="all")`을 호출한다.
 - `detect_duplicate`: `DUPLICATE_THRESHOLD`(0.80) 이상이면 `is_duplicate=true`, 후보는 항상 반환
