@@ -316,8 +316,59 @@ def test_detect_duplicate_uses_threshold(monkeypatch):
 
     result = registry.run("detect_duplicate", {"title": "새 글", "body": "내용"})
 
+    assert result["result"]["level"] == "duplicate"
     assert result["result"]["is_duplicate"] is True
     assert result["result"]["max_score"] == 0.85
+    assert result["result"]["threshold"] == 0.8
+    assert result["result"]["similar_threshold"] == 0.7
+
+
+def test_detect_duplicate_similar_level(monkeypatch):
+    monkeypatch.setattr(config, "DUPLICATE_THRESHOLD", 0.8)
+    monkeypatch.setattr(config, "SIMILAR_THRESHOLD", 0.7)
+    monkeypatch.setattr(
+        handlers.retriever,
+        "search",
+        lambda query, k: [
+            {
+                "post_id": "p1",
+                "title": "같은 주제 글",
+                "score": 0.75,
+                "source_type": "post",
+                "text": "본문",
+            }
+        ],
+    )
+
+    result = registry.run("detect_duplicate", {"title": "새 글", "body": "내용"})
+
+    assert result["result"]["level"] == "similar"
+    assert result["result"]["is_duplicate"] is False
+    assert result["result"]["candidates"][0]["title"] == "같은 주제 글"
+
+
+def test_detect_duplicate_none_level_keeps_candidates(monkeypatch):
+    monkeypatch.setattr(config, "DUPLICATE_THRESHOLD", 0.8)
+    monkeypatch.setattr(config, "SIMILAR_THRESHOLD", 0.7)
+    monkeypatch.setattr(
+        handlers.retriever,
+        "search",
+        lambda query, k: [
+            {
+                "post_id": "p1",
+                "title": "무관한 글",
+                "score": 0.65,
+                "source_type": "post",
+                "text": "본문",
+            }
+        ],
+    )
+
+    result = registry.run("detect_duplicate", {"title": "새 글", "body": "내용"})
+
+    assert result["result"]["level"] == "none"
+    assert result["result"]["is_duplicate"] is False
+    assert result["result"]["candidates"][0]["title"] == "무관한 글"
 
 
 def test_suggest_tags_parses_and_normalizes(monkeypatch):

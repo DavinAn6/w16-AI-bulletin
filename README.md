@@ -26,7 +26,7 @@
 | Embedding | `bge-m3` (1024차원) |
 | 검색 | Dense (코사인) |
 | Tool | in-process registry + MCP adapter (7개) |
-| Test | pytest (217개) |
+| Test | pytest (219개) |
 
 ## 실행
 
@@ -61,7 +61,7 @@ ollama pull bge-m3
 ## 테스트
 
 ```bash
-.venv/bin/pytest -q     # 217 passed
+.venv/bin/pytest -q     # 219 passed
 ```
 
 테스트마다 임시 SQLite 파일을 쓰고 끝나면 사라진다. 실제 `board.db`는 바뀌지 않는다.
@@ -120,7 +120,7 @@ ai-board-helper/
 │   ├── load.py            날짜 shift + DB 적재
 │   └── posts.json         seed 54개 (검수 완료)
 ├── static/                목록·상세·작성·도우미 (common.js 공용)
-├── tests/                 217개
+├── tests/                 219개
 └── docs/                  설계 · 함수 흐름 · 아키텍처 · ADR · 검증 · 백로그
 ```
 
@@ -210,7 +210,7 @@ seed 54개는 **LLM 생성 + 수동 보강 후 검수**했고, load 시 **가장
 |---|---|---|
 | `search_posts` | `query`(선택), `keyword`, `tag`, `days`, `include_ai_tags`, `limit` | `mode`, 결과 (post_id, title, score, snippet, created_at, tags) |
 | `get_post` | `post_id` | 글 + 댓글 (full) |
-| `detect_duplicate` | `title`, `body`, `limit` | `is_duplicate`, `max_score`, 후보 |
+| `detect_duplicate` | `title`, `body`, `limit` | `level`, `is_duplicate`, `max_score`, 후보 |
 | `suggest_title` | `body`, `title`, `limit` | 제목 후보 |
 | `suggest_tags` | `title`, `body`, `limit` | 태그 후보 |
 | `weekly_report` | `days` | 최근 N일 글·댓글 수, top tags |
@@ -221,6 +221,7 @@ seed 54개는 **LLM 생성 + 수동 보강 후 검수**했고, load 시 **가장
 - 로그: 최근 100건 + JSONL(redaction/rotation), `GET /api/tools/logs?trace_id=...`
 - `search_posts`는 두 모드다. `query`가 있으면 Dense 의미 검색, 없으면 `tag`·`days`·`keyword` 중 최소 하나로 최신순 조회 (`score=null`).
 - `get_post`는 full을 반환하고, Agent context 제한은 `agent/context.py`가 LLM messages에 넣기 전에 적용한다 ([ADR-0022](docs/adr/0022-agent-context-limit.md)).
+- `detect_duplicate`는 `duplicate`(>=0.80)·`similar`(0.70~0.80)·`none`(<0.70) 3단계다. `candidates`는 항상 반환하고, duplicate/similar일 때 보여준다 ([ADR-0023](docs/adr/0023-duplicate-levels.md)).
 - `search_posts`와 `detect_duplicate`는 분리 유지. 설명에 서로의 용도가 아님을 명시한다.
 - 게시글 상세의 **AI 요약** 버튼은 `summarize_thread(post_id, scope="all")`을 호출한다.
 
@@ -366,7 +367,7 @@ source fail: 0 | refusal fail: 0 | must_not fail: 0
 - threshold 0.75: precision 0.882, recall 1.000, F1 0.938, similar FP 2
 - threshold 0.82: precision 1.000, recall 0.600, F1 0.750, similar FP 0
 
-즉 단일 threshold로 duplicate와 similar를 완전히 분리하지는 못한다. 0.78은 균형점, 0.80은 보수적, 0.75는 재현율 우선이다. 최종 정책은 3단계 여부와 함께 결정한다.
+즉 단일 threshold로 duplicate와 similar를 완전히 분리하지는 못한다. 0.78은 균형점, 0.80은 보수적, 0.75는 재현율 우선이다. 최종 정책은 **3단계(duplicate 0.80, similar 0.70)**로 정했다 ([ADR-0023](docs/adr/0023-duplicate-levels.md)).
 
 ### 청크 패키징 A/B
 
@@ -405,25 +406,25 @@ source fail: 0 | refusal fail: 0 | must_not fail: 0
 | [설계](docs/design.md) | 현재 기준 요약 (범위·구조·API·계획) |
 | [함수 흐름](docs/function_flow.md) | 요청·배치별 호출 순서와 함수 카탈로그 |
 | [아키텍처](docs/architecture.md) | Mermaid 다이어그램 |
-| [ADR](docs/adr/) | 결정의 정본 22개 (대체 포함, 대안·트레이드오프) |
+| [ADR](docs/adr/) | 결정의 정본 23개 (대체 포함, 대안·트레이드오프) |
 | [용어집](GLOSSARY.md) | 같은 것을 같은 단어로 |
 | [검증 기록](docs/verification.md) | 날짜별 테스트·수치 |
 | [백로그](docs/backlog.md) | 조건이 되면 할 일과 비범위 |
 
 ## 검증 요약
 
-- 테스트 **217개** 통과
+- 테스트 **219개** 통과
 - Tool 7개: 스키마 검증·구조화 에러·호출 로그 테스트 47개
 - AI 태그 6개: 생성·저장·표시 분리·AI 태그 필터·실패 허용
 - `search_posts`: `tag` 필터 (`#OS` → `os`), `days=7` 기간 필터, `include_ai_tags`
 - `weekly_report`: 최근 7일 글·댓글 수 + 상위 태그
 - `suggest_title`: 문맥 교환 글 → 제목 후보 2개
-- `detect_duplicate`: "문맥 교환 성능..." → 0.8231, `is_duplicate=true`
+- `detect_duplicate`: "문맥 교환 성능..." → 0.8231, `level=duplicate`
 - `suggest_tags`: RAG 글 → `rag, embedding, chunk, overlap, experiment`
 - 제목 명시 요약: `scope=post/comments/all`로 본문·댓글·전체 요약, `sources`는 해당 글
 - 요약 범위 밖 섹션 제거: 댓글 요약 요청에 `[글 요약]`이 섞여도 댓글만 반환
 - 모듈 경계 테스트: `flask`→`app.py`, `sqlite3`→`repo.py`, `openai`→`llm.py`
-- `scripts/check_docs.py`: 깨진 링크 0, 함수 카탈로그 149개 일치
+- `scripts/check_docs.py`: 깨진 링크 0, 함수 카탈로그 150개 일치
 - seed 54개 / 댓글 69개 / 청크 164개
 - 도메인 질문: "문맥 교환 비용" → `mode=answer`, 출처 2개
 - 관련 질문: "O(nlogn) 알고리즘 알려줘" → `mode=partial`, 출처 2개, related 3개
@@ -449,7 +450,7 @@ source fail: 0 | refusal fail: 0 | must_not fail: 0
 - Tool core는 in-process registry이고, MCP 경계는 HTTP JSON-RPC adapter다. Streamable HTTP/SSE·stdio·세션·인증은 아직 없다
 - 조회 API는 메모리 최근 100건만 본다. JSONL 파일은 남지만 API가 파일을 읽지는 않는다. 다중 프로세스는 별도 writer가 필요
 - `LOG_VERBOSE=1`은 원문 preview를 남기므로 로컬 디버깅에서만 사용
-- `suggest_title`·`suggest_tags`는 LLM 출력 품질에 의존하고, `detect_duplicate`의 0.80은 경고 기준임
+- `suggest_title`·`suggest_tags`는 LLM 출력 품질에 의존하고, `detect_duplicate`의 0.80/0.70은 45쌍 eval로 정한 경고 기준임
 - `search_posts.days`는 **글 작성일** 기준이며 최근 N일(24시간×N)이다. 달력상 “어제”와 댓글 작성일 기준 검색은 별도 기능
 - `search_posts`의 query 없는 browse 모드는 최신순이고 `score=null`이다. `offset` 페이지네이션은 아직 없다
 - `weekly_report`의 `days=7`은 **최근 7일**이지 월~일 달력 주가 아님

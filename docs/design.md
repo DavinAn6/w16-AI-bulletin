@@ -27,6 +27,7 @@
 | Tool 검증 | custom validator (JSON Schema 부분집합) | [0018](adr/0018-custom-tool-validation.md) |
 | Tool 로그 | redacted JSONL + rotation | [0020](adr/0020-tool-call-log.md) |
 | 검색 계약 | `search_posts` 의미 검색 + 조건 조회 | [0021](adr/0021-search-posts-modes.md) |
+| 중복 판정 | duplicate/similar/none 3단계 (0.80/0.70) | [0023](adr/0023-duplicate-levels.md) |
 | 글 요약 | 제목 명시 시 본문/댓글/전체 | [0014](adr/0014-named-post-summary.md) |
 | AI 태그 | 표시 태그와 분리한 파생 테이블 | [0015](adr/0015-ai-tags-derived.md) |
 | 청크 선택 | MMR (λ=0.7, 후보 10) | [0017](adr/0017-mmr-default.md) |
@@ -76,7 +77,7 @@ scripts/backfill_ai_tags.py  AI 태그 재생성
 seed/generate.py       LLM으로 seed 생성
 seed/load.py           날짜 shift + 적재
 static/                목록·상세·작성·도우미 (common.js 공용)
-tests/                 217개
+tests/                 219개
 docs/                  설계 · 함수 흐름 · 아키텍처 · ADR · 검증 · 백로그
 ```
 
@@ -185,7 +186,7 @@ post_ai_tags(post_id, tag, model, created_at)
 - `get_post`: 본문+댓글 full. Agent context 제한은 `agent/context.py`가 LLM messages에 넣기 전에 적용 ([ADR-0022](adr/0022-agent-context-limit.md))
 - `search_posts`와 `detect_duplicate`는 분리 유지. 설명에 "중복 판정 아님/일반 검색 아님"을 명시해 Agent 선택을 돕는다.
 - 게시글 상세의 AI 요약 버튼은 `summarize_thread(post_id, scope="all")`을 호출한다.
-- `detect_duplicate`: `DUPLICATE_THRESHOLD`(0.80) 이상이면 `is_duplicate=true`, 후보는 항상 반환
+- `detect_duplicate`: `duplicate`(>=0.80)·`similar`(0.70~0.80)·`none`(<0.70) 3단계. `candidates`는 항상 반환 ([ADR-0023](adr/0023-duplicate-levels.md))
 - `suggest_title`: LLM이 JSON 제목 후보를 제안, 중복 제거
 - `suggest_tags`: LLM이 JSON 태그를 제안 → `normalize_tags`로 정규화
 - `weekly_report`: 최근 N일 글·댓글 수와 상위 태그를 SQL로 집계
@@ -232,7 +233,7 @@ post_ai_tags(post_id, tag, model, created_at)
 - **답변 eval은 결정적 검사 + 수동 리뷰**다. `eval/answer_questions.json` 13문항으로 source/refusal/must_not/키포인트를 확인한다. LLM judge 자동화는 아직 없다.
 - **청크 패키징 A/B**: single/adaptive/MMR. MMR은 다중 청크 질문을 3/3으로 올렸고 프롬프트는 single과 비슷, adaptive보다 작다. 기본 MMR ([ADR-0017](adr/0017-mmr-default.md)).
 - **긴 글(11청크) 검증**: MMR 3청크는 context recall 3/4·2/4, 답변 키포인트 2/4·0~1/4. 5청크는 context recall 4/4·3/4로 올랐지만 키포인트는 1/4·0/4로 악화됐다. 8B가 긴 context에서 핵심을 놓치는 생성 병목이라 `RAG_MMR_CHUNKS=3`을 유지한다. 이 결론은 로컬 8B 기준이며, 운영 Gemini 전환 시 3 vs 5를 재평가한다.
-- **duplicate eval**: duplicate median 0.8307, similar median 0.7234, none max 0.5134. threshold 0.78은 precision/recall 0.933, 0.80은 precision 0.923/recall 0.800. 단일 threshold로 완전 분리는 어렵다.
+- **duplicate eval**: duplicate median 0.8307, similar median 0.7234, none max 0.5134. 3단계 0.80/0.70 채택 ([ADR-0023](adr/0023-duplicate-levels.md)).
 - **리랭커는 보류**: hit@3는 좋지만 top-3 정밀도에 오탐이 있다. 코퍼스가 커지거나 오탐이 늘면 도입한다.
 
 확장·보류 항목과 트리거는 [백로그](backlog.md)에 정리한다.

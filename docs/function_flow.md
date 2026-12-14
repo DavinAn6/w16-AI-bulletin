@@ -460,9 +460,10 @@ python scripts/check_docs.py
 | `audit._rotate(path, backups)` | 경로·개수 | — | `.1`~`.N` 교체 |
 | `audit.write(entry)` | 로그 항목 | — | JSONL append + rotation |
 | `handlers._candidate(result)` | 검색 결과 | 요약 dict | snippet 160자 |
+| `handlers._duplicate_level(max_score)` | 점수 | duplicate/similar/none | 임계값 2개 |
 | `handlers.search_posts(args)` | query(선택)·keyword·tag·days·include_ai_tags·limit | mode·결과 목록 | query 있으면 `retriever.search`, 없으면 `repo.list_posts_filtered` |
 | `handlers.get_post(args)` | post_id | 글+댓글 | 없으면 `POST_NOT_FOUND` |
-| `handlers.detect_duplicate(args)` | 제목·본문 | 중복 후보 | `DUPLICATE_THRESHOLD` |
+| `handlers.detect_duplicate(args)` | 제목·본문 | level·후보 | 0.80/0.70 3단계 |
 | `handlers._parse_tags(raw)` | LLM 출력 | 태그 목록 | JSON/배열 |
 | `handlers.suggest_tags(args)` | 제목·본문 | 태그 후보 | `llm.chat` |
 | `handlers._parse_titles(raw)` | LLM 출력 | 제목 목록 | JSON/배열, 중복 제거 |

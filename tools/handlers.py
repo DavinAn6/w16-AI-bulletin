@@ -104,13 +104,24 @@ def get_post(args):
     return {"post": post}
 
 
+def _duplicate_level(max_score):
+    if max_score >= config.DUPLICATE_THRESHOLD:
+        return "duplicate"
+    if max_score >= config.SIMILAR_THRESHOLD:
+        return "similar"
+    return "none"
+
+
 def detect_duplicate(args):
     text = f"{args['title']}\n{args['body']}".strip()
     results = retriever.search(text, k=args["limit"])
     max_score = round(max((r["score"] for r in results), default=0.0), 4)
+    level = _duplicate_level(max_score)
     return {
-        "is_duplicate": max_score >= config.DUPLICATE_THRESHOLD,
+        "level": level,
+        "is_duplicate": level == "duplicate",
         "threshold": config.DUPLICATE_THRESHOLD,
+        "similar_threshold": config.SIMILAR_THRESHOLD,
         "max_score": max_score,
         "candidates": [_candidate(r) for r in results],
     }

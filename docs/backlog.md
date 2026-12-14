@@ -45,7 +45,7 @@
 | browse 페이지네이션 | 조건 조회 결과가 limit 초과 | 현재 `offset` 없음 | [ADR-0021](adr/0021-search-posts-modes.md) |
 | 달력 날짜 필터 | "어제"를 정확히 지정해야 함 | 현재 `days`는 최근 N일 | [ADR-0021](adr/0021-search-posts-modes.md) |
 | 전체 messages 예산 | Agent 실행이 길어짐 | tool별 제한만 있고 전체 context 제한은 Day 5 | [ADR-0022](adr/0022-agent-context-limit.md) |
-| duplicate 최종 정책 | eval 결과 확보 | 0.78 균형, 0.80 보수, 3단계 후보 | — |
+| duplicate eval 확장 | 라벨 45쌍은 작음 | threshold 재측정 | [ADR-0023](adr/0023-duplicate-levels.md) |
 | LLM_FAILED 분리 | Day 5 재시도에서 upstream/내부 오류 구분 필요 | 현재 `TOOL_FAILED` 500에 포함 | — |
 | 댓글 페이지네이션 | 댓글 수백 개 | 현재 전부 로드 | — |
 | 스트리밍 응답 | 체감 지연 | 현재 완성 후 반환 | — |
@@ -86,4 +86,5 @@
 - Day 4 보강: `search_posts` 의미 검색 + 조건 조회 두 모드 ([ADR-0021](adr/0021-search-posts-modes.md))
 - Day 4 보강: `get_post` full + Agent context limit 모듈 ([ADR-0022](adr/0022-agent-context-limit.md))
 - Day 4 보강: duplicate 45쌍 eval + threshold sweep (`eval/duplicate_pairs.json`)
+- Day 4 보강: `detect_duplicate` 3단계(0.80/0.70) + 후보 항상 반환 ([ADR-0023](adr/0023-duplicate-levels.md))
 - Day 3 추가: 2콜 direct/case grading (`RAG_GRADE`)

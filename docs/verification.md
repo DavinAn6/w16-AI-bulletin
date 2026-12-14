@@ -245,8 +245,17 @@
 - 0.80: precision 0.923, recall 0.800, F1 0.857, similar FP 1, none FP 0
 - 0.75: precision 0.882, recall 1.000, F1 0.938, similar FP 2
 - 0.82: precision 1.000, recall 0.600, F1 0.750, similar FP 0
-- 단일 threshold로 duplicate/similar를 완전히 분리하지 못한다. 3단계 여부와 최종 threshold는 별도 결정.
+- 단일 threshold로 duplicate/similar를 완전히 분리하지 못한다. **3단계 0.80/0.70** 채택 ([ADR-0023](adr/0023-duplicate-levels.md)).
 - 테스트 **217개 통과**, 문서 **149개 OK**
+
+### Day 4 설계 11번: `detect_duplicate` 3단계 (2026-12-14)
+
+- `duplicate` >= 0.80, `similar` 0.70~0.80, `none` < 0.70
+- `is_duplicate`는 backward compatibility로 유지 (`level == duplicate`)
+- `candidates`는 level과 무관하게 항상 반환. UI/Agent는 duplicate/similar일 때 보여줌
+- 제목 정규화는 주 신호로 쓰지 않음
+- 테스트 2개 추가, 전체 **219개 통과**, 문서 **150개 OK**
+- [ADR-0023](adr/0023-duplicate-levels.md)
 
 ### AI 태그 파생 데이터 (2026-12-12)
 
