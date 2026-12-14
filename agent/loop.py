@@ -10,7 +10,29 @@ import time
 import uuid
 
 from agent import context, runlog
+from agent.evidence import Evidence
 from agent.ledger import CallLedger
+
+
+AGENT_SYSTEM = """너는 학습 게시판 도우미다.
+- 게시판 글과 tool 결과만 근거로 답한다. 근거가 없으면 모른다고 말한다.
+- 게시판 학습 주제(OS, 네트워크, RAG, 알고리즘 등) 질문은 답하기 전에 반드시 search_posts를 먼저 호출한다. tool 결과 없이 바로 답하지 않는다.
+- 목록/검색 질문: "이번 주 RAG 관련 글 있어?"처럼 주제와 기간이 함께 있으면 search_posts에 query 또는 tag와 days를 함께 넣는다.
+- 전체 활동량/통계 질문에는 weekly_report를 쓴다.
+- 특정 글 요약에는 get_post 또는 summarize_thread를 쓴다. 제목이 불확실하면 먼저 search_posts로 후보를 찾는다.
+- 글 작성 점검은 writing_check workflow가 담당하므로 auto에서 detect_duplicate/suggest_title/suggest_tags를 호출하지 않는다.
+
+예:
+- "문맥 교환 비용이 왜 발생해?" → search_posts({"query": "문맥 교환 비용"})
+- "이번 주 RAG 관련 글 있어?" → search_posts({"query": "RAG", "days": 7})
+- "이번 주 뭐가 올라왔어?" → weekly_report({"days": 7})
+"""
+
+INSUFFICIENT = (
+    "게시판에서 이 질문에 답할 만한 근거를 찾지 못했습니다. "
+    "다른 키워드로 다시 질문해주세요."
+)
+NO_DIRECT = "게시판에는 직접 답이 없습니다. 관련 글만 있습니다."
 
 
 class AgentLoop:
@@ -40,6 +62,7 @@ class AgentLoop:
         trace_id = trace_id or uuid.uuid4().hex
         decision = self.router.route(request)
         ledger = CallLedger()
+        evidence = Evidence()
         recorder = runlog.StepRecorder()
         context_meta = {
             "chars_before": 0,
@@ -73,7 +96,10 @@ class AgentLoop:
             if decision.route != "agent":
                 raise NotImplementedError(f"route is not implemented: {decision.route}")
 
-            messages = [{"role": "user", "content": request.get("question", "")}]
+            messages = [
+                {"role": "system", "content": AGENT_SYSTEM},
+                {"role": "user", "content": request.get("question", "")},
+            ]
             tools_used = []
             tools_failed = []
             steps = 0
@@ -121,6 +147,7 @@ class AgentLoop:
                     model=decision.initial_model,
                     ledger=ledger,
                     recorder=recorder,
+                    evidence=evidence,
                     tools_used=tools_used,
                     tools_failed=tools_failed,
                     context_meta=context_meta,
@@ -140,13 +167,23 @@ class AgentLoop:
                         final = final_selection.final
                     break
 
-            if final:
-                status = (
-                    "partial"
-                    if tools_failed or stop_reason != "final"
-                    else "answer"
-                )
+            if evidence.has_evidence:
+                if not final:
+                    final = NO_DIRECT
+                    if stop_reason == "final":
+                        stop_reason = "empty_final"
+                    can_continue = True
+                    status = "partial"
+                elif tools_failed or stop_reason != "final":
+                    status = "partial"
+                else:
+                    status = "answer"
+            elif tools_failed:
+                status = "partial" if final else "error"
+            elif stop_reason != "final" and final:
+                status = "partial"
             else:
+                final = INSUFFICIENT
                 status = "insufficient"
 
             result = {
@@ -156,10 +193,10 @@ class AgentLoop:
                 "workflow": decision.workflow,
                 "result": {
                     "answer": final or "",
-                    "sources": [],
-                    "related": [],
-                    "cases": [],
-                    "max_score": 0.0,
+                    "sources": evidence.sources,
+                    "related": evidence.related,
+                    "cases": evidence.cases,
+                    "max_score": round(evidence.max_score, 4),
                 },
                 "tools_used": tools_used,
                 "tools_failed": tools_failed,
@@ -201,6 +238,7 @@ class AgentLoop:
         model,
         ledger,
         recorder,
+        evidence,
         tools_used,
         tools_failed,
         context_meta,
@@ -287,6 +325,7 @@ class AgentLoop:
 
             if response.get("ok"):
                 tools_used.append(call.name)
+                evidence.add(call.name, call.arguments, response.get("result"))
             else:
                 error = response.get("error") or {}
                 tools_failed.append(

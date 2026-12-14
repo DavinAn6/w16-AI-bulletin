@@ -73,6 +73,10 @@ def _strip_scope_sections(text, scope):
     return text
 
 
+def scope_from_question(question):
+    return _scope_from_question(_normalize(question))
+
+
 def _scope_from_question(normalized):
     has_comments = any(word in normalized for word in COMMENT_WORDS)
     has_post = any(word in normalized for word in POST_WORDS)
@@ -146,5 +150,5 @@ def answer_post_summary(question, chat_fn=None):
     if post is None:
         return None
 
-    scope = _scope_from_question(q)
+    scope = scope_from_question(question)
     return _response(post, summarize(post, scope, chat_fn=chat_fn), scope)

@@ -1,0 +1,35 @@
+[
+  {
+    "question": "이번 주 RAG 관련 글 있어?",
+    "expected_tools": [
+      "search_posts"
+    ],
+    "status": "answer",
+    "sources": true
+  },
+  {
+    "question": "문맥 교환 비용이 왜 발생해?",
+    "expected_tools": [
+      "search_posts"
+    ],
+    "status": "answer",
+    "sources": true
+  },
+  {
+    "question": "이번 주 뭐가 올라왔어?",
+    "expected_tools": [
+      "weekly_report"
+    ],
+    "status": "answer"
+  },
+  {
+    "question": "고양이 사료 추천해줘",
+    "status": "insufficient",
+    "sources": false
+  },
+  {
+    "intent": "post_summary",
+    "question": "RAG 글 요약해줘",
+    "evidence": true
+  }
+]

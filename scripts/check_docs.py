@@ -38,6 +38,7 @@ MODULES = {
     "mcp": "tools/mcp.py",
     "audit": "tools/audit.py",
     "context": "agent/context.py",
+    "evidence": "agent/evidence.py",
     "ledger": "agent/ledger.py",
     "runlog": "agent/runlog.py",
     "workflows": "agent/workflows.py",
@@ -47,6 +48,7 @@ MODULES = {
     "eval_duplicate": "scripts/eval_duplicate.py",
     "answer_eval": "rag/answer_eval.py",
     "eval_answer": "scripts/eval_answer.py",
+    "eval_agent": "scripts/eval_agent.py",
     "check_docs": "scripts/check_docs.py",
 }
 

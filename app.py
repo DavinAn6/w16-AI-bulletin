@@ -43,6 +43,13 @@ def run_agent(payload):
                 trace_id=trace_id,
                 recorder=recorder,
             )
+        if decision.workflow == "post_summary":
+            return agent_workflows.run_post_summary(
+                request_payload.get("question") or "",
+                post_id=request_payload.get("post_id"),
+                trace_id=trace_id,
+                recorder=recorder,
+            )
         raise NotImplementedError(f"workflow is not implemented: {decision.workflow}")
 
     loop = agent_loop.AgentLoop(

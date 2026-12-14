@@ -22,7 +22,9 @@
     <div class="row">
       <input id="q" placeholder="예: 문맥 교환 비용이 왜 발생해?">
       <button id="ask">질문</button>
+      <button id="summarize" class="secondary">글 요약</button>
     </div>
+    <p class="meta">글 요약은 제목이 불확실하면 후보를 먼저 보여줍니다.</p>
 
     <div id="out"></div>
 
@@ -42,36 +44,93 @@
         return;
       }
       el.className = 'sources';
-      el.innerHTML = items.map((s, i) => `
+      el.innerHTML = items.map((s, i) => {
+        const score = typeof s.score === 'number' ? s.score.toFixed(3) : '-';
+        return `
         <div class="comment">
           <a href="/post.html?id=${s.post_id}">[${label} ${i + 1}] ${esc(s.title)}</a>
-          <span class="meta">${s.source_type === 'comment' ? '댓글' : '본문'} · ${s.score.toFixed(3)}</span>
+          <span class="meta">${s.source_type === 'comment' ? '댓글' : '본문'} · ${score}</span>
           <div class="meta">${esc(s.snippet)}…</div>
-        </div>`).join('');
+        </div>`;
+      }).join('');
+    }
+
+    function errorText(data) {
+      if (typeof data.error === 'string') return data.error;
+      if (data.error && data.error.message) return data.error.message;
+      if (data.result && data.result.answer) return data.result.answer;
+      return '요청에 실패했습니다.';
     }
 
     let inFlight = false;
+    let lastSummaryQuestion = '';
 
-    async function ask() {
-      if (inFlight) return;
-
-      const input = document.getElementById('q');
-      const question = input.value.trim();
-      if (!question) return;
+    function begin(message) {
+      inFlight = true;
+      document.getElementById('q').disabled = true;
+      document.getElementById('ask').disabled = true;
+      document.getElementById('summarize').disabled = true;
 
       const out = document.getElementById('out');
       const sourcesEl = document.getElementById('sources');
       const relatedEl = document.getElementById('related');
-      const button = document.getElementById('ask');
-
-      inFlight = true;
-      input.disabled = true;
-      button.disabled = true;
-      out.innerHTML = '<p class="empty">생각 중…</p>';
+      out.innerHTML = `<p class="empty">${message}</p>`;
       sourcesEl.className = 'sources empty';
       sourcesEl.textContent = '아직 없음';
       relatedEl.className = 'sources empty';
       relatedEl.textContent = '아직 없음';
+      return { out, sourcesEl, relatedEl };
+    }
+
+    function end() {
+      inFlight = false;
+      document.getElementById('q').disabled = false;
+      document.getElementById('ask').disabled = false;
+      document.getElementById('summarize').disabled = false;
+    }
+
+    function renderAgentResult(data) {
+      const result = data.result || {};
+      const out = document.getElementById('out');
+      const sourcesEl = document.getElementById('sources');
+      const relatedEl = document.getElementById('related');
+      const answer = result.answer || '요약 결과가 없습니다.';
+
+      out.innerHTML = `<div class="answer">${esc(answer)}</div>`;
+
+      if (result.needs_choice && (result.candidates || []).length) {
+        out.innerHTML += result.candidates.map((candidate) => `
+          <div class="comment">
+            <button type="button" class="secondary" data-post-id="${esc(candidate.post_id)}">${esc(candidate.title)}</button>
+            <span class="meta">${Number(candidate.score || 0).toFixed(3)}</span>
+            <div class="meta">${esc(candidate.snippet || '')}…</div>
+          </div>`).join('');
+        out.querySelectorAll('[data-post-id]').forEach((button) => {
+          button.onclick = () => askSummary(lastSummaryQuestion, button.dataset.postId);
+        });
+        sourcesEl.className = 'sources empty';
+        sourcesEl.textContent = '후보를 선택하면 요약합니다.';
+        relatedEl.className = 'sources empty';
+        relatedEl.textContent = '아직 없음';
+        return;
+      }
+
+      const sources = result.sources || [];
+      const used = new Set(sources.map((source) => source.post_id));
+      const related = (result.related || []).filter(
+        (source) => !used.has(source.post_id)
+      );
+      renderList(sourcesEl, sources, '근거', '요약에 사용된 근거가 없습니다.');
+      renderList(relatedEl, related, '참고', '참고 게시글이 없습니다.');
+    }
+
+    async function askQuestion() {
+      if (inFlight) return;
+
+      const question = document.getElementById('q').value.trim();
+      if (!question) return;
+
+      const view = begin('생각 중…');
 
       try {
         const res = await fetch('/api/rag/ask', {
@@ -82,30 +141,65 @@
         const data = await res.json().catch(() => ({}));
 
         if (!res.ok) {
-          out.innerHTML = `<div class="answer">${esc(data.error || '답변 생성에 실패했습니다.')}</div>`;
+          view.out.innerHTML = `<div class="answer">${esc(errorText(data))}</div>`;
           return;
         }
 
-        out.innerHTML = `<div class="answer">${esc(data.answer)}</div>`;
+        view.out.innerHTML = `<div class="answer">${esc(data.answer)}</div>`;
 
         const sources = data.sources || [];
-        const used = new Set(sources.map((s) => s.post_id));
-        const related = (data.related || []).filter((s) => !used.has(s.post_id));
+        const used = new Set(sources.map((source) => source.post_id));
+        const related = (data.related || []).filter(
+          (source) => !used.has(source.post_id)
+        );
 
-        renderList(sourcesEl, sources, '근거', '답변에 사용된 근거가 없습니다.');
-        renderList(relatedEl, related, '참고', '참고 게시글이 없습니다.');
+        renderList(view.sourcesEl, sources, '근거', '답변에 사용된 근거가 없습니다.');
+        renderList(view.relatedEl, related, '참고', '참고 게시글이 없습니다.');
       } catch (err) {
-        out.innerHTML = '<div class="answer">답변 생성에 실패했습니다.</div>';
+        view.out.innerHTML = '<div class="answer">답변 생성에 실패했습니다.</div>';
       } finally {
-        inFlight = false;
-        input.disabled = false;
-        button.disabled = false;
+        end();
       }
     }
 
-    document.getElementById('ask').onclick = ask;
+    async function askSummary(question, postId = null) {
+      if (inFlight) return;
+
+      question = (question || '').trim();
+      if (!question) return;
+      lastSummaryQuestion = question;
+
+      const view = begin(postId ? '글을 요약하는 중…' : '요약 후보를 찾는 중…');
+
+      try {
+        const payload = { intent: 'post_summary', question };
+        if (postId) payload.post_id = postId;
+
+        const res = await fetch('/api/agent/run', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        const data = await res.json().catch(() => ({}));
+
+        if (!res.ok) {
+          view.out.innerHTML = `<div class="answer">${esc(errorText(data))}</div>`;
+          return;
+        }
+        renderAgentResult(data);
+      } catch (err) {
+        view.out.innerHTML = '<div class="answer">요약에 실패했습니다.</div>';
+      } finally {
+        end();
+      }
+    }
+
+    document.getElementById('ask').onclick = askQuestion;
+    document.getElementById('summarize').onclick = () => {
+      askSummary(document.getElementById('q').value);
+    };
     document.getElementById('q').addEventListener('keydown', (e) => {
-      if (e.key === 'Enter' && !e.isComposing) ask();
+      if (e.key === 'Enter' && !e.isComposing) askQuestion();
     });
   </script>
 </body>

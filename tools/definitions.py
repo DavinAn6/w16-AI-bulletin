@@ -8,7 +8,7 @@ from tools import handlers
 
 SEARCH_TOOLS = {
     "search_posts": {
-        "description": "게시판 글을 의미 검색하거나 태그·기간·키워드로 조회한다. query가 없으면 tag/days/keyword 중 최소 하나가 필요하다. 중복 판정에는 쓰지 않는다.",
+        "description": "게시판 글 목록을 찾는다. 의미 검색(query) 또는 태그·기간·키워드 조건 조회. '이번 주 RAG 관련 글'처럼 주제와 기간이 함께 있으면 tag/query와 days를 함께 넣는다. query가 없으면 tag/days/keyword 중 최소 하나가 필요하다. 중복 판정에는 쓰지 않는다.",
         "input_schema": {
             "type": "object",
             "properties": {
@@ -105,7 +105,7 @@ WRITING_TOOLS = {
         "handler": handlers.suggest_tags,
     },
     "summarize_thread": {
-        "description": "글 ID로 본문·댓글·전체를 요약한다.",
+        "description": "특정 글 ID의 본문·댓글·전체를 요약한다. 제목만 알고 post_id를 모르면 먼저 search_posts로 후보를 찾는다.",
         "input_schema": {
             "type": "object",
             "properties": {
@@ -125,7 +125,7 @@ WRITING_TOOLS = {
 
 REPORT_TOOLS = {
     "weekly_report": {
-        "description": "최근 N일 글·댓글 수와 상위 태그를 집계한다.",
+        "description": "게시판 전체 활동량(글·댓글 수, 상위 태그) 통계를 집계한다. 특정 주제나 태그의 글 목록 검색에는 쓰지 않는다.",
         "input_schema": {
             "type": "object",
             "properties": {

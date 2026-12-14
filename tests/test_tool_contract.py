@@ -75,3 +75,12 @@ def test_openai_tools_format():
     assert search["function"]["parameters"] == (
         definitions.TOOLS["search_posts"]["input_schema"]
     )
+
+
+def test_tool_descriptions_disambiguate_listing_and_report():
+    tools = {tool["name"]: tool for tool in registry.list_tools()}
+
+    assert "목록" in tools["search_posts"]["description"]
+    assert "days" in tools["search_posts"]["description"]
+    assert "목록 검색에는 쓰지 않는다" in tools["weekly_report"]["description"]
+    assert "먼저 search_posts" in tools["summarize_thread"]["description"]

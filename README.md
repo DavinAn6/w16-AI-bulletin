@@ -12,7 +12,7 @@
 | Day 2 | LLM 단일 통로, 문서 변환, 청킹, 임베딩, 인덱싱 | 완료 |
 | Day 3 | RAG 검색 + 답변 + 출처 + 근거 부족 응답 | 완료 |
 | Day 4 | MCP Tool 3개 이상 + 검증/에러/로그 | 완료 |
-| Day 5 | Agent 루프 + 통합 시나리오 | 구현 중 |
+| Day 5 | Agent 루프 + 통합 시나리오 | 완료 |
 
 ## 기술 스택
 
@@ -26,7 +26,7 @@
 | Embedding | `bge-m3` (1024차원) |
 | 검색 | Dense (코사인) |
 | Tool | in-process registry + MCP adapter (7개) |
-| Test | pytest (315개) |
+| Test | pytest (343개) |
 
 ## 실행
 
@@ -61,7 +61,7 @@ ollama pull bge-m3
 ## 테스트
 
 ```bash
-.venv/bin/pytest -q     # 315 passed
+.venv/bin/pytest -q     # 343 passed
 ```
 
 테스트마다 임시 SQLite 파일을 쓰고 끝나면 사라진다. 실제 `board.db`는 바뀌지 않는다.
@@ -99,6 +99,7 @@ ai-board-helper/
 │   └── index.py           재인덱싱 CLI
 ├── agent/
 │   ├── context.py         tool별 trim + global context 예산
+│   ├── evidence.py        tool 결과 → sources/related/max_score
 │   ├── ledger.py          run-level CallLedger (반복/재시도)
 │   ├── loop.py            Agent loop (selector/executor/workflow)
 │   ├── router.py          intent → workflow/agent route
@@ -116,9 +117,11 @@ ai-board-helper/
 ├── eval/
 │   ├── questions.json     검색 평가 42개 (tune 23 + heldout 19)
 │   ├── answer_questions.json  답변 평가 13개
+│   ├── agent_questions.json   Agent eval 5개
 │   └── duplicate_pairs.json   duplicate 평가 45쌍
 ├── scripts/eval_retrieval.py  검색 평가 CLI
 ├── scripts/eval_answer.py     답변 평가 CLI
+├── scripts/eval_agent.py      Agent tool 선택·근거 eval CLI
 ├── scripts/eval_duplicate.py  duplicate 평가 CLI
 ├── scripts/check_docs.py      문서 링크·함수 카탈로그 검사
 ├── scripts/backfill_ai_tags.py  AI 태그 재생성
@@ -127,7 +130,7 @@ ai-board-helper/
 │   ├── load.py            날짜 shift + DB 적재
 │   └── posts.json         seed 54개 (검수 완료)
 ├── static/                목록·상세·작성·도우미 (common.js 공용)
-├── tests/                 315개
+├── tests/                 343개
 └── docs/                  설계 · 함수 흐름 · 아키텍처 · ADR · 검증 · 백로그
 ```
 
@@ -144,7 +147,7 @@ ai-board-helper/
 | POST | `/api/tools/<name>` | tool 실행 | ✅ |
 | GET | `/api/tools/logs` | 최근 호출 로그 (`trace_id` 필터) | ✅ |
 | POST | `/mcp` | MCP JSON-RPC (`tools/list`·`tools/call`) | ✅ |
-| POST | `/api/agent/run` | Agent 실행 (`writing_check` 구현) | 🔶 Day 5 |
+| POST | `/api/agent/run` | Agent 실행 (`writing_check`·`post_summary`·auto) | ✅ |
 | GET | `/api/agent/runs` | 최근 Agent run 로그 (`limit`, `trace_id`) | ✅ |
 
 `/api/rag/ask` 응답:
@@ -311,7 +314,9 @@ curl -X POST http://localhost:5001/api/agent/run \
 ```
 
 - `intent=writing_check` + `draft`: `detect_duplicate` → `suggest_title` → `suggest_tags` 고정 workflow
+- `intent=post_summary` + `question`: 후보 검색 → `needs_choice` → 선택한 `post_id` 요약. AI 도우미의 "글 요약" 버튼이 사용
 - `intent=auto`: native function calling으로 tool 선택. `MAX_STEPS=8`, route별 `max_steps`
+- 일반 답변 근거: tool 결과를 `sources`/`related`/`max_score`로 채우고, 근거가 없으면 LLM 답변을 버리고 `insufficient` 반환
 - write 화면 "AI로 점검": 중복 후보·제목·태그를 한 번에 표시하고, 저장은 기존 `POST /api/posts`가 담당
 - 반복: run-level `CallLedger`가 `(tool, canonical args)`를 비교. 성공 반복은 skip/finalize, 오류는 1회 재시도
 - context: tool 결과 8000자 + messages 전체 24000자. 초과 시 오래된 tool 결과를 `post_ids`/`summary` stub으로 교체
@@ -383,6 +388,20 @@ source fail: 0 | refusal fail: 0 | must_not fail: 0
 
 8B 출력은 비결정적이라 **한 번의 통과가 보장은 아니다.** `must_include` 누락은 스크립트가 `리뷰`로 표시하고, 최종 판단은 사람이 한다.
 
+### Agent eval
+
+```bash
+.venv/bin/python scripts/eval_agent.py
+```
+
+`eval/agent_questions.json` 5문항으로 확인한다.
+
+- 목록/도메인 질문: `search_posts`를 호출하고 `sources`가 있는가
+- 무관 질문: tool 없이 `insufficient`로 거절하는가
+- 제목 없는 요약: `needs_choice` 후보를 반환하는가
+
+모델 비결정성 때문에 1회 통과가 보장은 아니다. 실패하면 `trace_id`와 `tools_used`/`status`로 tool 선택 문제인지 답변 문제인지 분리한다.
+
 ### Duplicate eval
 
 `eval/duplicate_pairs.json` 45쌍(duplicate 15, similar 15, none 15)으로 점수 분포와 threshold를 측정한다.
@@ -450,11 +469,14 @@ source fail: 0 | refusal fail: 0 | must_not fail: 0
 
 ## 검증 요약
 
-- 테스트 **315개** 통과
+- 테스트 **343개** 통과
 - Tool 7개: 스키마 검증·구조화 에러·호출 로그·schema contract 테스트 78개
-- Agent: native function calling selector, intent 기반 `RequestRouter`, `writing_check` 3-tool workflow, 공통 envelope
+- Agent: native function calling selector, intent 기반 `RequestRouter`, `writing_check`·`post_summary` workflow, 공통 envelope
 - Agent 안전장치: run-level `CallLedger`(성공 반복 skip, 오류 1회 재시도), tool별 8000자 + global 24000자 context 예산
+- Agent 근거: tool 결과 → `sources`/`related`/`max_score`, 근거 없음 → `insufficient` 고정 문구
 - Agent run 로그: `logs/agent_runs.jsonl` + 메모리 100개, `GET /api/agent/runs`, 원문 없이 step 요약
+- 제목 없는 글 요약: 후보 `needs_choice` → AI 도우미 후보 버튼 → 선택 `post_id`로 요약
+- Agent eval 5/5: listing/도메인 질문은 `search_posts` + sources, 주간 활동은 `weekly_report`, 무관 질문은 `insufficient`, 요약은 `needs_choice`
 - write AI 점검: 중복 후보·제목 후보·태그 후보 렌더, 후보 클릭 반영, 점검/저장 중복 요청 차단
 - AI 태그 6개: 생성·저장·표시 분리·AI 태그 필터·실패 허용
 - `search_posts`: `tag` 필터 (`#OS` → `os`), `days=7` 기간 필터, `include_ai_tags`
@@ -465,7 +487,7 @@ source fail: 0 | refusal fail: 0 | must_not fail: 0
 - 제목 명시 요약: `scope=post/comments/all`로 본문·댓글·전체 요약, `sources`는 해당 글
 - 요약 범위 밖 섹션 제거: 댓글 요약 요청에 `[글 요약]`이 섞여도 댓글만 반환
 - 모듈 경계 테스트: `flask`→`app.py`, `sqlite3`→`repo.py`, `openai`→`llm.py`
-- `scripts/check_docs.py`: 깨진 링크 0, 함수 카탈로그 170개 일치
+- `scripts/check_docs.py`: 깨진 링크 0, 함수 카탈로그 174개 일치
 - seed 54개 / 댓글 69개 / 청크 164개
 - 도메인 질문: "문맥 교환 비용" → `mode=answer`, 출처 2개
 - 관련 질문: "O(nlogn) 알고리즘 알려줘" → `mode=partial`, 출처 2개, related 3개
@@ -487,7 +509,10 @@ source fail: 0 | refusal fail: 0 | must_not fail: 0
 - **답변 eval은 결정적 검사 + 수동 리뷰**다. LLM judge 자동화는 아직 없음
 - 2콜 grading은 분류 호출이 추가됨 (`RAG_GRADE=auto`로 로컬에서만 켬)
 - top-3에 오탐이 1건 남음 (리랭커는 백로그)
-- Agent 일반 `auto` 경로는 아직 통합 시나리오/eval 전이다. `writing_check` workflow는 동작하고, loop 안전장치는 unit 테스트로 확인했다
+- Agent 일반 `auto` 경로는 integration test와 live smoke까지 확인했다. 다만 실제 모델의 tool 선택·답변 품질은 비결정적이라 eval 스크립트로 반복 측정한다
+- Agent eval은 5개 시나리오라 tool 선택 회귀를 충분히 덮지 못한다. 질문을 늘리고 실패 유형을 분류해야 한다
+- Agent 검색 결과는 목록 질문을 위해 `MIN_SIMILARITY`로 자르지 않는다. 일반 질문에서도 낮은 점수 후보가 `sources`에 포함될 수 있다
+- Agent 일반 답변의 `sources`는 final LLM이 실제로 인용한 refs가 아니라 tool 결과 전체다. 인용 선택이 필요하면 finalize에 used_refs를 요구해야 한다
 - Tool core는 in-process registry이고, MCP 경계는 HTTP JSON-RPC adapter다. Streamable HTTP/SSE·stdio·세션·인증은 아직 없다
 - 조회 API는 메모리 최근 100건만 본다. JSONL 파일은 남지만 API가 파일을 읽지는 않는다. 다중 프로세스는 별도 writer가 필요
 - `LOG_VERBOSE=1`은 원문 preview를 남기므로 로컬 디버깅에서만 사용

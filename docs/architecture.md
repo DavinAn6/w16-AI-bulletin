@@ -52,7 +52,7 @@ flowchart LR
 - MCP 경계는 `tools/mcp.py` adapter가 맡는다. core `registry.run()`은 `{ok, result|error}`를 유지하고, adapter가 MCP `CallToolResult`로 변환한다.
 - Tool 호출 로그의 redaction·rotation은 `tools/audit.py`가 맡는다. JSONL은 `logs/tool_calls.jsonl`에 남는다.
 - Agent context 예산은 `agent/context.py`가 맡는다. tool/API는 full을 유지하고, LLM messages에 넣기 전에만 자른다.
-- Agent 반복/재시도 판정은 `agent/ledger.py`, run 로그는 `agent/runlog.py`가 맡는다. run 로그는 원문 없이 redacted step 요약만 남긴다.
+- Agent 반복/재시도 판정은 `agent/ledger.py`, tool 결과 근거 수집은 `agent/evidence.py`, run 로그는 `agent/runlog.py`가 맡는다. run 로그는 원문 없이 redacted step 요약만 남긴다.
 
 ## 인덱싱 흐름 (Day 2)
 
@@ -144,7 +144,7 @@ sequenceDiagram
   M-->>C: {content, structuredContent, isError}
 ```
 
-## Agent 실행 흐름 (Day 5 구현 중)
+## Agent 실행 흐름 (Day 5)
 
 ```mermaid
 sequenceDiagram
@@ -157,6 +157,7 @@ sequenceDiagram
   participant T as tools.registry
   participant L as CallLedger
   participant C as context
+  participant E as Evidence
   participant G as runlog
 
   U->>F: POST /api/agent/run
@@ -168,6 +169,17 @@ sequenceDiagram
     W->>T: detect_duplicate → suggest_title → suggest_tags
     W->>G: StepRecorder.record(step 1~3)
     W-->>A: duplicate/titles/tags + tools_used/failed
+  else intent=post_summary
+    R-->>F: workflow=post_summary
+    F->>A: run(payload)
+    A->>W: run_post_summary(question, post_id, recorder)
+    W->>T: search_posts(query, limit=5)
+    alt post_id 또는 명확한 top1
+      W->>T: summarize_thread(post_id, scope)
+      W-->>A: answer + sources
+    else 후보가 비슷함
+      W-->>A: needs_choice + candidates (partial)
+    end
   else auto
     R-->>F: agent
     F->>A: run(payload)
@@ -180,19 +192,23 @@ sequenceDiagram
         A->>T: run(name, args, trace_id, step)
         T-->>A: {ok, result|error}
         A->>L: record(response)
+        A->>E: add(tool result)
         A->>C: limit_tool_result()
       else repeat
         A->>A: finalize without tools
       end
     end
+    E-->>A: sources/related/max_score
   end
   A->>G: write(run summary + step details)
   A-->>U: 200 공통 envelope (status/trace_id/result)
 ```
 
-- `intent`는 구조 신호다. 텍스트를 분류하지 않고 `writing_check`처럼 명시된 경우만 workflow로 보낸다.
+- `intent`는 구조 신호다. 텍스트를 분류하지 않고 `writing_check`·`post_summary`처럼 명시된 경우만 workflow로 보낸다.
 - `writing_check`는 LLM loop 없이 고정 tool 3단계를 실행한다. `steps=3`은 tool 단계 수다.
+- `post_summary`는 제목이 불확실하면 `needs_choice`로 후보를 돌려주고, 선택된 `post_id`로 요약한다.
 - 일반 `auto` 경로는 `LlmToolSelector`가 native function calling으로 다음 tool을 고른다.
+- 일반 답변은 `Evidence`가 `search_posts`/`get_post`/`summarize_thread` 결과에서 `sources`/`related`를 채운다. 근거가 없으면 LLM 답변을 버리고 `insufficient`를 반환한다.
 - 같은 `(tool, canonical args)`가 성공 후 반복되면 실행하지 않고 finalize한다. 오류는 1회만 재시도한다.
 - global context가 24000자를 넘으면 오래된 tool 결과부터 stub으로 바꾼다. run 로그에는 `context_dropped`/`truncated`가 남는다.
 

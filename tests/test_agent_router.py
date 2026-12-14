@@ -57,3 +57,28 @@ def test_writing_check_rejects_non_string_draft():
 def test_intent_must_be_a_string():
     with pytest.raises(ValueError):
         RequestRouter().route({"intent": 1, "question": "q"})
+
+
+def test_post_summary_routes_to_workflow():
+    decision = RequestRouter().route(
+        {"intent": "post_summary", "question": "RAG 글 요약해줘"}
+    )
+
+    assert decision.route == "workflow"
+    assert decision.workflow == "post_summary"
+    assert decision.tool_hint == ["search_posts", "summarize_thread"]
+
+
+def test_post_summary_requires_question():
+    with pytest.raises(ValueError):
+        RequestRouter().route({"intent": "post_summary"})
+
+    with pytest.raises(ValueError):
+        RequestRouter().route({"intent": "post_summary", "question": "  "})
+
+
+def test_post_summary_rejects_non_string_post_id():
+    with pytest.raises(ValueError):
+        RequestRouter().route(
+            {"intent": "post_summary", "question": "q", "post_id": 1}
+        )

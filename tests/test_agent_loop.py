@@ -49,16 +49,17 @@ def run_loop(
     return loop.run({"question": "q"}, trace_id="run-1")
 
 
-def test_loop_returns_final_answer_without_tool():
-    selector = FakeSelector([Selection(final="답")])
+def test_loop_rejects_unevidenced_final_without_tool():
+    selector = FakeSelector([Selection(final="일반 상식 답")])
     called = []
 
     result = run_loop(
         selector, lambda name, args, **kwargs: called.append((name, args))
     )
 
-    assert result["status"] == "answer"
-    assert result["result"]["answer"] == "답"
+    assert result["status"] == "insufficient"
+    assert "근거를 찾지 못했습니다" in result["result"]["answer"]
+    assert result["result"]["answer"] != "일반 상식 답"
     assert result["steps"] == 1
     assert result["tools_used"] == []
     assert result["stop_reason"] == "final"
@@ -76,13 +77,31 @@ def test_loop_executes_tool_and_continues():
 
     def executor(name, args, **kwargs):
         calls.append((name, args))
-        return {"ok": True, "tool": name, "result": {"count": 1}}
+        return {
+            "ok": True,
+            "tool": name,
+            "result": {
+                "mode": "search",
+                "count": 1,
+                "results": [
+                    {
+                        "post_id": "p1",
+                        "title": "RAG 글",
+                        "score": 0.82,
+                        "source_type": "post",
+                        "snippet": "내용",
+                    }
+                ],
+            },
+        }
 
     result = run_loop(selector, executor)
 
     assert calls == [("search_posts", {"query": "x"})]
     assert result["status"] == "answer"
     assert result["result"]["answer"] == "완료"
+    assert result["result"]["sources"][0]["post_id"] == "p1"
+    assert result["result"]["max_score"] == 0.82
     assert result["tools_used"] == ["search_posts"]
     assert result["steps"] == 2
     assert any(
@@ -317,10 +336,20 @@ def test_loop_applies_global_context_budget(monkeypatch):
 
 def test_loop_records_run_log_without_answer_text():
     logs = []
+    selector = FakeSelector(
+        [
+            Selection(tool_calls=[ToolCall("weekly_report", {"days": 7})]),
+            Selection(final="비밀 답변"),
+        ]
+    )
 
     result = run_loop(
-        FakeSelector([Selection(final="비밀 답변")]),
-        lambda name, args, **kwargs: {},
+        selector,
+        lambda name, args, **kwargs: {
+            "ok": True,
+            "tool": name,
+            "result": {"days": 7, "post_count": 1},
+        },
         run_logger=logs.append,
     )
 
@@ -329,7 +358,7 @@ def test_loop_records_run_log_without_answer_text():
     assert entry["status"] == "answer"
     assert entry["route"] == "agent"
     assert entry["steps"] == result["steps"]
-    assert entry["steps_detail"] == []
+    assert entry["steps_detail"][0]["tool"] == "weekly_report"
     assert "비밀 답변" not in json.dumps(entry, ensure_ascii=False)
 
 
@@ -405,3 +434,108 @@ def test_loop_stubs_calls_over_per_step_limit():
     assert last["error"]["code"] == "NOT_EXECUTED"
     assert result["steps"] == 2
     assert result["stop_reason"] == "final"
+
+
+def test_loop_starts_with_agent_system_prompt():
+    selector = FakeSelector([Selection(final="답")])
+
+    run_loop(selector, lambda name, args, **kwargs: {})
+
+    system = selector.calls[0][0]
+    assert system["role"] == "system"
+    assert "반드시 search_posts" in system["content"]
+    assert "weekly_report" in system["content"]
+    assert "문맥 교환 비용" in system["content"]
+
+
+def test_loop_fills_sources_from_search_result():
+    selector = FakeSelector(
+        [
+            Selection(tool_calls=[ToolCall("search_posts", {"tag": "rag"})]),
+            Selection(final="RAG 글이 1개 있습니다."),
+        ]
+    )
+
+    def executor(name, args, **kwargs):
+        return {
+            "ok": True,
+            "tool": name,
+            "result": {
+                "mode": "browse",
+                "count": 1,
+                "results": [
+                    {
+                        "post_id": "p1",
+                        "title": "RAG 글",
+                        "score": None,
+                        "source_type": "post",
+                        "snippet": "내용",
+                    }
+                ],
+            },
+        }
+
+    result = run_loop(selector, executor)
+
+    assert result["status"] == "answer"
+    assert result["result"]["sources"][0]["title"] == "RAG 글"
+    assert result["result"]["related"][0]["post_id"] == "p1"
+    assert result["result"]["max_score"] == 0.0
+
+
+def test_loop_returns_partial_when_evidence_has_no_final():
+    selector = FakeSelector(
+        [
+            Selection(tool_calls=[ToolCall("search_posts", {"tag": "rag"})]),
+            Selection(final=""),
+        ]
+    )
+
+    def executor(name, args, **kwargs):
+        return {
+            "ok": True,
+            "tool": name,
+            "result": {
+                "mode": "browse",
+                "count": 1,
+                "results": [
+                    {
+                        "post_id": "p1",
+                        "title": "RAG 글",
+                        "score": None,
+                        "source_type": "post",
+                        "snippet": "내용",
+                    }
+                ],
+            },
+        }
+
+    result = run_loop(selector, executor)
+
+    assert result["status"] == "partial"
+    assert result["stop_reason"] == "empty_final"
+    assert result["can_continue"] is True
+    assert "관련 글" in result["result"]["answer"]
+    assert result["result"]["sources"][0]["post_id"] == "p1"
+
+
+def test_loop_weekly_report_is_evidence():
+    selector = FakeSelector(
+        [
+            Selection(tool_calls=[ToolCall("weekly_report", {"days": 7})]),
+            Selection(final="이번 주 글은 3개입니다."),
+        ]
+    )
+
+    def executor(name, args, **kwargs):
+        return {
+            "ok": True,
+            "tool": name,
+            "result": {"days": 7, "post_count": 3, "comment_count": 5},
+        }
+
+    result = run_loop(selector, executor)
+
+    assert result["status"] == "answer"
+    assert result["result"]["sources"] == []
+    assert result["result"]["answer"] == "이번 주 글은 3개입니다."

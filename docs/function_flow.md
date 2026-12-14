@@ -44,15 +44,17 @@
 | `agent/context.py` | tool별 trim + messages global 예산 |
 | `agent/types.py` | RouteDecision/ToolCall/Selection dataclass |
 | `agent/router.py` | RequestRouter(intent→workflow/agent) + DefaultRouter |
-| `agent/loop.py` | Agent loop (ledger/context/run log 포함) |
+| `agent/evidence.py` | tool 결과 → sources/related/max_score |
+| `agent/loop.py` | Agent loop (ledger/context/evidence/run log) |
 | `agent/selector.py` | native function calling → Selection |
 | `agent/ledger.py` | run-level CallLedger (반복/재시도 판정) |
 | `agent/runlog.py` | Agent run JSONL + 최근 100개 + step recorder |
-| `agent/workflows.py` | writing_check workflow |
+| `agent/workflows.py` | writing_check + post_summary workflow |
 | `tools/__init__.py` | tool 패키지 표시 |
 | `scripts/eval_retrieval.py` | 검색 평가 CLI(tune/held-out) |
 | `scripts/eval_duplicate.py` | duplicate 평가 CLI |
 | `scripts/eval_answer.py` | 답변 평가 CLI(결정적 검사 + 수동 리뷰) |
+| `scripts/eval_agent.py` | Agent tool 선택·근거·거절 eval |
 | `scripts/check_docs.py` | 문서 링크·함수 카탈로그 검사 |
 | `scripts/backfill_ai_tags.py` | 기존 글의 AI 태그 일괄 재생성 |
 | `seed/generate.py` | LLM으로 seed 글 배치 생성 |
@@ -190,7 +192,7 @@ app.api_rag_ask()
      실패 시 502
 ```
 
-### Agent 실행 `POST /api/agent/run` (Day 5 구현 중)
+### Agent 실행 `POST /api/agent/run` (Day 5)
 
 ```text
 app.api_agent_run()
@@ -199,16 +201,23 @@ app.api_agent_run()
    └─ agent.loop.AgentLoop.run()
       ├─ router.RequestRouter.route()
       │  ├─ intent=writing_check + draft → workflow, max_steps=3
+      │  ├─ intent=post_summary + question → workflow, max_steps=2
       │  └─ 그 외 → agent route (default model)
       ├─ workflow route
-      │  └─ workflows.run_writing_check()
-      │     ├─ detect_duplicate(title, body)   임베딩/threshold, LLM 없음
-      │     ├─ suggest_title(body)             LLM
-      │     ├─ suggest_tags(title, body)       LLM/기존 태그 fallback
-      │     ├─ runlog.StepRecorder.record()    step 1~3 요약
-      │     └─ { duplicate, titles, tags } 조립
-      │        status=answer/partial(tool 실패 일부)/error(전부 실패)
+      │  ├─ workflows.run_writing_check()
+      │  │  ├─ detect_duplicate(title, body)   임베딩/threshold, LLM 없음
+      │  │  ├─ suggest_title(body)             LLM
+      │  │  ├─ suggest_tags(title, body)       LLM/기존 태그 fallback
+      │  │  ├─ runlog.StepRecorder.record()    step 1~3 요약
+      │  │  └─ { duplicate, titles, tags } 조립
+      │  │     status=answer/partial(tool 실패 일부)/error(전부 실패)
+      │  └─ workflows.run_post_summary()
+      │     ├─ post_id 있음 → summarize_thread → answer
+      │     └─ post_id 없음 → search_posts(query, limit=5)
+      │        ├─ 후보 점수 차이 < RAG_MARGIN → needs_choice + candidates
+      │        └─ 후보 1개/명확한 top1 → summarize_thread → answer
       └─ agent route
+         ├─ system prompt + user question
          ├─ context.apply_budget()       global 24000자, 오래된 tool stub
          ├─ selector.LlmToolSelector.select/finalize
          ├─ ledger.CallLedger.check()
@@ -216,15 +225,20 @@ app.api_agent_run()
          │  ├─ 오류 1회 → 재시도 허용
          │  └─ 오류 2회 → 실행 없이 finalize
          ├─ tools.registry.run(trace_id, step)  tool 검증·실행, 호출 로그 연결
+         ├─ evidence.Evidence.add()      search/get/summary → 근거 수집
          ├─ context.limit_tool_result()   tool별 8000자
          └─ MAX_STEPS까지 반복, 마지막 호출은 tool 없이 finalize
+            ├─ 근거 없음 → insufficient 고정 문구
+            └─ 근거 있음 → answer/partial + sources/related/max_score
       └─ runlog.write()                  run 1줄 JSONL + 메모리 tail
    ← 200 공통 envelope | 400 입력 오류 | 501 미구현 route | 502 agent 실패
 ```
 
 - workflow의 `steps=3`은 LLM 호출 수가 아니라 고정 tool 단계 수다. LLM loop를 타지 않는다.
+- `post_summary`의 `needs_choice`는 `status=partial`, `stop_reason=needs_choice`, `can_continue=true`로 반환한다. 후보를 고른 뒤 `post_id`를 붙여 다시 호출한다.
 - 공통 envelope: `trace_id`, `status`, `route`, `workflow`, `result`, `tools_used`, `tools_failed`, `stop_reason`, `can_continue`, `steps`, `elapsed_ms`, `error`.
 - run 로그는 답변·본문 원문을 저장하지 않는다. `args_summary`는 길이/해시, tool 결과는 키/개수만 남긴다.
+- 일반 Agent 답변의 `sources`/`related`는 tool 결과에서 채운다. 근거가 없으면 LLM 답변을 버리고 `insufficient` 고정 문구를 쓴다.
 
 ### Agent run 로그 `GET /api/agent/runs`
 
@@ -513,7 +527,7 @@ python scripts/check_docs.py
 | `eval_duplicate._print_sweep(rows)` | rows | — | threshold 표 |
 | `eval_duplicate.main()` | — | — | CLI |
 
-### `agent/` (Day 5 구현 중)
+### `agent/` (Day 5)
 
 | 구성 | 역할 | 비고 |
 |---|---|---|
@@ -521,11 +535,13 @@ python scripts/check_docs.py
 | `agent.types.ToolCall` | tool 이름·args·call id | — |
 | `agent.types.Selection` | 다음 tool calls 또는 final | assistant_message 포함 가능 |
 | `agent.router.DefaultRouter` | 요청당 1회 default route | workflow/model router는 이후 |
-| `agent.loop.AgentLoop` | selector→executor→messages 반복 | ledger, global context, run log |
-| `agent.router.RequestRouter` | intent/draft → workflow/agent | 텍스트 키워드 분류 없음 |
+| `agent.loop.AgentLoop` | selector→executor→messages 반복 | ledger, context, evidence, run log |
+| `agent.evidence.Evidence` | tool 결과 | sources/related/max_score | search/get/summary 근거 수집 |
+| `agent.router.RequestRouter` | intent/draft → workflow/agent | writing_check/post_summary |
 | `agent.ledger.CallLedger` | `(tool, canonical args)` 상태 | execute/skip/finalize | 성공 반복 skip, 오류 1회 재시도 |
 | `agent.runlog.StepRecorder` | tool 호출 1건 | step 요약 | args는 redaction |
 | `workflows.run_writing_check(draft, executor, trace_id, recorder)` | draft | writing_check envelope | duplicate/title/tags |
+| `workflows.run_post_summary(question, post_id, executor, trace_id, recorder)` | 질문·post_id | post_summary envelope | 후보 검색/needs_choice/요약 |
 
 ### `autotag.py`
 
@@ -583,6 +599,7 @@ python scripts/check_docs.py
 | `summary._scope_from_question(q)` | 질문 | post/comments/all | 명시 단어로 범위 결정 |
 | `summary.summarize(post, scope, chat_fn)` | 글·범위 | 요약 | 본문/댓글/전체 |
 | `summary._response(post, answer, scope)` | 글·요약 | RAG 응답 dict | sources=해당 글 |
+| `summary.scope_from_question(question)` | 질문 | post/comments/all | 명시 단어로 범위 결정 |
 | `summary.answer_post_summary(question, chat_fn)` | 질문 | 응답 / None | 제목+요약 의도일 때만 |
 
 ### `rag/answer_eval.py`
@@ -622,6 +639,8 @@ python scripts/check_docs.py
 | `backfill_ai_tags.main()` (`scripts/`) | — | stdout | `repo.init_db`, `repo.list_post_ids`, `autotag.generate` |
 | `eval_answer.main()` (`scripts/`) | — | stdout | `answer.answer_question`, `retriever.search`, `answer_eval.evaluate_case` |
 | `eval_answer._mark(value)` | bool/None | `OK`/`FAIL`/`-` | 표 출력 |
+| `eval_agent.main()` (`scripts/`) | — | stdout, exit 1 | `app.run_agent`, `_check` |
+| `eval_agent._check(case, result)` | case·result | checks dict | tools/status/sources/evidence |
 
 ### 검사 도구
 

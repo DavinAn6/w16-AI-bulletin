@@ -62,6 +62,15 @@ _Avoid_: 토큰 제한, 프롬프트 압축
 **Run log (실행 로그)** — Agent run 1회의 route/status/tool/duration을 남긴 `logs/agent_runs.jsonl` 한 줄.
 _Avoid_: 디버그 로그, 트레이스
 
+**Evidence (근거)** — tool 결과에서 뽑은 `sources`/`related`/`max_score`. Agent 최종 답변이 게시판 근거를 가졌는지 판단한다.
+_Avoid_: 참고자료, 컨텍스트
+
+**needs_choice (후보 선택)** — 제목이 불확실한 글 요약에서 여러 후보 중 하나를 사용자가 고르는 중간 상태.
+_Avoid_: 재질문, 선택 대기
+
+**post_summary** — 제목이 없는 요약 요청을 검색 후보 선택 또는 `summarize_thread`로 처리하는 workflow.
+_Avoid_: 글 요약 API, 요약 모드
+
 **Intent (의도)** — 요청이 어떤 기능을 원하는지 나타내는 구조 신호(`auto`, `writing_check` 등). 텍스트 분류기가 아니라 router 입력이다.
 _Avoid_: 의도 분류, 카테고리
 

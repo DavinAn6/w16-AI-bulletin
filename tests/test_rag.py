@@ -597,3 +597,10 @@ def test_api_insufficient(client, monkeypatch):
     assert data["mode"] == "insufficient"
     assert data["sources"] == []
     assert [r["title"] for r in data["related"]] == ["API 글"]
+
+
+def test_summary_scope_from_question():
+    assert summary.scope_from_question("이 글 댓글 요약해줘") == "comments"
+    assert summary.scope_from_question("이 글 본문 요약해줘") == "post"
+    assert summary.scope_from_question("본문과 댓글 요약해줘") == "all"
+    assert summary.scope_from_question("이 글 요약해줘") == "all"

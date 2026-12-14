@@ -24,12 +24,15 @@
 - [x] Agent 루프: run-level `CallLedger`, global context 예산, 실행 로그
 - [x] Agent run 로그 API (`GET /api/agent/runs`)
 - [x] write 화면 "AI로 점검" 연결
-- [ ] "이번 주 RAG 관련 글" 질문에서 `search_posts(days=7, tag=rag)` 선택 유도
+- [x] "이번 주 RAG 관련 글" 질문에서 `search_posts(days=7, query/tag)` 선택 유도
 - [ ] 최종 답변에 사용한 tool 목록 표시
-- [ ] 제목 없는 글 요약: `search_posts` 후보 → `needs_choice` → 사용자 선택 → `summarize_thread`
+- [x] 제목 없는 글 요약: `search_posts` 후보 → `needs_choice` → 사용자 선택 → `summarize_thread`
 - [ ] 후보에 `comment_count` 포함
-- [ ] 통합 시나리오: 글 작성 → "AI로 점검" → 중복/제목/태그 제안
-- [ ] 테스트 질문 5개와 실행 결과
+- [x] 통합 시나리오: 글 작성 → "AI로 점검" → 중복/제목/태그 제안
+- [x] 일반 Agent tool 결과 → sources/related/max_score + 근거 없음 거부
+- [x] AI 도우미 "글 요약" 후보 선택 UI
+- [x] Agent eval 스크립트 (5문항)
+- [x] 테스트 질문 5개와 실행 결과 (Agent eval 5/5)
 - [ ] README "배운 점 / 한계" 작성
 
 ## 2. 조건이 되면 (확장)

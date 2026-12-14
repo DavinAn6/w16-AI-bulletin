@@ -151,3 +151,14 @@ def test_write_page_guards_duplicate_check_requests(client):
     assert "checkInFlight = false;" in html
     assert "data-title" in html
     assert "data-tag" in html
+
+
+def test_assistant_page_connects_post_summary(client):
+    html = client.get("/assistant.html").get_data(as_text=True)
+
+    assert "글 요약" in html
+    assert "/api/agent/run" in html
+    assert "post_summary" in html
+    assert "needs_choice" in html
+    assert "data-post-id" in html
+    assert "lastSummaryQuestion" in html

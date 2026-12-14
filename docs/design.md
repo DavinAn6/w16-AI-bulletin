@@ -65,6 +65,7 @@ rag/answer_eval.py     답변 eval 결정적 검사
 rag/eval.py            임계값 스윕
 rag/index.py           재인덱싱 CLI
 agent/context.py       tool별 trim + global context 예산
+agent/evidence.py      tool 결과 → sources/related/max_score
 agent/ledger.py        run-level CallLedger
 agent/loop.py          Agent loop (selector/executor/workflow)
 agent/router.py        intent → workflow/agent route
@@ -80,14 +81,16 @@ tools/handlers.py      tool 구현
 tools/errors.py        ToolError
 eval/questions.json    검색 평가 42개 (tune 23 + heldout 19)
 eval/answer_questions.json  답변 평가 13개
+eval/agent_questions.json   Agent eval 5개
 scripts/eval_retrieval.py 검색 평가 CLI
 scripts/eval_answer.py    답변 평가 CLI
+scripts/eval_agent.py     Agent tool 선택·근거 eval CLI
 scripts/check_docs.py     문서 링크·함수 카탈로그 검사
 scripts/backfill_ai_tags.py  AI 태그 재생성
 seed/generate.py       LLM으로 seed 생성
 seed/load.py           날짜 shift + 적재
 static/                목록·상세·작성·도우미 (common.js 공용)
-tests/                 315개
+tests/                 343개
 docs/                  설계 · 함수 흐름 · 아키텍처 · ADR · 검증 · 백로그
 ```
 
@@ -122,7 +125,7 @@ post_ai_tags(post_id, tag, model, created_at)
 | POST | `/api/tools/<name>` | tool 실행 | 완료 |
 | GET | `/api/tools/logs` | 최근 호출 로그 (`trace_id` 필터) | 완료 |
 | POST | `/mcp` | MCP JSON-RPC (`tools/list`·`tools/call`) | 완료 |
-| POST | `/api/agent/run` | Agent 실행 (`writing_check`) | Day 5 구현 중 |
+| POST | `/api/agent/run` | Agent 실행 (`writing_check`·`post_summary`·auto) | 완료 |
 | GET | `/api/agent/runs` | 최근 Agent run 로그 | 완료 |
 
 `/api/rag/ask` 응답:
@@ -214,10 +217,10 @@ post_ai_tags(post_id, tag, model, created_at)
 - 기존 글은 `scripts/backfill_ai_tags.py`로 재생성한다.
 - AI 태그 생성 실패는 글 저장을 막지 않는다.
 
-### Agent (Day 5 구현 중)
+### Agent (Day 5 완료)
 
 - 검토용 설계 메모: [day5-agent-design.md](plans/day5-agent-design.md)
-- 구현: `RequestRouter`(intent→workflow/agent), `AgentLoop`, `LlmToolSelector`, `writing_check` workflow, `CallLedger`, global context 예산, run 로그, `/api/agent/run`·`/api/agent/runs`
+- 구현: `RequestRouter`(intent→workflow/agent), `AgentLoop`, `LlmToolSelector`, `writing_check`·`post_summary` workflow, `Evidence`, `CallLedger`, global context 예산, run 로그, `/api/agent/run`·`/api/agent/runs`
 - `writing_check`는 LLM loop 없이 고정 tool 3단계. 응답 `steps=3`은 LLM 호출이 아니라 tool 단계 수
 - 요청 유형: UI/API intent + LLM tool 선택, classifier/router는 보류 ([ADR-0030](adr/0030-day5-request-intent.md))
 - Tool 선택: native function calling + tool 7개, prefilter 없음 ([ADR-0031](adr/0031-day5-default-model-seam.md))
@@ -229,13 +232,16 @@ post_ai_tags(post_id, tag, model, created_at)
 - context: tool별 8000자 + messages 전체 24000자, 초과 시 오래된 tool 결과 제거·truncated 표시
   - 구현: `agent/context.limit_tool_result()` + `apply_budget()`. global 초과 시 오래된 tool 결과를 post_ids/summary stub으로 교체
 - 실패 답변: `answer`/`partial`/`insufficient`/`error` status, related만 있으면 partial ([ADR-0035](adr/0035-day5-failure-answer.md))
+  - 구현: `agent/evidence.py`가 tool 결과를 `sources`/`related`/`max_score`로 정리. 근거가 없으면 LLM 답변을 버리고 `insufficient` 고정 문구
 - write AI 점검: `/api/agent/run` + `intent=writing_check`, workflow가 duplicate/title/tags 실행 ([ADR-0036](adr/0036-day5-write-check.md))
   - 구현: `write.html` "AI로 점검" → API 1회, 중복 후보·제목·태그 버튼 렌더. 저장은 `POST /api/posts` 분리
+- 제목 없는 글 요약: `intent=post_summary` → `search_posts` 후보 → `needs_choice` → 선택 `post_id` → `summarize_thread`
+  - 구현: `workflows.run_post_summary`, AI 도우미 "글 요약" 버튼, 후보 버튼 클릭 시 `post_id` 재요청
 - 응답: 공통 envelope + route별 `result`, `status`/`trace_id`/`tools_used`/`tools_failed` ([ADR-0037](adr/0037-day5-agent-response.md))
 - 모델 라우팅: 현재 `default`/`None` policy, multi-model router/step policy seam 유지
   - 구현: `llm.chat`/`llm.chat_tools`가 `model="default"`를 `config.LLM_MODEL`로 해석한다
-- 제목 없는 요약: `search_posts` 후보 → `needs_choice` → 사용자 선택 → `summarize_thread` (아직 구현 전)
 - 요청 유형 분류 → tool 선택 → 실행 → 결과 확인 → 반복
+- tool 선택 유도: system prompt + tool description에 "주제+기간 목록은 search_posts, 전체 활동량은 weekly_report" 명시
 - 안전장치: `MAX_STEPS`, 같은 (tool, args) 반복 감지, 실패 사유 최종 답변 반영, tool 목록 표시, 실행 로그
 - 진행 순서: 설계 메모 확인 → TDD 구현 → 결정 시점 ADR ([ADR-0029](adr/0029-day5-design-first.md))
 
@@ -247,12 +253,13 @@ post_ai_tags(post_id, tag, model, created_at)
 | 2 | LLM 통로 + 인덱싱 | 완료 |
 | 3 | RAG 검색 + 답변 + 출처 | 완료 |
 | 4 | MCP Tool | 완료 |
-| 5 | Agent + 통합 시나리오 | 구현 중 |
+| 5 | Agent + 통합 시나리오 | 완료 |
 
 ## 10. 평가
 
 - `eval/questions.json`: **tune 23 + held-out 19 = 42문항**
 - `eval/duplicate_pairs.json`: duplicate/similar/none 각 15쌍, `scripts/eval_duplicate.py`로 sweep
+- `eval/agent_questions.json`: Agent 5문항. `scripts/eval_agent.py`가 tool 선택·sources·insufficient·needs_choice를 확인
 - `scripts/eval_retrieval.py`: hit@1/hit@3, threshold별 false refusal/answer, related retrieved, avoid(오탐)
 - `scripts/check_docs.py`: 문서 링크 + `모듈.함수` 카탈로그 (경로 기준)
 - 결과:

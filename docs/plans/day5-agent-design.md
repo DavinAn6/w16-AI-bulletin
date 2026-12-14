@@ -1,6 +1,6 @@
 # Day 5 Agent 설계 메모 (검토용)
 
-- 상태: 설계 확정 · 구현 전
+- 상태: 설계 확정 · 구현 완료
 - 목표: 게시판 tool을 사용하는 Agent 루프 + 통합 시나리오
 - 원칙: **LLM이 판단하고, Agent loop가 실행·제한한다.** tool/API/MCP는 이미 있는 registry를 재사용한다.
 
@@ -35,7 +35,7 @@
 - 선택 후: `pending_candidates`/UI 버튼에서 `post_id` 확정
 - 정확한 제목 매칭은 fallback으로 유지한다.
 
-**열린 결정**: 자동 요약과 선택 요청을 가르는 점수/margin 기준, 선택 UI를 채팅과 글 화면 중 어디에 둘지.
+**결정**: `RAG_MARGIN`(기본 0.05) 이상 top1이 앞서면 자동 요약, 아니면 `needs_choice`. 선택 UI는 AI 도우미 화면의 "글 요약" 버튼과 후보 버튼에 둔다.
 
 ## 2. Tool 선택 방식
 

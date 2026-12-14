@@ -489,6 +489,31 @@
   - `#kubernetes` 태그 클릭 → `#tags`에 반영
 - 전체 **315개 통과**, 문서 **170개 OK**
 
+### Day 5 구현 6: 일반 Agent 근거 + post_summary + 통합 검증 (2026-12-14)
+
+- 일반 Agent 근거: `agent.evidence.Evidence`가 `search_posts`/`get_post`/`summarize_thread` 결과를 `sources`/`related`/`max_score`로 정리
+  - tool 결과가 없으면 LLM 답변을 버리고 `insufficient` 고정 문구
+  - `weekly_report`는 sources 없이 report evidence로 `answer`
+- tool 선택 유도: system prompt에 "게시판 주제 질문은 반드시 search_posts 먼저"와 예시 추가
+  - `weekly_report` 설명에서 "특정 주제 글 목록 검색에는 쓰지 않는다" 명시
+- 제목 없는 글 요약: `intent=post_summary`
+  - `search_posts(query, limit=5)` → 후보 점수 차이 `< RAG_MARGIN`이면 `needs_choice`
+  - 후보 선택 후 `post_id`로 `summarize_thread(scope)` 실행
+- AI 도우미: "글 요약" 버튼 + 후보 버튼. 후보 클릭 시 `post_id`를 붙여 재요청
+- 통합 테스트 3개 (실제 registry + 임시 DB, LLM만 fake)
+  - listing → search_posts → sources
+  - post_summary → needs_choice → 선택 요약
+  - writing_check → duplicate/title/tags
+- Agent eval 5/5 통과, 79.9초
+  - 이번 주 RAG: `search_posts(query="RAG", days=7)`, 5 sources, answer, 43.3초
+  - 문맥 교환 비용: `search_posts(query="문맥 교환 비용")`, 5 sources, answer, 18.6초
+  - 이번 주 뭐가 올라왔어: `weekly_report(days=7)`, sources 0, answer, 15.1초
+  - 고양이 사료: tool 없이 `insufficient`, 2.9초
+  - RAG 글 요약: `needs_choice=True`, `search_posts`, 0.1초
+- **발견/수정**: "문맥 교환 비용" 질문이 tool 없이 답해 `insufficient`
+  - system prompt에 검색 예시를 추가한 뒤 `search_posts` → sources 5개, answer로 통과
+- 테스트 28개 추가, 전체 **343개 통과**, 문서 **174개 OK**
+
 ### AI 태그 파생 데이터 (2026-12-12)
 
 - `posts.tags`는 작성자 표시용으로 그대로 유지
