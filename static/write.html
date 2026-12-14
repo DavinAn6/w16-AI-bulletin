@@ -33,42 +33,182 @@
         <input id="tags" placeholder="태그 (쉼표로 구분: RAG, embedding)">
       </div>
       <div class="row">
-        <button type="submit">저장</button>
+        <button type="submit" id="save">저장</button>
         <button type="button" class="secondary" id="check">AI로 점검</button>
       </div>
     </form>
     <div id="check-result"></div>
   </main>
 
+  <script src="/common.js"></script>
   <script>
-    document.getElementById('check').onclick = () => {
-      document.getElementById('check-result').innerHTML =
-        '<p class="empty">AI 점검은 Day 5에 연결됩니다. (/api/agent/run)</p>';
+    const LEVEL_LABEL = {
+      duplicate: '중복 의심',
+      similar: '유사',
+      none: '중복 없음',
     };
+
+    let checkInFlight = false;
+    let saveInFlight = false;
+
+    function errorText(data) {
+      if (typeof data.error === 'string') return data.error;
+      if (data.error && data.error.message) return data.error.message;
+      return 'AI 점검에 실패했습니다.';
+    }
+
+    function renderCandidates(candidates) {
+      if (!candidates.length) {
+        return '<p class="empty">비슷한 글 후보가 없습니다.</p>';
+      }
+      return candidates.map((candidate) => `
+        <div class="comment">
+          <a href="/post.html?id=${encodeURIComponent(candidate.post_id)}">${esc(candidate.title)}</a>
+          <span class="meta">${candidate.source_type === 'comment' ? '댓글' : '본문'} · ${Number(candidate.score || 0).toFixed(3)}</span>
+          <div class="meta">${esc(candidate.snippet || '')}…</div>
+        </div>`).join('');
+    }
+
+    function appendTag(tag) {
+      const input = document.getElementById('tags');
+      const tags = input.value
+        .split(',')
+        .map((item) => item.trim())
+        .filter(Boolean);
+      if (!tags.some((item) => item.toLowerCase() === tag.toLowerCase())) {
+        tags.push(tag);
+      }
+      input.value = tags.join(', ');
+    }
+
+    function renderCheck(data) {
+      const result = data.result || {};
+      const duplicate = result.duplicate || {};
+      const titles = result.titles || [];
+      const tags = result.tags || [];
+      const level = duplicate.level || 'none';
+      const failed = (data.tools_failed || [])
+        .map((item) => `${item.tool}(${item.code})`)
+        .join(', ');
+
+      const parts = [
+        `<h3>중복 점검: ${esc(LEVEL_LABEL[level] || level)}</h3>`,
+        `<p class="meta">max_score ${Number(duplicate.max_score || 0).toFixed(4)}</p>`,
+        renderCandidates(duplicate.candidates || []),
+        '<h3>제목 후보</h3>',
+        titles.length
+          ? `<div class="row">${titles.map((title) => `
+              <button type="button" class="secondary" data-title="${esc(title)}">${esc(title)}</button>`).join('')}</div>`
+          : '<p class="empty">제목 후보가 없습니다.</p>',
+        '<h3>태그 후보</h3>',
+        tags.length
+          ? `<div class="row">${tags.map((tag) => `
+              <button type="button" class="secondary" data-tag="${esc(tag)}">#${esc(tag)}</button>`).join('')}</div>`
+          : '<p class="empty">태그 후보가 없습니다.</p>',
+      ];
+
+      if (failed) {
+        parts.push(`<p class="empty">일부 점검 실패: ${esc(failed)}</p>`);
+      }
+      if (data.status && data.status !== 'answer') {
+        parts.push(`<p class="empty">일부 결과만 표시합니다 (status: ${esc(data.status)}).</p>`);
+      }
+      if (data.trace_id) {
+        parts.push(`<p class="meta">trace ${esc(data.trace_id)}</p>`);
+      }
+
+      const resultEl = document.getElementById('check-result');
+      resultEl.innerHTML = parts.join('');
+      resultEl.querySelectorAll('[data-title]').forEach((button) => {
+        button.onclick = () => {
+          const titleInput = document.getElementById('title');
+          titleInput.value = button.dataset.title;
+          titleInput.focus();
+        };
+      });
+      resultEl.querySelectorAll('[data-tag]').forEach((button) => {
+        button.onclick = () => appendTag(button.dataset.tag);
+      });
+    }
+
+    async function check() {
+      if (checkInFlight) return;
+
+      const title = document.getElementById('title').value.trim();
+      const body = document.getElementById('body').value.trim();
+      const resultEl = document.getElementById('check-result');
+      if (!title || !body) {
+        resultEl.innerHTML = '<p class="empty">제목과 본문을 먼저 입력해 주세요.</p>';
+        return;
+      }
+
+      const button = document.getElementById('check');
+      checkInFlight = true;
+      button.disabled = true;
+      resultEl.innerHTML = '<p class="empty">점검 중…</p>';
+
+      try {
+        const res = await fetch('/api/agent/run', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            intent: 'writing_check',
+            draft: { title, body },
+          }),
+        });
+        const data = await res.json().catch(() => ({}));
+
+        if (!res.ok) {
+          resultEl.innerHTML = `<p class="empty">${esc(errorText(data))}</p>`;
+          return;
+        }
+        renderCheck(data);
+      } catch (err) {
+        resultEl.innerHTML = '<p class="empty">AI 점검에 실패했습니다.</p>';
+      } finally {
+        checkInFlight = false;
+        button.disabled = false;
+      }
+    }
+
+    document.getElementById('check').onclick = check;
 
     document.getElementById('form').onsubmit = async (e) => {
       e.preventDefault();
+      if (saveInFlight) return;
+
       const title = document.getElementById('title').value.trim();
       const body = document.getElementById('body').value.trim();
       const author = document.getElementById('author').value.trim() || 'anonymous';
       const tags = document.getElementById('tags').value
         .split(',')
-        .map((t) => t.trim())
+        .map((tag) => tag.trim())
         .filter(Boolean);
 
-      const res = await fetch('/api/posts', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ title, body, author, tags }),
-      });
+      const button = document.getElementById('save');
+      saveInFlight = true;
+      button.disabled = true;
 
-      if (!res.ok) {
-        const data = await res.json().catch(() => ({}));
-        alert(data.error || '저장에 실패했습니다.');
-        return;
+      try {
+        const res = await fetch('/api/posts', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ title, body, author, tags }),
+        });
+
+        if (!res.ok) {
+          const data = await res.json().catch(() => ({}));
+          alert(data.error || '저장에 실패했습니다.');
+          return;
+        }
+        const post = await res.json();
+        location.href = '/post.html?id=' + post.id;
+      } catch (err) {
+        alert('저장에 실패했습니다.');
+      } finally {
+        saveInFlight = false;
+        button.disabled = false;
       }
-      const post = await res.json();
-      location.href = '/post.html?id=' + post.id;
     };
   </script>
 </body>

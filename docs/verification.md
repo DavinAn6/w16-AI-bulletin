@@ -473,6 +473,22 @@
   - 회귀 테스트 2개 추가
 - 전체 **313개 통과**, 문서 **170개 OK**
 
+### Day 5 구현 5: write 화면 AI 점검 연결 (2026-12-14)
+
+- `write.html` "AI로 점검" → `POST /api/agent/run` `{intent:"writing_check", draft}`
+- 점검 중 `checkInFlight` guard + 버튼 비활성화, 저장 중 `saveInFlight` guard
+- 결과 렌더
+  - duplicate level/max_score/candidates → 글 링크
+  - titles 버튼 → `#title` 반영
+  - tags 버튼 → `#tags` append, 중복 제거
+  - tools_failed/status/trace 표시
+- 저장은 기존 `POST /api/posts`가 담당. AI 점검은 저장하지 않음
+- 프론트 테스트 2개 추가, 정적 페이지 common.js 검사에 write.html 포함
+- browser smoke: 실제 점검 → 중복 없음, 후보 3, 제목 2, 태그 3 표시
+  - 제목 후보 클릭 → `#title` 반영
+  - `#kubernetes` 태그 클릭 → `#tags`에 반영
+- 전체 **315개 통과**, 문서 **170개 OK**
+
 ### AI 태그 파생 데이터 (2026-12-12)
 
 - `posts.tags`는 작성자 표시용으로 그대로 유지

@@ -87,7 +87,7 @@ scripts/backfill_ai_tags.py  AI 태그 재생성
 seed/generate.py       LLM으로 seed 생성
 seed/load.py           날짜 shift + 적재
 static/                목록·상세·작성·도우미 (common.js 공용)
-tests/                 313개
+tests/                 315개
 docs/                  설계 · 함수 흐름 · 아키텍처 · ADR · 검증 · 백로그
 ```
 
@@ -230,6 +230,7 @@ post_ai_tags(post_id, tag, model, created_at)
   - 구현: `agent/context.limit_tool_result()` + `apply_budget()`. global 초과 시 오래된 tool 결과를 post_ids/summary stub으로 교체
 - 실패 답변: `answer`/`partial`/`insufficient`/`error` status, related만 있으면 partial ([ADR-0035](adr/0035-day5-failure-answer.md))
 - write AI 점검: `/api/agent/run` + `intent=writing_check`, workflow가 duplicate/title/tags 실행 ([ADR-0036](adr/0036-day5-write-check.md))
+  - 구현: `write.html` "AI로 점검" → API 1회, 중복 후보·제목·태그 버튼 렌더. 저장은 `POST /api/posts` 분리
 - 응답: 공통 envelope + route별 `result`, `status`/`trace_id`/`tools_used`/`tools_failed` ([ADR-0037](adr/0037-day5-agent-response.md))
 - 모델 라우팅: 현재 `default`/`None` policy, multi-model router/step policy seam 유지
   - 구현: `llm.chat`/`llm.chat_tools`가 `model="default"`를 `config.LLM_MODEL`로 해석한다

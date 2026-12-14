@@ -23,7 +23,7 @@
 - [x] writing_check workflow + `/api/agent/run` 501 제거
 - [x] Agent 루프: run-level `CallLedger`, global context 예산, 실행 로그
 - [x] Agent run 로그 API (`GET /api/agent/runs`)
-- [ ] write 화면 "AI로 점검" 연결
+- [x] write 화면 "AI로 점검" 연결
 - [ ] "이번 주 RAG 관련 글" 질문에서 `search_posts(days=7, tag=rag)` 선택 유도
 - [ ] 최종 답변에 사용한 tool 목록 표시
 - [ ] 제목 없는 글 요약: `search_posts` 후보 → `needs_choice` → 사용자 선택 → `summarize_thread`

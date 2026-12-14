@@ -26,7 +26,7 @@
 | Embedding | `bge-m3` (1024차원) |
 | 검색 | Dense (코사인) |
 | Tool | in-process registry + MCP adapter (7개) |
-| Test | pytest (313개) |
+| Test | pytest (315개) |
 
 ## 실행
 
@@ -61,7 +61,7 @@ ollama pull bge-m3
 ## 테스트
 
 ```bash
-.venv/bin/pytest -q     # 313 passed
+.venv/bin/pytest -q     # 315 passed
 ```
 
 테스트마다 임시 SQLite 파일을 쓰고 끝나면 사라진다. 실제 `board.db`는 바뀌지 않는다.
@@ -127,7 +127,7 @@ ai-board-helper/
 │   ├── load.py            날짜 shift + DB 적재
 │   └── posts.json         seed 54개 (검수 완료)
 ├── static/                목록·상세·작성·도우미 (common.js 공용)
-├── tests/                 313개
+├── tests/                 315개
 └── docs/                  설계 · 함수 흐름 · 아키텍처 · ADR · 검증 · 백로그
 ```
 
@@ -312,6 +312,7 @@ curl -X POST http://localhost:5001/api/agent/run \
 
 - `intent=writing_check` + `draft`: `detect_duplicate` → `suggest_title` → `suggest_tags` 고정 workflow
 - `intent=auto`: native function calling으로 tool 선택. `MAX_STEPS=8`, route별 `max_steps`
+- write 화면 "AI로 점검": 중복 후보·제목·태그를 한 번에 표시하고, 저장은 기존 `POST /api/posts`가 담당
 - 반복: run-level `CallLedger`가 `(tool, canonical args)`를 비교. 성공 반복은 skip/finalize, 오류는 1회 재시도
 - context: tool 결과 8000자 + messages 전체 24000자. 초과 시 오래된 tool 결과를 `post_ids`/`summary` stub으로 교체
 - 로그: tool 로그와 run 로그가 `trace_id`/`step`으로 연결
@@ -449,11 +450,12 @@ source fail: 0 | refusal fail: 0 | must_not fail: 0
 
 ## 검증 요약
 
-- 테스트 **313개** 통과
+- 테스트 **315개** 통과
 - Tool 7개: 스키마 검증·구조화 에러·호출 로그·schema contract 테스트 78개
 - Agent: native function calling selector, intent 기반 `RequestRouter`, `writing_check` 3-tool workflow, 공통 envelope
 - Agent 안전장치: run-level `CallLedger`(성공 반복 skip, 오류 1회 재시도), tool별 8000자 + global 24000자 context 예산
 - Agent run 로그: `logs/agent_runs.jsonl` + 메모리 100개, `GET /api/agent/runs`, 원문 없이 step 요약
+- write AI 점검: 중복 후보·제목 후보·태그 후보 렌더, 후보 클릭 반영, 점검/저장 중복 요청 차단
 - AI 태그 6개: 생성·저장·표시 분리·AI 태그 필터·실패 허용
 - `search_posts`: `tag` 필터 (`#OS` → `os`), `days=7` 기간 필터, `include_ai_tags`
 - `weekly_report`: 최근 7일 글·댓글 수 + 상위 태그

@@ -108,7 +108,7 @@ def test_static_pages_render(client):
     ]:
         assert client.get(f"/{page}").status_code == 200, page
 
-    for page in ["", "post.html", "assistant.html"]:
+    for page in ["", "post.html", "assistant.html", "write.html"]:
         html = client.get(f"/{page}").get_data(as_text=True)
         assert "/common.js" in html, page
 
@@ -128,3 +128,26 @@ def test_assistant_page_guards_duplicate_requests(client):
     assert "if (inFlight) return;" in html
     assert "!e.isComposing" in html
     assert "inFlight = false;" in html
+
+
+def test_write_page_connects_agent_writing_check(client):
+    html = client.get("/write.html").get_data(as_text=True)
+
+    assert "/api/agent/run" in html
+    assert "writing_check" in html
+    assert "draft" in html
+    assert "duplicate" in html
+    assert "titles" in html
+    assert "tags" in html
+    assert "Day 5에 연결됩니다" not in html
+    assert "/api/posts" in html
+
+
+def test_write_page_guards_duplicate_check_requests(client):
+    html = client.get("/write.html").get_data(as_text=True)
+
+    assert "let checkInFlight = false;" in html
+    assert "if (checkInFlight) return;" in html
+    assert "checkInFlight = false;" in html
+    assert "data-title" in html
+    assert "data-tag" in html

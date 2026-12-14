@@ -134,6 +134,23 @@ app.api_create_post()
      AI 태그 실패 시: 로그만 남기고 201 유지
 ```
 
+### 글쓰기 화면 AI 점검 (Day 5)
+
+```text
+write.html #check
+├─ 제목/본문 확인
+├─ fetch POST /api/agent/run {intent:"writing_check", draft}
+├─ renderCheck()
+│  ├─ duplicate.level/max_score + candidates → 글 링크
+│  ├─ titles 버튼 → #title에 반영
+│  ├─ tags 버튼 → #tags에 append (중복 제거)
+│  └─ tools_failed/status/trace 표시
+└─ 저장은 별도 form submit → POST /api/posts
+```
+
+- 점검 중 `checkInFlight`로 중복 요청 차단 + 버튼 비활성화
+- 저장 중 `saveInFlight`로 중복 제출 차단
+
 ### 댓글 작성 `POST /api/posts/<id>/comments`
 
 ```text
