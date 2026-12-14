@@ -10,7 +10,7 @@ from mcp.types import Tool, CallToolResult, TextContent, ToolAnnotations
 from app.db import connect_database
 from app.llm import AIService
 from app.mcp.schemas import DESCRIPTIONS, INPUTS, output_schema
-from app.mcp.tools import ToolService
+from app.mcp.tools import TOOLS, ToolService
 
 
 def create_server(service):
@@ -18,11 +18,11 @@ def create_server(service):
 
     @server.list_tools()
     async def list_tools():
-        return [Tool(name=name, description=DESCRIPTIONS[name], inputSchema=definition,
+        return [Tool(name=name, description=DESCRIPTIONS[name], inputSchema=INPUTS[name],
                      outputSchema=output_schema(name),
-                     annotations=ToolAnnotations(readOnlyHint=name != 'summarize_thread',
+                     annotations=ToolAnnotations(readOnlyHint=tool.read_only,
                                                  destructiveHint=False))
-                for name, definition in INPUTS.items()]
+                for name, tool in TOOLS.items()]
 
     @server.call_tool(validate_input=False)
     async def call_tool(name, arguments):

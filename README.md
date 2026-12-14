@@ -51,7 +51,7 @@ MONGODB_DB=living_qa
 | `app/indexing.py` | 문서 분할, embedding 색인 생성, 활성 버전 전환과 실패 복구 |
 | `app/validators.py` | 게시글 작성·조건 검색·태그 추천에 공통으로 쓰는 태그 검증과 중복 제거 |
 | `app/board_tools.py` | 조건 검색, 유사 게시글 기반 태그 추천 |
-| `app/mcp/tools.py` | 도구 실행 순서 관리와 게시판 서비스 호출 |
+| `app/mcp/tools.py` | 서버 목록과 실행에 공통으로 쓰는 도구 등록표(`TOOLS`), 입력 정규화 함수·실행 함수 연결, AI 제공 함수 전달과 읽기 전용 여부 설정 |
 | `app/mcp/schemas.py` | 도구 설명과 입출력 JSON 스키마 |
 | `app/mcp/validation.py` | 입력 검증·정규화와 출력 검증 |
 | `app/mcp/errors.py` | 예외를 MCP 오류 응답으로 변환 |

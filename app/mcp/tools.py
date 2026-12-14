@@ -1,10 +1,30 @@
 """MCP 도구 호출 순서와 게시판 서비스 연결."""
 import time
+from collections.abc import Callable
+from dataclasses import dataclass
 
 from app import board_service, board_tools, posts
+from app.errors import ValidationError
+from app.mcp import validation
 from app.mcp.call_log import log_call
 from app.mcp.errors import error_response
-from app.mcp.validation import validate, validate_output
+
+
+@dataclass(frozen=True)
+class ToolSpec:
+    normalize: Callable[..., dict]
+    handler: Callable[..., dict]
+    needs_ai: bool = False
+    read_only: bool = True
+
+
+TOOLS = {
+    'search_posts': ToolSpec(board_tools.validate_search, board_tools.search_posts),
+    'get_post': ToolSpec(validation.post_id_args, posts.get_post),
+    'suggest_tags': ToolSpec(validation.tag_args, board_tools.suggest_tags, needs_ai=True),
+    'summarize_thread': ToolSpec(validation.post_id_args, board_service.summarize_thread,
+                                 needs_ai=True, read_only=False),
+}
 
 
 class ToolService:
@@ -15,22 +35,17 @@ class ToolService:
     def call(self, name, arguments):
         started = time.perf_counter()
         validated = None
+        tool = TOOLS.get(name)
         try:
-            validated = validate(name, arguments)
-            data = self._execute(name, validated)
-            validate_output(name, data)
+            if tool is None:
+                raise ValidationError('등록되지 않은 도구입니다.')
+            validation.validate_input(name, arguments)
+            validated = tool.normalize(**arguments)
+            dependencies = {'ai_provider': self.ai_provider} if tool.needs_ai else {}
+            data = tool.handler(self.database_provider(), **validated, **dependencies)
+            validation.validate_output(name, data)
             result = {'ok': True, 'data': data}
         except Exception as error:
             result = error_response(error)
-        log_call(name, validated, result, time.perf_counter() - started)
+        log_call(name if tool else 'unknown', validated, result, time.perf_counter() - started)
         return result
-
-    def _execute(self, name, validated):
-        db = self.database_provider()
-        if name == 'search_posts':
-            return board_tools.search_posts(db, **validated)
-        if name == 'get_post':
-            return posts.get_post(db, **validated)
-        if name == 'suggest_tags':
-            return board_tools.suggest_tags(db, ai_provider=self.ai_provider, **validated)
-        return board_service.summarize_thread(db, validated['post_id'], self.ai_provider)
