@@ -1,6 +1,6 @@
 # Day 5 Agent 설계 메모 (검토용)
 
-- 상태: 초안 · 구현 전
+- 상태: 설계 확정 · 구현 전
 - 목표: 게시판 tool을 사용하는 Agent 루프 + 통합 시나리오
 - 원칙: **LLM이 판단하고, Agent loop가 실행·제한한다.** tool/API/MCP는 이미 있는 registry를 재사용한다.
 
@@ -116,7 +116,18 @@
 - 목록/필터 질문: "이번 주 RAG 관련 글 있어?" → `search_posts(days=7, tag="rag")` → 글 목록
 - 실제 Ollama/Gemini는 eval 스크립트로 분리
 
-## 8. 검토 순서
+## 8. 응답 계약
+
+**결정**: [ADR-0037](../adr/0037-day5-agent-response.md)
+
+- 공통 envelope: `trace_id`, `status`, `route`, `workflow`, `tools_used`, `tools_failed`, `stop_reason`, `can_continue`, `steps`, `elapsed_ms`, `error`
+- `result`: route별 payload
+  - general: `answer`, `sources`, `related`, `cases`, `max_score`
+  - writing_check: `duplicate`, `titles`, `tags`
+- HTTP: semantic status 200, 요청 오류 400, 인프라 오류 502/500
+- 원문 예외/스택은 응답에 넣지 않는다.
+
+## 9. 검토 순서 (완료)
 
 1. 요청 유형 분류
 2. tool 선택 방식

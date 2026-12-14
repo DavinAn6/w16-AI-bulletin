@@ -401,6 +401,15 @@
 - [ADR-0036](adr/0036-day5-write-check.md)
 - 테스트 변경 없음, 전체 **254개 통과**, 문서 **153개 OK**
 
+### Day 5 설계 8번: 응답 계약 (2026-12-14)
+
+- 공통 envelope: trace_id, status, route, workflow, tools_used, tools_failed, stop_reason, can_continue, steps, elapsed_ms, error
+- result: general(answer/sources/related/cases/max_score), writing_check(duplicate/titles/tags)
+- HTTP: semantic status 200, 요청 오류 400, 인프라 오류 502/500
+- 원문 예외/스택 미노출
+- [ADR-0037](adr/0037-day5-agent-response.md)
+- Day 5 설계 8/8 완료. 테스트 변경 없음, 전체 **254개 통과**, 문서 **153개 OK**
+
 ### AI 태그 파생 데이터 (2026-12-12)
 
 - `posts.tags`는 작성자 표시용으로 그대로 유지

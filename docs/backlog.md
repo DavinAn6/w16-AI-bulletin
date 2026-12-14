@@ -16,6 +16,7 @@
 - [x] Agent 로그/context 설계: JSONL run 로그 + global 24000자 ([ADR-0034](adr/0034-day5-agent-log-context.md))
 - [x] Agent 실패 답변 설계: status 기반 best-effort ([ADR-0035](adr/0035-day5-failure-answer.md))
 - [x] write AI 점검 설계: `/api/agent/run` intent=writing_check ([ADR-0036](adr/0036-day5-write-check.md))
+- [x] Agent 응답 계약 설계: 공통 envelope + route별 result ([ADR-0037](adr/0037-day5-agent-response.md))
 - [ ] Agent 요청 유형 분류 구현
 - [ ] Agent 루프: `MAX_STEPS`, 같은 (tool, args) 반복 감지, 실행 로그
 - [ ] 최종 답변에 사용한 tool 목록 표시
