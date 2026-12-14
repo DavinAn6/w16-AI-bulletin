@@ -410,6 +410,19 @@
 - [ADR-0037](adr/0037-day5-agent-response.md)
 - Day 5 설계 8/8 완료. 테스트 변경 없음, 전체 **254개 통과**, 문서 **153개 OK**
 
+### Day 5 구현 1: Agent loop skeleton (2026-12-14)
+
+- `agent/types.py`: RouteDecision, ToolCall, Selection
+- `agent/router.py`: DefaultRouter (agent/default/max_steps)
+- `agent/loop.py`: selector→executor→messages, finalize on max_steps
+- fake selector/executor로 5개 테스트
+  - tool 없는 final
+  - tool 실행 후 final
+  - max_steps finalize
+  - tool 실패 partial
+  - finalize에서 tool call 무시
+- 전체 **259개 통과**, 문서 **153개 OK**
+
 ### AI 태그 파생 데이터 (2026-12-12)
 
 - `posts.tags`는 작성자 표시용으로 그대로 유지

@@ -42,6 +42,9 @@
 | `tools/handlers.py` | search/get/duplicate/title/tags/weekly/summary 구현 |
 | `tools/errors.py` | `ToolError` |
 | `agent/context.py` | Agent tool 결과 길이 제한(trim) |
+| `agent/types.py` | RouteDecision/ToolCall/Selection dataclass |
+| `agent/router.py` | DefaultRouter (현재 default route) |
+| `agent/loop.py` | Agent loop skeleton (selector/executor) |
 | `tools/__init__.py` | tool 패키지 표시 |
 | `scripts/eval_retrieval.py` | 검색 평가 CLI(tune/held-out) |
 | `scripts/eval_duplicate.py` | duplicate 평가 CLI |
@@ -430,6 +433,16 @@ python scripts/check_docs.py
 | `eval_duplicate._print_hits(rows)` | rows | — | expected hit/miss |
 | `eval_duplicate._print_sweep(rows)` | rows | — | threshold 표 |
 | `eval_duplicate.main()` | — | — | CLI |
+
+### `agent/` (Day 5 구현 중)
+
+| 구성 | 역할 | 비고 |
+|---|---|---|
+| `agent.types.RouteDecision` | route/workflow/model/max_steps 결정 | default는 agent/default/5 |
+| `agent.types.ToolCall` | tool 이름·args·call id | — |
+| `agent.types.Selection` | 다음 tool calls 또는 final | assistant_message 포함 가능 |
+| `agent.router.DefaultRouter` | 요청당 1회 default route | workflow/model router는 이후 |
+| `agent.loop.AgentLoop` | selector→executor→messages 반복 | max_steps, finalize, tools_used/failed |
 
 ### `autotag.py`
 
