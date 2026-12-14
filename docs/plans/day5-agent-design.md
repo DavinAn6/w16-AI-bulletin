@@ -39,13 +39,11 @@
 
 ## 2. Tool 선택 방식
 
-- v1은 LLM function calling에 tool 7개 schema를 제공한다.
-- `search_posts`와 `detect_duplicate`는 설명으로 용도를 배타적으로 안내한다.
-- 8B가 tool을 잘못 고르는 경우가 있으므로, 오류를 messages에 넣고 재시도한다.
+**결정**: native function calling으로 tool 7개 전체를 LLM에 보인다. `tool_hint`는 soft constraint로만 쓴다. tool prefilter/embedding router는 두지 않는다. provider가 tool calling을 지원하는지는 구현 전에 실제 호출로 확인한다. ([ADR-0031](../adr/0031-day5-default-model-seam.md))
 
-**열린 결정**: tool 선택 전에 규칙/임베딩 기반 후보 축소를 둘지.
+**model 표기**: `model="default"`는 설정된 chat model, `model=None`은 LLM 없이 코드가 deterministic tool 실행.
 
-**향후 router seam**: 지금은 단일 모델·tool 7개라 별도 classifier/router를 두지 않는다. 나중에 모델 라우팅 표/eval이 생기면 `RouteDecision {intent, tool_hint, model, reason}` 경계에 classifier/router를 끼울 수 있게 한다. classifier를 지금 추가하지 않는다.
+**향후 router seam**: `RouteDecision {route, workflow, initial_model, step_policy, tool_hint, reason}` 경계를 둔다. 현재는 `DefaultRouter`가 default/None만 반환한다. 나중에 `ModelRouter`/`StepPolicy`가 small/medium/large를 채워도 loop/selector는 그대로 쓴다. **모델 라우팅 router와 tool selector는 별개**다.
 
 ## 3. 루프와 종료
 

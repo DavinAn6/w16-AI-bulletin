@@ -10,6 +10,7 @@
 - [x] Tool 입력 검증, 구조화된 에러 응답, 호출 로그
 - [x] Day 5 설계 메모 초안 (`docs/plans/day5-agent-design.md`)
 - [x] Agent 요청 유형 분류 설계: UI/API intent + LLM tool 선택 ([ADR-0030](adr/0030-day5-request-intent.md))
+- [x] Agent tool 선택/모델 seam 설계: native function calling + default/None policy ([ADR-0031](adr/0031-day5-default-model-seam.md))
 - [ ] Agent 요청 유형 분류 구현
 - [ ] Agent 루프: `MAX_STEPS`, 같은 (tool, args) 반복 감지, 실행 로그
 - [ ] 최종 답변에 사용한 tool 목록 표시
@@ -34,6 +35,7 @@
 | 프롬프트 캐싱 | 반복되는 긴 system/tool 정의 | 지금은 이득이 작다 | — |
 | 모델 라우팅 표 | eval 결과 | 비교 근거 없이 정하면 추측 | — |
 | Intent classifier/router | 모델 라우팅 표가 생기면 | 지금은 단일 모델·tool 7개, 추가 LLM 호출 이득 작음 | [Day 5 설계 메모](plans/day5-agent-design.md) |
+| Multi-model StepPolicy | 모델 2개 이상 + eval 표 | 현재 default/None policy만 구현 | [ADR-0031](adr/0031-day5-default-model-seam.md) |
 | 리랭커 | top-3 오탐이 늘거나 hit@3 하락 | 현재 hit@3 11/11, 오탐 1건 | [ADR-0012](adr/0012-dense-only-ranking.md) |
 | alias map | 한영 표기 차이로 검색 miss가 반복 | 사전 coverage·동음이의어·구 한계 | [ADR-0025](adr/0025-tag-normalization-alias.md) |
 | eval 50문항+ | 임계값 과적합 우려 | 현재 42문항 (tune 23 + held-out 19) | [ADR-0008](adr/0008-rag-answer-policy.md) |

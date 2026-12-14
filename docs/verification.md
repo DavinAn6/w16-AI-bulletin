@@ -324,6 +324,17 @@
 - [ADR-0030](adr/0030-day5-request-intent.md)
 - 테스트 변경 없음, 전체 **253개 통과**, 문서 **153개 OK**
 
+### Day 5 설계 2번: tool 선택/모델 seam (2026-12-14)
+
+- native function calling, tool 7개 전체, tool prefilter 없음
+- `tool_hint`는 soft constraint
+- `RouteDecision {route, workflow, initial_model, step_policy, tool_hint, reason}`
+- `model="default"` = 설정된 chat model, `model=None` = LLM 없이 deterministic 실행
+- 현재 `DefaultRouter`/`StepPolicy`는 default/None만 반환
+- multi-model router/step policy는 나중에 같은 seam에 추가
+- [ADR-0031](adr/0031-day5-default-model-seam.md)
+- 테스트 변경 없음, 전체 **253개 통과**, 문서 **153개 OK**
+
 ### AI 태그 파생 데이터 (2026-12-12)
 
 - `posts.tags`는 작성자 표시용으로 그대로 유지

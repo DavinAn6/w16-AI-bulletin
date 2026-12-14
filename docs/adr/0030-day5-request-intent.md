@@ -14,6 +14,10 @@
 ## Decision
 
 - 지금은 별도 classifier/router를 두지 않는다.
+- 이 결정은 **모델 라우팅용 classifier/router를 없앤다**는 뜻이 아니다. 지금은 모델이 하나라 라우팅 대상이 없을 뿐이다.
+- 모델 라우팅과 tool 선택은 다른 층이다.
+  - 모델 라우팅: 어떤 모델이 답할지
+  - tool 선택: 선택된 모델이 어떤 tool을 쓸지
 - UI/API는 선택적으로 `intent`를 보낸다.
   - `auto`, `writing_check`, `post_summary`, `weekly_report`, `question`
 - 자유 채팅은 `intent="auto"`로 두고 LLM이 tool을 선택한다.
@@ -34,4 +38,6 @@
 - 요청 유형 자동 분류 정확도는 LLM tool 선택과 UI intent에 의존한다.
 - `auto` 요청의 유형은 사후 기록이므로, 유형별 평가는 tool 호출 로그와 함께 봐야 한다.
 - classifier/router를 추가할 때 Agent loop를 바꾸지 않아도 되는 seam을 남긴다.
+- 모델이 여러 개가 되면 **모델 라우팅 classifier/router는 별도로 필요**하다. 선택된 모델이 tool을 고르는 구조라면 tool selector도 그대로 필요하다.
+- classifier가 tool/workflow까지 정하면 LLM selector는 필요 없어질 수 있지만, 그건 Agent가 아니라 고정 pipeline에 가깝다.
 - 날짜/리포트/초안 단어 목록은 만들지 않는다.
