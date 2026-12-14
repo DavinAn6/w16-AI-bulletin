@@ -49,6 +49,7 @@ MONGODB_DB=living_qa
 | `app/rag.py` | 검색·context 구성, RAG 지침과 출처 스키마, 답변 검증, LangChain 체인 |
 | `app/llm.py` | 모델 클라이언트, 범용 텍스트·구조화 응답·embedding 호출, 외부 API 오류 처리 |
 | `app/indexing.py` | 문서 분할, embedding 색인 생성, 활성 버전 전환과 실패 복구 |
+| `app/validators.py` | 게시글 작성·조건 검색·태그 추천에 공통으로 쓰는 태그 검증과 중복 제거 |
 | `app/board_tools.py` | 조건 검색, 유사 게시글 기반 태그 추천 |
 | `app/mcp/tools.py` | 도구 실행 순서 관리와 게시판 서비스 호출 |
 | `app/mcp/schemas.py` | 도구 설명과 입출력 JSON 스키마 |

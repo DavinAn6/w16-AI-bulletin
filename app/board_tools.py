@@ -5,10 +5,7 @@ from datetime import datetime, timezone
 
 from app import posts, rag
 from app.errors import ValidationError
-
-
-def clean_tags(tags):
-    return posts.post_fields({'title': '검증', 'body': '검증', 'author': '검증', 'tags': tags})['tags']
+from app.validators import clean_tags
 
 
 def parse_date(value):

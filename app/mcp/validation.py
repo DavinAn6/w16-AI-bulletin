@@ -3,6 +3,7 @@ from jsonschema import Draft202012Validator
 from app import board_tools, posts
 from app.errors import ValidationError
 from app.mcp.schemas import DATA, INPUTS
+from app.validators import clean_tags
 
 
 def validate(name, arguments):
@@ -18,7 +19,7 @@ def validate(name, arguments):
     if name == 'suggest_tags':
         args['title'] = posts.text_field(args, 'title', 200)
         args['body'] = posts.text_field(args, 'body', 20000)
-        args['existing_tags'] = board_tools.clean_tags(args.get('existing_tags', []))
+        args['existing_tags'] = clean_tags(args.get('existing_tags', []))
     return args
 
 

@@ -2,6 +2,7 @@ from datetime import datetime, timezone
 
 from bson import ObjectId
 from app.errors import ValidationError, PostNotFoundError
+from app.validators import clean_tags
 
 
 def text_field(data, name, max_length):
@@ -15,16 +16,7 @@ def post_fields(data):
     title = text_field(data, 'title', 200)
     body = text_field(data, 'body', 20000)
     author = text_field(data, 'author', 80)
-    tags = data.get('tags', [])
-    if not isinstance(tags, list) or len(tags) > 10:
-        raise ValidationError('tags: 태그를 최대 10개의 문자열 배열로 입력해 주세요.')
-    cleaned = []
-    for tag in tags:
-        if not isinstance(tag, str) or not tag.strip() or len(tag.strip()) > 30:
-            raise ValidationError('tags: 각 태그는 1~30자의 문자열이어야 합니다.')
-        if tag.strip() not in cleaned:
-            cleaned.append(tag.strip())
-    return dict(title=title, body=body, author=author, tags=cleaned)
+    return dict(title=title, body=body, author=author, tags=clean_tags(data.get('tags', [])))
 
 
 def object_id(post_id):
