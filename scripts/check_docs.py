@@ -38,6 +38,7 @@ MODULES = {
     "mcp": "tools/mcp.py",
     "audit": "tools/audit.py",
     "context": "agent/context.py",
+    "workflows": "agent/workflows.py",
     "autotag": "autotag.py",
     "backfill_ai_tags": "scripts/backfill_ai_tags.py",
     "eval_retrieval": "scripts/eval_retrieval.py",

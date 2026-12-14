@@ -65,10 +65,11 @@ rag/answer_eval.py     답변 eval 결정적 검사
 rag/eval.py            임계값 스윕
 rag/index.py           재인덱싱 CLI
 agent/context.py       tool 결과 길이 제한
-agent/loop.py          Agent loop skeleton
-agent/router.py        default route
+agent/loop.py          Agent loop (selector/executor/workflow)
+agent/router.py        intent → workflow/agent route
 agent/selector.py      native function calling selector
 agent/types.py         shared dataclasses
+agent/workflows.py     writing_check workflow
 tools/definitions.py   tool 스키마·handler 연결 (SEARCH/WRITING/REPORT)
 tools/registry.py      tool 검증·실행·로그
 tools/mcp.py           MCP JSON-RPC adapter
@@ -84,7 +85,7 @@ scripts/backfill_ai_tags.py  AI 태그 재생성
 seed/generate.py       LLM으로 seed 생성
 seed/load.py           날짜 shift + 적재
 static/                목록·상세·작성·도우미 (common.js 공용)
-tests/                 267개
+tests/                 283개
 docs/                  설계 · 함수 흐름 · 아키텍처 · ADR · 검증 · 백로그
 ```
 
@@ -119,7 +120,7 @@ post_ai_tags(post_id, tag, model, created_at)
 | POST | `/api/tools/<name>` | tool 실행 | 완료 |
 | GET | `/api/tools/logs` | 최근 호출 로그 (`trace_id` 필터) | 완료 |
 | POST | `/mcp` | MCP JSON-RPC (`tools/list`·`tools/call`) | 완료 |
-| POST | `/api/agent/run` | Agent 실행 | Day 5 |
+| POST | `/api/agent/run` | Agent 실행 (`writing_check`) | Day 5 구현 중 |
 
 `/api/rag/ask` 응답:
 
@@ -140,7 +141,7 @@ post_ai_tags(post_id, tag, model, created_at)
 - 화면은 `sources`를 **답변 근거**, `sources`를 뺀 `related`를 **참고 게시글**로 나눠 보여준다
 - `cases`: direct가 아닌 관련 사례
 
-오류: 400(입력), 404(없는 글·tool), 500(tool 실행), 502(LLM 응답 형식), 501(미구현 Agent).
+오류: 400(입력), 404(없는 글·tool), 500(tool 실행), 502(LLM 응답 형식·agent 실패), 501(미구현 workflow/route).
 
 ## 6. seed
 
@@ -210,9 +211,11 @@ post_ai_tags(post_id, tag, model, created_at)
 - 기존 글은 `scripts/backfill_ai_tags.py`로 재생성한다.
 - AI 태그 생성 실패는 글 저장을 막지 않는다.
 
-### Agent (Day 5 설계 중)
+### Agent (Day 5 구현 중)
 
 - 검토용 설계 메모: [day5-agent-design.md](plans/day5-agent-design.md)
+- 구현: `RequestRouter`(intent→workflow/agent), `AgentLoop`, `LlmToolSelector`, `writing_check` workflow, `/api/agent/run`
+- `writing_check`는 LLM loop 없이 고정 tool 3단계. 응답 `steps=3`은 LLM 호출이 아니라 tool 단계 수
 - 요청 유형: UI/API intent + LLM tool 선택, classifier/router는 보류 ([ADR-0030](adr/0030-day5-request-intent.md))
 - Tool 선택: native function calling + tool 7개, prefilter 없음 ([ADR-0031](adr/0031-day5-default-model-seam.md))
 - 루프: step=LLM 호출, 전역 `MAX_STEPS=8` + `RouteDecision.max_steps`, step당 tool 최대 3개, 마지막 turn은 tool 없이 finalize ([ADR-0032](adr/0032-day5-loop-end.md))
@@ -236,7 +239,7 @@ post_ai_tags(post_id, tag, model, created_at)
 | 2 | LLM 통로 + 인덱싱 | 완료 |
 | 3 | RAG 검색 + 답변 + 출처 | 완료 |
 | 4 | MCP Tool | 완료 |
-| 5 | Agent + 통합 시나리오 | 설계 중 |
+| 5 | Agent + 통합 시나리오 | 구현 중 |
 
 ## 10. 평가
 

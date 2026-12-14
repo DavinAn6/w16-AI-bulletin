@@ -38,6 +38,7 @@
 
 - write 화면은 모델/step policy를 모르고 intent/draft만 보낸다.
 - writing_check는 LLM tool 선택 없이 고정 workflow로 실행된다.
+- workflow는 LLM loop를 타지 않으므로 응답의 `steps=3`은 LLM 호출 수가 아니라 고정 tool 단계 수다. `RouteDecision.max_steps=3`은 ADR-0032 route 표와 맞춘 상한이다.
 - multi-model이 되면 router가 title/tags 단계에 small/medium을 지정할 수 있고, write 화면은 그대로다.
 - `/api/agent/run`이 아직 501이면 먼저 Agent workflow를 구현해야 한다.
 - 부분 실패 응답과 후보 UI가 필요하다.

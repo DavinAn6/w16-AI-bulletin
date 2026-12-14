@@ -19,6 +19,7 @@ class AgentLoop:
         tools,
         max_steps=8,
         max_tool_calls_per_step=3,
+        workflow_runner=None,
     ):
         self.router = router
         self.selector = selector
@@ -26,14 +27,20 @@ class AgentLoop:
         self.tools = tools
         self.max_steps = max_steps
         self.max_tool_calls_per_step = max_tool_calls_per_step
+        self.workflow_runner = workflow_runner
 
     def run(self, request, *, trace_id=None):
         started = time.perf_counter()
         trace_id = trace_id or uuid.uuid4().hex
         decision = self.router.route(request)
 
-        if decision.route != "agent" or decision.workflow:
-            raise NotImplementedError("workflow route is not implemented yet")
+        if decision.workflow:
+            if self.workflow_runner is None:
+                raise NotImplementedError("workflow runner is not configured")
+            return self.workflow_runner(decision, request, trace_id=trace_id)
+
+        if decision.route != "agent":
+            raise NotImplementedError(f"route is not implemented: {decision.route}")
 
         messages = [{"role": "user", "content": request.get("question", "")}]
         tools_used = []

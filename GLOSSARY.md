@@ -53,5 +53,14 @@ _Avoid_: 플러그인, 컨텍스트 전달
 **Agent** — 모델이 다음 단계를 정하고, 서버가 실행·기록하는 루프.
 _Avoid_: 봇, 자동화
 
+**Intent (의도)** — 요청이 어떤 기능을 원하는지 나타내는 구조 신호(`auto`, `writing_check` 등). 텍스트 분류기가 아니라 router 입력이다.
+_Avoid_: 의도 분류, 카테고리
+
+**Workflow** — LLM의 tool 선택 없이 정해진 tool 순서를 실행하는 Agent 경로.
+_Avoid_: 파이프라인, 체인
+
+**writing_check** — write 화면의 AI 점검 workflow. `detect_duplicate` → `suggest_title` → `suggest_tags`를 한 trace로 실행한다.
+_Avoid_: 글 검사, 첨삭
+
 **Source (출처)** — 답변이 근거로 사용한 Post 또는 Comment.
 _Avoid_: 참고자료, 레퍼런스

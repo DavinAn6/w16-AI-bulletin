@@ -43,9 +43,10 @@
 | `tools/errors.py` | `ToolError` |
 | `agent/context.py` | Agent tool 결과 길이 제한(trim) |
 | `agent/types.py` | RouteDecision/ToolCall/Selection dataclass |
-| `agent/router.py` | DefaultRouter (현재 default route) |
+| `agent/router.py` | RequestRouter(intent→workflow/agent) + DefaultRouter |
 | `agent/loop.py` | Agent loop skeleton (selector/executor) |
 | `agent/selector.py` | native function calling → Selection |
+| `agent/workflows.py` | writing_check workflow |
 | `tools/__init__.py` | tool 패키지 표시 |
 | `scripts/eval_retrieval.py` | 검색 평가 CLI(tune/held-out) |
 | `scripts/eval_duplicate.py` | duplicate 평가 CLI |
@@ -170,18 +171,32 @@ app.api_rag_ask()
      실패 시 502
 ```
 
-### Agent 실행 `POST /api/agent/run` (Day 5 예정)
+### Agent 실행 `POST /api/agent/run` (Day 5 구현 중)
 
 ```text
-app.api_agent_run()                 현재 501
-  (예정)
-  ├─ 요청 유형 분류
-  ├─ tools.registry.list_tools()    tool 목록
-  ├─ tools.registry.run()           tool 선택·검증·실행
-  ├─ 결과를 messages에 추가
-  ├─ MAX_STEPS까지 반복
-  └─ { answer, tools_used, sources }
+app.api_agent_run()
+├─ 입력 검증                        writing_check가 아니면 question 필수
+└─ app.run_agent(payload)
+   └─ agent.loop.AgentLoop.run()
+      ├─ router.RequestRouter.route()
+      │  ├─ intent=writing_check + draft → workflow, max_steps=3
+      │  └─ 그 외 → agent route (default model)
+      ├─ workflow route
+      │  └─ workflows.run_writing_check()
+      │     ├─ detect_duplicate(title, body)   임베딩/threshold, LLM 없음
+      │     ├─ suggest_title(body)             LLM
+      │     ├─ suggest_tags(title, body)       LLM/기존 태그 fallback
+      │     └─ { duplicate, titles, tags } 조립
+      │        status=answer/partial(tool 실패 일부)/error(전부 실패)
+      └─ agent route
+         ├─ selector.LlmToolSelector.select/finalize
+         ├─ tools.registry.run()         tool 검증·실행
+         └─ MAX_STEPS까지 반복, 마지막 호출은 tool 없이 finalize
+   ← 200 공통 envelope | 400 입력 오류 | 501 미구현 route | 502 agent 실패
 ```
+
+- workflow의 `steps=3`은 LLM 호출 수가 아니라 고정 tool 단계 수다. LLM loop를 타지 않는다.
+- 공통 envelope: `trace_id`, `status`, `route`, `workflow`, `result`, `tools_used`, `tools_failed`, `stop_reason`, `can_continue`, `steps`, `elapsed_ms`, `error`.
 
 ### Tool 목록 `GET /api/tools`
 
@@ -319,12 +334,13 @@ python scripts/check_docs.py
 | `app.api_get_post(post_id)` | 경로 | 200 글 / 404 | `repo.get_post` |
 | `app.api_create_post()` | JSON | 201 글 / 400 | `repo.create_post`, `indexer.submit` |
 | `app.api_add_comment(post_id)` | JSON | 201 댓글 / 400·404 | `repo.add_comment`, `indexer.submit` |
+| `app.run_agent(payload)` | JSON | Agent envelope | `AgentLoop.run` |
 | `app.api_list_tools()` | — | 200 tool 목록 | `registry.list_tools` |
 | `app.api_tool_logs()` | 쿼리(`trace_id`) | 200 호출 로그 | `registry.call_log(trace_id)` |
 | `app.api_run_tool(name)` | 경로·JSON | 200 / 400·404·500·502 | `registry.run` |
 | `app.mcp_endpoint()` | JSON-RPC | 200 / 204 / 400 | `mcp.handle`, `POST /mcp` |
 | `app.api_rag_ask()` | JSON | 200 답변 / 400·502 | `answer.answer_question` |
-| `app.api_agent_run()` | JSON | 501 (Day 5) | — |
+| `app.api_agent_run()` | JSON | 200 envelope / 400·501·502 | `run_agent` |
 | `app.main()` | — | 서버 실행 | `repo.init_db`, `app.run(5001)` |
 
 ### `repo.py`
@@ -446,6 +462,8 @@ python scripts/check_docs.py
 | `agent.types.Selection` | 다음 tool calls 또는 final | assistant_message 포함 가능 |
 | `agent.router.DefaultRouter` | 요청당 1회 default route | workflow/model router는 이후 |
 | `agent.loop.AgentLoop` | selector→executor→messages 반복 | max_steps, finalize, tools_used/failed |
+| `agent.router.RequestRouter` | intent/draft → workflow/agent | 텍스트 키워드 분류 없음 |
+| `workflows.run_writing_check(draft, executor, trace_id)` | draft | writing_check envelope | duplicate/title/tags |
 
 ### `autotag.py`
 

@@ -143,6 +143,43 @@ sequenceDiagram
   M-->>C: {content, structuredContent, isError}
 ```
 
+## Agent 실행 흐름 (Day 5 구현 중)
+
+```mermaid
+sequenceDiagram
+  participant U as 사용자/화면
+  participant F as Flask
+  participant R as RequestRouter
+  participant A as AgentLoop
+  participant W as workflows
+  participant S as LlmToolSelector
+  participant T as tools.registry
+
+  U->>F: POST /api/agent/run
+  F->>R: route(payload)
+  alt intent=writing_check
+    R-->>F: workflow=writing_check
+    F->>A: run(payload)
+    A->>W: run_writing_check(draft)
+    W->>T: detect_duplicate → suggest_title → suggest_tags
+    W-->>A: duplicate/titles/tags + tools_used/failed
+  else auto
+    R-->>F: agent
+    F->>A: run(payload)
+    loop max_steps
+      A->>S: select(messages, tools)
+      S-->>A: tool_calls / final
+      A->>T: run(name, args)
+      T-->>A: {ok, result|error}
+    end
+  end
+  A-->>U: 200 공통 envelope (status/trace_id/result)
+```
+
+- `intent`는 구조 신호다. 텍스트를 분류하지 않고 `writing_check`처럼 명시된 경우만 workflow로 보낸다.
+- `writing_check`는 LLM loop 없이 고정 tool 3단계를 실행한다. `steps=3`은 tool 단계 수다.
+- 일반 `auto` 경로는 `LlmToolSelector`가 native function calling으로 다음 tool을 고른다.
+
 ## 데이터 모델
 
 ```mermaid

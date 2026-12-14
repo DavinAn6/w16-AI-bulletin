@@ -5,6 +5,10 @@ from flask import Flask, jsonify, request, send_from_directory
 import autotag
 import config
 import repo
+from agent import loop as agent_loop
+from agent import router as agent_router
+from agent import selector as agent_selector
+from agent import workflows as agent_workflows
 from rag import answer, indexer
 from tools import mcp, registry
 
@@ -23,6 +27,25 @@ def int_arg(name, default, lo, hi):
     except (TypeError, ValueError):
         value = default
     return max(lo, min(value, hi))
+
+
+def run_agent(payload):
+    def workflow_runner(decision, request_payload, trace_id=None):
+        if decision.workflow == "writing_check":
+            return agent_workflows.run_writing_check(
+                request_payload.get("draft") or {},
+                trace_id=trace_id,
+            )
+        raise NotImplementedError(f"workflow is not implemented: {decision.workflow}")
+
+    loop = agent_loop.AgentLoop(
+        router=agent_router.RequestRouter(),
+        selector=agent_selector.LlmToolSelector(),
+        executor=registry.run,
+        tools=registry.openai_tools(),
+        workflow_runner=workflow_runner,
+    )
+    return loop.run(payload)
 
 
 # --- 화면 ---
@@ -180,7 +203,54 @@ def api_rag_ask():
 
 @app.post("/api/agent/run")
 def api_agent_run():
-    return jsonify({"error": "not implemented yet (Day 5)"}), 501
+    payload = request.get_json(silent=True) or {}
+    if not isinstance(payload, dict):
+        return err("JSON object is required")
+
+    raw_intent = payload.get("intent")
+    if raw_intent is not None and not isinstance(raw_intent, str):
+        return err("intent must be a string")
+    intent = (raw_intent or "auto").lower()
+    question = payload.get("question")
+    if intent != "writing_check" and not (
+        isinstance(question, str) and question.strip()
+    ):
+        return err("question is required")
+
+    try:
+        result = run_agent(payload)
+    except ValueError as exc:
+        return err(str(exc))
+    except NotImplementedError as exc:
+        return (
+            jsonify(
+                {
+                    "status": "error",
+                    "error": {
+                        "code": "NOT_IMPLEMENTED",
+                        "message": str(exc),
+                    },
+                }
+            ),
+            501,
+        )
+    except Exception:
+        app.logger.exception("agent run failed")
+        return (
+            jsonify(
+                {
+                    "status": "error",
+                    "error": {
+                        "code": "AGENT_FAILED",
+                        "message": "agent run failed",
+                    },
+                }
+            ),
+            502,
+        )
+
+    status_code = 502 if result.get("status") == "error" else 200
+    return jsonify(result), status_code
 
 
 def main():

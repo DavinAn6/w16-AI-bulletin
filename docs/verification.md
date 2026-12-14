@@ -432,6 +432,19 @@
 - 실제 qwen3:8b 호출 확인: `search_posts({"tag":"RAG"})` tool_call 반환
 - 전체 **267개 통과**, 문서 **156개 OK**
 
+### Day 5 구현 3: RequestRouter + writing_check + API (2026-12-14)
+
+- `agent.router.RequestRouter`: `intent=writing_check` + draft → workflow, 그 외 → agent
+  - writing_check는 draft title/body 필수, `max_steps=3` (ADR-0032 route 표)
+  - `auto`는 `question` 필수
+- `agent.workflows.run_writing_check()`: `detect_duplicate` → `suggest_title` → `suggest_tags` 고정 실행
+  - 전부 성공 `answer`, 일부 실패 `partial`, 전부 실패 `error`
+  - workflow `steps=3`은 LLM 호출이 아니라 tool 단계 수
+- `agent.loop.AgentLoop`: workflow route면 runner로 위임, 아니면 기존 loop
+- `POST /api/agent/run`: 501 제거, 공통 envelope 반환. 입력 오류 400, agent 인프라 오류 502
+- 테스트 16개 추가 (router 6, workflow 5, API 5)
+- 전체 **283개 통과**, 문서 **158개 OK**
+
 ### AI 태그 파생 데이터 (2026-12-12)
 
 - `posts.tags`는 작성자 표시용으로 그대로 유지

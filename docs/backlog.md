@@ -19,8 +19,10 @@
 - [x] Agent 응답 계약 설계: 공통 envelope + route별 result ([ADR-0037](adr/0037-day5-agent-response.md))
 - [x] Agent loop skeleton + fake selector/executor 테스트
 - [x] native function calling adapter (`llm.chat_tools` + `LlmToolSelector`)
-- [ ] Agent 요청 유형 분류 구현
-- [ ] Agent 루프: `MAX_STEPS`, 같은 (tool, args) 반복 감지, 실행 로그
+- [x] Agent 요청 유형 구조 라우팅 (`RequestRouter`: auto/writing_check)
+- [x] writing_check workflow + `/api/agent/run` 501 제거
+- [ ] Agent 루프: run-level `CallLedger`, global context 예산, 실행 로그
+- [ ] write 화면 "AI로 점검" 연결
 - [ ] 최종 답변에 사용한 tool 목록 표시
 - [ ] 제목 없는 글 요약: `search_posts` 후보 → `needs_choice` → 사용자 선택 → `summarize_thread`
 - [ ] 후보에 `comment_count` 포함

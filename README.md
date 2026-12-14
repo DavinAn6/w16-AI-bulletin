@@ -12,7 +12,7 @@
 | Day 2 | LLM 단일 통로, 문서 변환, 청킹, 임베딩, 인덱싱 | 완료 |
 | Day 3 | RAG 검색 + 답변 + 출처 + 근거 부족 응답 | 완료 |
 | Day 4 | MCP Tool 3개 이상 + 검증/에러/로그 | 완료 |
-| Day 5 | Agent 루프 + 통합 시나리오 | 설계 중 |
+| Day 5 | Agent 루프 + 통합 시나리오 | 구현 중 |
 
 ## 기술 스택
 
@@ -26,7 +26,7 @@
 | Embedding | `bge-m3` (1024차원) |
 | 검색 | Dense (코사인) |
 | Tool | in-process registry + MCP adapter (7개) |
-| Test | pytest (267개) |
+| Test | pytest (283개) |
 
 ## 실행
 
@@ -61,7 +61,7 @@ ollama pull bge-m3
 ## 테스트
 
 ```bash
-.venv/bin/pytest -q     # 267 passed
+.venv/bin/pytest -q     # 283 passed
 ```
 
 테스트마다 임시 SQLite 파일을 쓰고 끝나면 사라진다. 실제 `board.db`는 바뀌지 않는다.
@@ -99,10 +99,11 @@ ai-board-helper/
 │   └── index.py           재인덱싱 CLI
 ├── agent/
 │   ├── context.py         tool 결과 길이 제한
-│   ├── loop.py            Agent loop skeleton
-│   ├── router.py          default route decision
+│   ├── loop.py            Agent loop (selector/executor/workflow)
+│   ├── router.py          intent → workflow/agent route
 │   ├── selector.py        native function calling selector
-│   └── types.py           RouteDecision/ToolCall/Selection
+│   ├── types.py           RouteDecision/ToolCall/Selection
+│   └── workflows.py       writing_check 고정 workflow
 ├── tools/
 │   ├── definitions.py     tool 스키마·handler 연결
 │   ├── registry.py        검증·실행·호출 로그
@@ -124,7 +125,7 @@ ai-board-helper/
 │   ├── load.py            날짜 shift + DB 적재
 │   └── posts.json         seed 54개 (검수 완료)
 ├── static/                목록·상세·작성·도우미 (common.js 공용)
-├── tests/                 267개
+├── tests/                 283개
 └── docs/                  설계 · 함수 흐름 · 아키텍처 · ADR · 검증 · 백로그
 ```
 
@@ -141,7 +142,7 @@ ai-board-helper/
 | POST | `/api/tools/<name>` | tool 실행 | ✅ |
 | GET | `/api/tools/logs` | 최근 호출 로그 (`trace_id` 필터) | ✅ |
 | POST | `/mcp` | MCP JSON-RPC (`tools/list`·`tools/call`) | ✅ |
-| POST | `/api/agent/run` | Agent 실행 | ⏳ Day 5 |
+| POST | `/api/agent/run` | Agent 실행 (`writing_check` 구현) | 🔶 Day 5 |
 
 `/api/rag/ask` 응답:
 
@@ -169,8 +170,8 @@ ai-board-helper/
 | 400 | 입력 검증 실패 (`INVALID_ARGUMENTS`) |
 | 404 | 없는 글 / 알 수 없는 tool (`POST_NOT_FOUND`, `UNKNOWN_TOOL`) |
 | 500 | 예상 못한 tool 실행 오류 (`TOOL_FAILED`, LLM 연결 오류 포함) |
-| 502 | LLM 응답 형식 오류 (`LLM_BAD_OUTPUT`) |
-| 501 | 아직 구현되지 않은 Agent |
+| 502 | LLM 응답 형식 오류 (`LLM_BAD_OUTPUT`), agent 실행 실패 (`AGENT_FAILED`) |
+| 501 | 아직 구현되지 않은 workflow/route |
 
 ## 데이터
 
@@ -422,8 +423,9 @@ source fail: 0 | refusal fail: 0 | must_not fail: 0
 
 ## 검증 요약
 
-- 테스트 **267개** 통과
+- 테스트 **283개** 통과
 - Tool 7개: 스키마 검증·구조화 에러·호출 로그·schema contract 테스트 78개
+- Agent: native function calling selector, intent 기반 `RequestRouter`, `writing_check` 3-tool workflow, 공통 envelope
 - AI 태그 6개: 생성·저장·표시 분리·AI 태그 필터·실패 허용
 - `search_posts`: `tag` 필터 (`#OS` → `os`), `days=7` 기간 필터, `include_ai_tags`
 - `weekly_report`: 최근 7일 글·댓글 수 + 상위 태그
@@ -433,7 +435,7 @@ source fail: 0 | refusal fail: 0 | must_not fail: 0
 - 제목 명시 요약: `scope=post/comments/all`로 본문·댓글·전체 요약, `sources`는 해당 글
 - 요약 범위 밖 섹션 제거: 댓글 요약 요청에 `[글 요약]`이 섞여도 댓글만 반환
 - 모듈 경계 테스트: `flask`→`app.py`, `sqlite3`→`repo.py`, `openai`→`llm.py`
-- `scripts/check_docs.py`: 깨진 링크 0, 함수 카탈로그 156개 일치
+- `scripts/check_docs.py`: 깨진 링크 0, 함수 카탈로그 158개 일치
 - seed 54개 / 댓글 69개 / 청크 164개
 - 도메인 질문: "문맥 교환 비용" → `mode=answer`, 출처 2개
 - 관련 질문: "O(nlogn) 알고리즘 알려줘" → `mode=partial`, 출처 2개, related 3개
