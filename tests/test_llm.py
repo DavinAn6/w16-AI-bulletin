@@ -93,3 +93,35 @@ def test_chat_keeps_caller_reasoning_effort(monkeypatch):
 
     llm.chat([{"role": "user", "content": "hi"}], reasoning_effort="low")
     assert captured["reasoning_effort"] == "low"
+
+
+def test_chat_resolves_default_model(monkeypatch):
+    captured = {}
+
+    class Completions:
+        def create(self, **kwargs):
+            captured.update(kwargs)
+
+            class Message:
+                content = "ok"
+
+            class Choice:
+                message = Message()
+
+            class Response:
+                choices = [Choice()]
+
+            return Response()
+
+    class FakeClient:
+        class chat:
+            completions = Completions()
+
+    monkeypatch.setattr(config, "MOCK_LLM", False)
+    monkeypatch.setattr(config, "LLM_NO_THINK", True)
+    monkeypatch.setattr(config, "LLM_MODEL", "test-chat-model")
+    monkeypatch.setattr(llm, "_get_client", lambda: FakeClient())
+
+    llm.chat([{"role": "user", "content": "hi"}], model="default")
+
+    assert captured["model"] == "test-chat-model"

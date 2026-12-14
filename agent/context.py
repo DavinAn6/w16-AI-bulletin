@@ -100,3 +100,101 @@ def limit_tool_result(name, result, max_chars=None):
         },
         {"truncated": True, "original_chars": original_chars},
     )
+
+
+def _message_chars(messages):
+    return len(_serialize(messages))
+
+
+def _tool_payload(message):
+    try:
+        payload = json.loads(message.get("content") or "{}")
+    except (json.JSONDecodeError, TypeError):
+        return {}
+    return payload if isinstance(payload, dict) else {}
+
+
+def _tool_stub(message):
+    payload = _tool_payload(message)
+    result = payload.get("result")
+    summary = {}
+    post_ids = []
+
+    if isinstance(result, dict):
+        summary = {"result_keys": sorted(result)[:10]}
+        for key, value in result.items():
+            if isinstance(value, list):
+                summary[f"{key}_count"] = len(value)
+
+        if isinstance(result.get("post_id"), str):
+            post_ids.append(result["post_id"])
+        post = result.get("post")
+        if isinstance(post, dict) and isinstance(post.get("id"), str):
+            post_ids.append(post["id"])
+        for key in ("results", "candidates", "posts", "related", "sources"):
+            items = result.get(key)
+            if not isinstance(items, list):
+                continue
+            for item in items:
+                if isinstance(item, dict) and isinstance(item.get("post_id"), str):
+                    post_ids.append(item["post_id"])
+
+    stub = {
+        "ok": bool(payload.get("ok")),
+        "tool": payload.get("tool"),
+        "stub": True,
+        "summary": summary,
+        "post_ids": list(dict.fromkeys(post_ids))[:10],
+    }
+    return {**message, "content": _serialize(stub)}
+
+
+def apply_budget(messages, max_chars=None):
+    """Global message budget. 오래된 tool 결과부터 stub으로 바꾼다."""
+    max_chars = config.AGENT_CONTEXT_MAX_CHARS if max_chars is None else max_chars
+    before = _message_chars(messages)
+    meta = {
+        "truncated": False,
+        "chars_before": before,
+        "chars_after": before,
+        "dropped_tool_calls": 0,
+        "over_budget": False,
+    }
+    if max_chars <= 0 or before <= max_chars:
+        return messages, meta
+
+    out = [dict(message) for message in messages]
+    tool_indices = [
+        index for index, message in enumerate(out) if message.get("role") == "tool"
+    ]
+
+    dropped = 0
+    for index in tool_indices:
+        if _message_chars(out) <= max_chars:
+            break
+        if _tool_payload(out[index]).get("stub"):
+            continue
+        out[index] = _tool_stub(out[index])
+        dropped += 1
+
+    for index in tool_indices:
+        if _message_chars(out) <= max_chars:
+            break
+        payload = _tool_payload(out[index])
+        out[index] = {
+            **out[index],
+            "content": _serialize(
+                {"stub": True, "tool": payload.get("tool"), "truncated": True}
+            ),
+        }
+
+    after = _message_chars(out)
+    meta.update(
+        {
+            "truncated": after < before,
+            "chars_after": after,
+            "dropped_tool_calls": dropped,
+            "over_budget": after > max_chars,
+        }
+    )
+    return out, meta

@@ -21,8 +21,10 @@
 - [x] native function calling adapter (`llm.chat_tools` + `LlmToolSelector`)
 - [x] Agent 요청 유형 구조 라우팅 (`RequestRouter`: auto/writing_check)
 - [x] writing_check workflow + `/api/agent/run` 501 제거
-- [ ] Agent 루프: run-level `CallLedger`, global context 예산, 실행 로그
+- [x] Agent 루프: run-level `CallLedger`, global context 예산, 실행 로그
+- [x] Agent run 로그 API (`GET /api/agent/runs`)
 - [ ] write 화면 "AI로 점검" 연결
+- [ ] "이번 주 RAG 관련 글" 질문에서 `search_posts(days=7, tag=rag)` 선택 유도
 - [ ] 최종 답변에 사용한 tool 목록 표시
 - [ ] 제목 없는 글 요약: `search_posts` 후보 → `needs_choice` → 사용자 선택 → `summarize_thread`
 - [ ] 후보에 `comment_count` 포함
@@ -61,7 +63,6 @@
 | 감사 로그 DB | 통계·감사·다중 프로세스 필요 | 현재 redacted JSONL, 조회 API는 메모리 100건 | [ADR-0020](adr/0020-tool-call-log.md) |
 | browse 페이지네이션 | 조건 조회 결과가 limit 초과 | 현재 `offset` 없음 | [ADR-0021](adr/0021-search-posts-modes.md) |
 | 달력 날짜 필터 | "어제"를 정확히 지정해야 함 | 현재 `days`는 최근 N일 | [ADR-0021](adr/0021-search-posts-modes.md) |
-| 전체 messages 예산 | Agent 실행이 길어짐 | tool별 제한만 있고 전체 context 제한은 Day 5 | [ADR-0022](adr/0022-agent-context-limit.md) |
 | duplicate eval 확장 | 라벨 45쌍은 작음 | threshold 재측정 | [ADR-0023](adr/0023-duplicate-levels.md) |
 | 태그 품질 eval | fallback/LLM 태그 품질 검증 필요 | 지금은 수동 확인 | [ADR-0024](adr/0024-suggest-tags-fallback.md) |
 | HTTP 인증/token | 외부 MCP/원격 배포 필요 | localhost 전제, 인증 없음 | [ADR-0026](adr/0026-http-localhost-only.md) |

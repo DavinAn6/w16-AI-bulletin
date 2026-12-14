@@ -1,12 +1,16 @@
-"""Agent loop skeleton.
+"""Agent loop.
 
 selector가 다음 tool/final을 고르고, executor가 tool을 실행한다.
 router는 요청당 1회 route/model/max_steps를 정한다.
+run-level ledger, context budget, run log가 loop에 붙는다.
 """
 
 import json
 import time
 import uuid
+
+from agent import context, runlog
+from agent.ledger import CallLedger
 
 
 class AgentLoop:
@@ -20,6 +24,7 @@ class AgentLoop:
         max_steps=8,
         max_tool_calls_per_step=3,
         workflow_runner=None,
+        run_logger=None,
     ):
         self.router = router
         self.selector = selector
@@ -28,101 +33,389 @@ class AgentLoop:
         self.max_steps = max_steps
         self.max_tool_calls_per_step = max_tool_calls_per_step
         self.workflow_runner = workflow_runner
+        self.run_logger = run_logger or runlog.write
 
     def run(self, request, *, trace_id=None):
         started = time.perf_counter()
         trace_id = trace_id or uuid.uuid4().hex
         decision = self.router.route(request)
+        ledger = CallLedger()
+        recorder = runlog.StepRecorder()
+        context_meta = {
+            "chars_before": 0,
+            "chars_after": 0,
+            "dropped": 0,
+            "truncated": False,
+            "over_budget": False,
+        }
 
-        if decision.workflow:
-            if self.workflow_runner is None:
-                raise NotImplementedError("workflow runner is not configured")
-            return self.workflow_runner(decision, request, trace_id=trace_id)
+        try:
+            if decision.workflow:
+                if self.workflow_runner is None:
+                    raise NotImplementedError("workflow runner is not configured")
+                result = self.workflow_runner(
+                    decision,
+                    request,
+                    trace_id=trace_id,
+                    recorder=recorder,
+                )
+                self._write_run(
+                    trace_id=trace_id,
+                    decision=decision,
+                    response=result,
+                    elapsed_ms=(time.perf_counter() - started) * 1000,
+                    recorder=recorder,
+                    context_meta=context_meta,
+                    possible_exhaustion=ledger.possible_exhaustion,
+                )
+                return result
 
-        if decision.route != "agent":
-            raise NotImplementedError(f"route is not implemented: {decision.route}")
+            if decision.route != "agent":
+                raise NotImplementedError(f"route is not implemented: {decision.route}")
 
-        messages = [{"role": "user", "content": request.get("question", "")}]
-        tools_used = []
-        tools_failed = []
-        steps = 0
-        final = None
-        stop_reason = "final"
-        can_continue = False
-        limit = max(1, min(decision.max_steps, self.max_steps))
+            messages = [{"role": "user", "content": request.get("question", "")}]
+            tools_used = []
+            tools_failed = []
+            steps = 0
+            final = None
+            stop_reason = "final"
+            can_continue = False
+            limit = max(1, min(decision.max_steps, self.max_steps))
 
-        while steps < limit:
-            allow_tools = steps < limit - 1
-            steps += 1
+            while steps < limit:
+                messages, budget = context.apply_budget(messages)
+                self._merge_context_meta(context_meta, budget)
 
-            if allow_tools:
-                selection = self.selector.select(
-                    messages,
-                    self.tools,
+                allow_tools = steps < limit - 1
+                steps += 1
+
+                if allow_tools:
+                    selection = self.selector.select(
+                        messages,
+                        self.tools,
+                        model=decision.initial_model,
+                    )
+                else:
+                    selection = self.selector.finalize(
+                        messages,
+                        model=decision.initial_model,
+                    )
+                    stop_reason = "max_steps"
+                    can_continue = True
+
+                if selection.assistant_message:
+                    messages.append(selection.assistant_message)
+
+                if not selection.tool_calls:
+                    final = selection.final
+                    break
+
+                if not allow_tools:
+                    break
+
+                repeated = self._execute_calls(
+                    selection.tool_calls,
+                    messages=messages,
+                    trace_id=trace_id,
+                    step=steps,
                     model=decision.initial_model,
+                    ledger=ledger,
+                    recorder=recorder,
+                    tools_used=tools_used,
+                    tools_failed=tools_failed,
+                    context_meta=context_meta,
+                )
+
+                if repeated:
+                    stop_reason = "repeated_call"
+                    can_continue = True
+                    if steps < limit:
+                        messages, budget = context.apply_budget(messages)
+                        self._merge_context_meta(context_meta, budget)
+                        steps += 1
+                        final_selection = self.selector.finalize(
+                            messages,
+                            model=decision.initial_model,
+                        )
+                        final = final_selection.final
+                    break
+
+            if final:
+                status = (
+                    "partial"
+                    if tools_failed or stop_reason != "final"
+                    else "answer"
                 )
             else:
-                selection = self.selector.finalize(
-                    messages,
-                    model=decision.initial_model,
-                )
-                stop_reason = "max_steps"
-                can_continue = True
+                status = "insufficient"
 
-            if selection.assistant_message:
-                messages.append(selection.assistant_message)
+            result = {
+                "trace_id": trace_id,
+                "status": status,
+                "route": decision.route,
+                "workflow": decision.workflow,
+                "result": {
+                    "answer": final or "",
+                    "sources": [],
+                    "related": [],
+                    "cases": [],
+                    "max_score": 0.0,
+                },
+                "tools_used": tools_used,
+                "tools_failed": tools_failed,
+                "stop_reason": stop_reason,
+                "can_continue": can_continue,
+                "steps": steps,
+                "elapsed_ms": round((time.perf_counter() - started) * 1000),
+                "error": None,
+            }
+            self._write_run(
+                trace_id=trace_id,
+                decision=decision,
+                response=result,
+                elapsed_ms=result["elapsed_ms"],
+                recorder=recorder,
+                context_meta=context_meta,
+                possible_exhaustion=ledger.possible_exhaustion,
+            )
+            return result
+        except Exception:
+            self._write_run(
+                trace_id=trace_id,
+                decision=decision,
+                response=None,
+                elapsed_ms=(time.perf_counter() - started) * 1000,
+                recorder=recorder,
+                context_meta=context_meta,
+                possible_exhaustion=ledger.possible_exhaustion,
+            )
+            raise
 
-            if not selection.tool_calls:
-                final = selection.final
-                break
+    def _execute_calls(
+        self,
+        tool_calls,
+        *,
+        messages,
+        trace_id,
+        step,
+        model,
+        ledger,
+        recorder,
+        tools_used,
+        tools_failed,
+        context_meta,
+    ):
+        repeated = False
+        calls = list(tool_calls)
 
-            if not allow_tools:
-                break
-
-            for call in selection.tool_calls[: self.max_tool_calls_per_step]:
-                response = self.executor(call.name, call.arguments)
-                if response.get("ok"):
-                    tools_used.append(call.name)
-                else:
-                    error = response.get("error") or {}
-                    tools_failed.append(
-                        {
-                            "tool": call.name,
-                            "code": error.get("code", "TOOL_FAILED"),
-                            "message": error.get("message", ""),
-                        }
-                    )
+        for index, call in enumerate(calls):
+            if index >= self.max_tool_calls_per_step:
                 messages.append(
+                    self._not_executed_message(
+                        call,
+                        "step당 tool 호출 한도를 넘었습니다.",
+                    )
+                )
+                recorder.record(
+                    step=step,
+                    tool=call.name,
+                    arguments=call.arguments,
+                    response={
+                        "ok": False,
+                        "tool": call.name,
+                        "error": {
+                            "code": "NOT_EXECUTED",
+                            "message": "step당 tool 호출 한도를 넘었습니다.",
+                        },
+                    },
+                    duration_ms=0,
+                    model=model,
+                    skipped=True,
+                )
+                continue
+
+            verdict = ledger.check(call.name, call.arguments)
+            if verdict != "execute":
+                repeated = True
+                messages.append(self._repeated_message(call, verdict))
+                recorder.record(
+                    step=step,
+                    tool=call.name,
+                    arguments=call.arguments,
+                    response=self._repeat_response(call, verdict),
+                    duration_ms=0,
+                    model=model,
+                    skipped=True,
+                )
+                for rest in calls[index + 1 :]:
+                    messages.append(self._not_executed_message(rest))
+                    recorder.record(
+                        step=step,
+                        tool=rest.name,
+                        arguments=rest.arguments,
+                        response={
+                            "ok": False,
+                            "tool": rest.name,
+                            "error": {
+                                "code": "NOT_EXECUTED",
+                                "message": "앞선 반복 호출로 실행하지 않았습니다.",
+                            },
+                        },
+                        duration_ms=0,
+                        model=model,
+                        skipped=True,
+                    )
+                break
+
+            call_started = time.perf_counter()
+            response = self.executor(
+                call.name,
+                call.arguments,
+                trace_id=trace_id,
+                step=step,
+            )
+            duration_ms = (time.perf_counter() - call_started) * 1000
+            ledger.record(call.name, call.arguments, response)
+            recorder.record(
+                step=step,
+                tool=call.name,
+                arguments=call.arguments,
+                response=response,
+                duration_ms=duration_ms,
+                model=model,
+            )
+
+            if response.get("ok"):
+                tools_used.append(call.name)
+            else:
+                error = response.get("error") or {}
+                tools_failed.append(
                     {
-                        "role": "tool",
-                        "tool_call_id": call.id or call.name,
-                        "content": json.dumps(response, ensure_ascii=False),
+                        "tool": call.name,
+                        "code": error.get("code", "TOOL_FAILED"),
+                        "message": error.get("message", ""),
                     }
                 )
 
-        if final:
-            status = "partial" if tools_failed or stop_reason != "final" else "answer"
-        else:
-            status = "insufficient"
+            limited, truncated = self._limit_response(call.name, response)
+            context_meta["truncated"] = context_meta["truncated"] or truncated
+            messages.append(
+                {
+                    "role": "tool",
+                    "tool_call_id": call.id or call.name,
+                    "content": json.dumps(
+                        limited,
+                        ensure_ascii=False,
+                        default=str,
+                    ),
+                }
+            )
 
-        result = {
-            "answer": final or "",
-            "sources": [],
-            "related": [],
-            "cases": [],
-            "max_score": 0.0,
+        return repeated
+
+    @staticmethod
+    def _limit_response(name, response):
+        if not response.get("ok") or "result" not in response:
+            return response, False
+        limited, meta = context.limit_tool_result(name, response["result"])
+        if not meta.get("truncated"):
+            return response, False
+        return {**response, "result": limited, "truncated": meta}, True
+
+    @staticmethod
+    def _repeated_message(call, verdict):
+        if verdict == "skip_success":
+            payload = {
+                "ok": True,
+                "tool": call.name,
+                "repeated": True,
+                "message": "이미 성공한 호출입니다. 앞선 tool 결과를 사용하세요.",
+            }
+        else:
+            payload = {
+                "ok": False,
+                "tool": call.name,
+                "repeated": True,
+                "error": {
+                    "code": "REPEATED_ERROR",
+                    "message": "같은 호출이 두 번 실패해 재실행하지 않습니다.",
+                },
+            }
+        return {
+            "role": "tool",
+            "tool_call_id": call.id or call.name,
+            "content": json.dumps(payload, ensure_ascii=False),
+        }
+
+    @staticmethod
+    def _not_executed_message(call, message="앞선 반복 호출로 실행하지 않았습니다."):
+        payload = {
+            "ok": False,
+            "tool": call.name,
+            "error": {
+                "code": "NOT_EXECUTED",
+                "message": message,
+            },
         }
         return {
-            "trace_id": trace_id,
-            "status": status,
-            "route": decision.route,
-            "workflow": decision.workflow,
-            "result": result,
-            "tools_used": tools_used,
-            "tools_failed": tools_failed,
-            "stop_reason": stop_reason,
-            "can_continue": can_continue,
-            "steps": steps,
-            "elapsed_ms": round((time.perf_counter() - started) * 1000),
-            "error": None,
+            "role": "tool",
+            "tool_call_id": call.id or call.name,
+            "content": json.dumps(payload, ensure_ascii=False),
         }
+
+    @staticmethod
+    def _repeat_response(call, verdict):
+        if verdict == "skip_success":
+            return {"ok": True, "tool": call.name, "result": {"skipped": True}}
+        return {
+            "ok": False,
+            "tool": call.name,
+            "error": {
+                "code": "REPEATED_ERROR",
+                "message": "같은 호출이 두 번 실패해 재실행하지 않습니다.",
+            },
+        }
+
+    @staticmethod
+    def _merge_context_meta(meta, budget):
+        meta["chars_before"] = budget["chars_before"]
+        meta["chars_after"] = budget["chars_after"]
+        meta["dropped"] += budget["dropped_tool_calls"]
+        meta["truncated"] = meta["truncated"] or budget["truncated"]
+        meta["over_budget"] = meta["over_budget"] or budget["over_budget"]
+
+    def _write_run(
+        self,
+        *,
+        trace_id,
+        decision,
+        response,
+        elapsed_ms,
+        recorder,
+        context_meta,
+        possible_exhaustion,
+    ):
+        response = response or {}
+        entry = {
+            "trace_id": trace_id,
+            "route": decision.route if decision else None,
+            "workflow": decision.workflow if decision else None,
+            "model": decision.initial_model if decision else None,
+            "status": response.get("status", "error"),
+            "steps": response.get("steps", 0),
+            "tools_used": response.get("tools_used", []),
+            "tools_failed": response.get("tools_failed", []),
+            "stop_reason": response.get("stop_reason", "exception"),
+            "can_continue": response.get("can_continue", False),
+            "duration_ms": round(elapsed_ms, 1),
+            "context_chars": context_meta["chars_after"],
+            "context_chars_before": context_meta["chars_before"],
+            "context_chars_after": context_meta["chars_after"],
+            "context_dropped": context_meta["dropped"],
+            "truncated": context_meta["truncated"],
+            "context_over_budget": context_meta["over_budget"],
+            "escalated": False,
+            "possible_exhaustion": possible_exhaustion,
+            "steps_detail": recorder.entries,
+        }
+        self.run_logger(entry)

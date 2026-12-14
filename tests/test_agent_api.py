@@ -1,6 +1,17 @@
-"""POST /api/agent/run."""
+"""Agent API."""
 
+import pytest
+
+import agent.runlog
 import agent.workflows
+import config
+
+
+@pytest.fixture(autouse=True)
+def clean_runlog():
+    agent.runlog.clear()
+    yield
+    agent.runlog.clear()
 
 
 def test_agent_writing_check_requires_draft(client):
@@ -32,7 +43,7 @@ def test_agent_writing_check_returns_envelope(client, monkeypatch):
     monkeypatch.setattr(
         agent.workflows,
         "run_writing_check",
-        lambda draft, trace_id=None: canned,
+        lambda draft, trace_id=None, recorder=None: canned,
     )
 
     res = client.post(
@@ -45,6 +56,10 @@ def test_agent_writing_check_returns_envelope(client, monkeypatch):
 
     assert res.status_code == 200
     assert res.get_json() == canned
+    run = agent.runlog.recent()[0]
+    assert run["route"] == "workflow"
+    assert run["status"] == "answer"
+    assert run["steps"] == 3
 
 
 def test_agent_auto_requires_question(client):
@@ -66,3 +81,37 @@ def test_agent_auto_rejects_non_string_question(client):
 
     assert res.status_code == 400
     assert "question" in res.get_json()["error"]
+
+
+def test_agent_runs_returns_recent(client, monkeypatch):
+    monkeypatch.setattr(config, "AGENT_LOG_PATH", "")
+    agent.runlog.write({"trace_id": "run-1", "status": "answer"})
+    agent.runlog.write({"trace_id": "run-2", "status": "partial"})
+
+    res = client.get("/api/agent/runs")
+
+    assert res.status_code == 200
+    assert [run["trace_id"] for run in res.get_json()["runs"]] == [
+        "run-2",
+        "run-1",
+    ]
+
+
+def test_agent_runs_filters_trace_id(client, monkeypatch):
+    monkeypatch.setattr(config, "AGENT_LOG_PATH", "")
+    agent.runlog.write({"trace_id": "run-1", "status": "answer"})
+    agent.runlog.write({"trace_id": "run-2", "status": "partial"})
+
+    res = client.get("/api/agent/runs?trace_id=run-1")
+
+    assert [run["trace_id"] for run in res.get_json()["runs"]] == ["run-1"]
+
+
+def test_agent_runs_limit(client, monkeypatch):
+    monkeypatch.setattr(config, "AGENT_LOG_PATH", "")
+    for index in range(3):
+        agent.runlog.write({"trace_id": f"run-{index}", "status": "answer"})
+
+    res = client.get("/api/agent/runs?limit=1")
+
+    assert [run["trace_id"] for run in res.get_json()["runs"]] == ["run-2"]

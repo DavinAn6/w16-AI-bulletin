@@ -53,6 +53,15 @@ _Avoid_: 플러그인, 컨텍스트 전달
 **Agent** — 모델이 다음 단계를 정하고, 서버가 실행·기록하는 루프.
 _Avoid_: 봇, 자동화
 
+**CallLedger** — Agent run 하나의 tool 호출 기록. `(tool, canonical args)`가 같으면 성공은 skip, 오류는 1회만 재시도한다.
+_Avoid_: 호출 캐시, 중복 로그
+
+**Context budget (컨텍스트 예산)** — LLM messages에 넣을 최대 글자 수. 초과하면 오래된 tool 결과부터 stub으로 바꾼다.
+_Avoid_: 토큰 제한, 프롬프트 압축
+
+**Run log (실행 로그)** — Agent run 1회의 route/status/tool/duration을 남긴 `logs/agent_runs.jsonl` 한 줄.
+_Avoid_: 디버그 로그, 트레이스
+
 **Intent (의도)** — 요청이 어떤 기능을 원하는지 나타내는 구조 신호(`auto`, `writing_check` 등). 텍스트 분류기가 아니라 router 입력이다.
 _Avoid_: 의도 분류, 카테고리
 

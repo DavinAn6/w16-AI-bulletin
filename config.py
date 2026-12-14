@@ -60,6 +60,13 @@ MIN_COMMENT_CHARS = int(os.getenv("MIN_COMMENT_CHARS", "15"))
 MAX_STEPS = int(os.getenv("MAX_STEPS", "8"))
 # tool 결과를 LLM messages에 넣기 전 길이 제한
 AGENT_TOOL_MAX_CHARS = int(os.getenv("AGENT_TOOL_MAX_CHARS", "8000"))
+# 여러 step의 messages 전체 길이 예산 (초과 시 오래된 tool 결과 제거)
+AGENT_CONTEXT_MAX_CHARS = int(os.getenv("AGENT_CONTEXT_MAX_CHARS", "24000"))
+
+# --- Agent run 로그 (JSONL, 원문 없이 요약) ---
+AGENT_LOG_PATH = os.getenv("AGENT_LOG_PATH", "logs/agent_runs.jsonl")
+AGENT_LOG_MAX_BYTES = int(os.getenv("AGENT_LOG_MAX_BYTES", "5242880"))
+AGENT_LOG_BACKUP_COUNT = int(os.getenv("AGENT_LOG_BACKUP_COUNT", "3"))
 
 # --- Tool 호출 로그 (JSONL, redaction + rotation) ---
 LOG_PATH = os.getenv("LOG_PATH", "logs/tool_calls.jsonl")

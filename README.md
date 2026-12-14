@@ -26,7 +26,7 @@
 | Embedding | `bge-m3` (1024차원) |
 | 검색 | Dense (코사인) |
 | Tool | in-process registry + MCP adapter (7개) |
-| Test | pytest (283개) |
+| Test | pytest (313개) |
 
 ## 실행
 
@@ -61,7 +61,7 @@ ollama pull bge-m3
 ## 테스트
 
 ```bash
-.venv/bin/pytest -q     # 283 passed
+.venv/bin/pytest -q     # 313 passed
 ```
 
 테스트마다 임시 SQLite 파일을 쓰고 끝나면 사라진다. 실제 `board.db`는 바뀌지 않는다.
@@ -98,9 +98,11 @@ ai-board-helper/
 │   ├── eval.py            임계값 스윕
 │   └── index.py           재인덱싱 CLI
 ├── agent/
-│   ├── context.py         tool 결과 길이 제한
+│   ├── context.py         tool별 trim + global context 예산
+│   ├── ledger.py          run-level CallLedger (반복/재시도)
 │   ├── loop.py            Agent loop (selector/executor/workflow)
 │   ├── router.py          intent → workflow/agent route
+│   ├── runlog.py          run JSONL + 최근 100개 + step recorder
 │   ├── selector.py        native function calling selector
 │   ├── types.py           RouteDecision/ToolCall/Selection
 │   └── workflows.py       writing_check 고정 workflow
@@ -125,7 +127,7 @@ ai-board-helper/
 │   ├── load.py            날짜 shift + DB 적재
 │   └── posts.json         seed 54개 (검수 완료)
 ├── static/                목록·상세·작성·도우미 (common.js 공용)
-├── tests/                 283개
+├── tests/                 313개
 └── docs/                  설계 · 함수 흐름 · 아키텍처 · ADR · 검증 · 백로그
 ```
 
@@ -143,6 +145,7 @@ ai-board-helper/
 | GET | `/api/tools/logs` | 최근 호출 로그 (`trace_id` 필터) | ✅ |
 | POST | `/mcp` | MCP JSON-RPC (`tools/list`·`tools/call`) | ✅ |
 | POST | `/api/agent/run` | Agent 실행 (`writing_check` 구현) | 🔶 Day 5 |
+| GET | `/api/agent/runs` | 최근 Agent run 로그 (`limit`, `trace_id`) | ✅ |
 
 `/api/rag/ask` 응답:
 
@@ -291,6 +294,29 @@ curl -X POST http://localhost:5001/mcp \
 {"at":"2026-12-14T01:30:00+00:00","trace_id":"run-1","step":1,"tool":"get_post","arguments":{"post_id":"p1"},"ok":true,"error":null,"duration_ms":1.2,"result_keys":["post"]}
 ```
 
+### Agent run 로그
+
+- `logs/agent_runs.jsonl`: run 1개당 1줄, tool step 배열 포함
+- 메모리 `deque(100)`: `GET /api/agent/runs?limit=20&trace_id=...`로 즉시 조회
+- 원문 대신 route/status/steps/tools/duration/context/redacted args만 기록
+- rotation: `AGENT_LOG_MAX_BYTES`(기본 5MB) × `AGENT_LOG_BACKUP_COUNT`(기본 3)
+- `AGENT_LOG_PATH=""`이면 파일 로그를 끄고 메모리만 사용
+
+## Agent 구현 (Day 5)
+
+```bash
+curl -X POST http://localhost:5001/api/agent/run \
+  -H 'Content-Type: application/json' \
+  -d '{"intent":"auto","question":"게시판에서 RAG 관련 글 찾아줘"}'
+```
+
+- `intent=writing_check` + `draft`: `detect_duplicate` → `suggest_title` → `suggest_tags` 고정 workflow
+- `intent=auto`: native function calling으로 tool 선택. `MAX_STEPS=8`, route별 `max_steps`
+- 반복: run-level `CallLedger`가 `(tool, canonical args)`를 비교. 성공 반복은 skip/finalize, 오류는 1회 재시도
+- context: tool 결과 8000자 + messages 전체 24000자. 초과 시 오래된 tool 결과를 `post_ids`/`summary` stub으로 교체
+- 로그: tool 로그와 run 로그가 `trace_id`/`step`으로 연결
+- 모델: `model="default"`는 `config.LLM_MODEL`로 해석
+
 ## AI 태그 (Day 4 보강)
 
 작성자가 태그를 깜빡해도 검색되도록, AI가 뽑은 태그를 **표시 태그와 분리**해 저장한다.
@@ -418,14 +444,16 @@ source fail: 0 | refusal fail: 0 | must_not fail: 0
 | [ADR](docs/adr/) | 결정의 정본 37개 (대체 포함, 대안·트레이드오프) |
 | [용어집](GLOSSARY.md) | 같은 것을 같은 단어로 |
 | [검증 기록](docs/verification.md) | 날짜별 테스트·수치 |
-| [Day 5 설계 메모](docs/plans/day5-agent-design.md) | Agent 구현 전 검토할 결정 |
+| [Day 5 설계 메모](docs/plans/day5-agent-design.md) | Agent 설계 결정과 남은 작업 |
 | [백로그](docs/backlog.md) | 조건이 되면 할 일과 비범위 |
 
 ## 검증 요약
 
-- 테스트 **283개** 통과
+- 테스트 **313개** 통과
 - Tool 7개: 스키마 검증·구조화 에러·호출 로그·schema contract 테스트 78개
 - Agent: native function calling selector, intent 기반 `RequestRouter`, `writing_check` 3-tool workflow, 공통 envelope
+- Agent 안전장치: run-level `CallLedger`(성공 반복 skip, 오류 1회 재시도), tool별 8000자 + global 24000자 context 예산
+- Agent run 로그: `logs/agent_runs.jsonl` + 메모리 100개, `GET /api/agent/runs`, 원문 없이 step 요약
 - AI 태그 6개: 생성·저장·표시 분리·AI 태그 필터·실패 허용
 - `search_posts`: `tag` 필터 (`#OS` → `os`), `days=7` 기간 필터, `include_ai_tags`
 - `weekly_report`: 최근 7일 글·댓글 수 + 상위 태그
@@ -435,7 +463,7 @@ source fail: 0 | refusal fail: 0 | must_not fail: 0
 - 제목 명시 요약: `scope=post/comments/all`로 본문·댓글·전체 요약, `sources`는 해당 글
 - 요약 범위 밖 섹션 제거: 댓글 요약 요청에 `[글 요약]`이 섞여도 댓글만 반환
 - 모듈 경계 테스트: `flask`→`app.py`, `sqlite3`→`repo.py`, `openai`→`llm.py`
-- `scripts/check_docs.py`: 깨진 링크 0, 함수 카탈로그 158개 일치
+- `scripts/check_docs.py`: 깨진 링크 0, 함수 카탈로그 170개 일치
 - seed 54개 / 댓글 69개 / 청크 164개
 - 도메인 질문: "문맥 교환 비용" → `mode=answer`, 출처 2개
 - 관련 질문: "O(nlogn) 알고리즘 알려줘" → `mode=partial`, 출처 2개, related 3개
@@ -457,13 +485,13 @@ source fail: 0 | refusal fail: 0 | must_not fail: 0
 - **답변 eval은 결정적 검사 + 수동 리뷰**다. LLM judge 자동화는 아직 없음
 - 2콜 grading은 분류 호출이 추가됨 (`RAG_GRADE=auto`로 로컬에서만 켬)
 - top-3에 오탐이 1건 남음 (리랭커는 백로그)
-- Agent는 아직 없음. Day 5 설계 메모를 먼저 검토한 뒤 구현하고, `agent/context.py`의 길이 제한은 그 루프에서 연결한다
+- Agent 일반 `auto` 경로는 아직 통합 시나리오/eval 전이다. `writing_check` workflow는 동작하고, loop 안전장치는 unit 테스트로 확인했다
 - Tool core는 in-process registry이고, MCP 경계는 HTTP JSON-RPC adapter다. Streamable HTTP/SSE·stdio·세션·인증은 아직 없다
 - 조회 API는 메모리 최근 100건만 본다. JSONL 파일은 남지만 API가 파일을 읽지는 않는다. 다중 프로세스는 별도 writer가 필요
 - `LOG_VERBOSE=1`은 원문 preview를 남기므로 로컬 디버깅에서만 사용
 - `suggest_title`·`suggest_tags`는 LLM 출력 품질에 의존한다. `suggest_tags` fallback은 문자 그대로 등장하는 기존 태그만 잡고, `detect_duplicate`의 0.80/0.70은 45쌍 eval로 정한 경고 기준임
 - 한영 태그 alias는 없다. `임베딩`과 `embedding`, `운영체제`와 `os`는 서로 다른 태그다
-- `/api/tools*`, `/mcp`, `/api/agent/run`은 **localhost 전제**이며 인증이 없다. 외부 노출 시 reverse proxy 인증·HTTPS·`debug=False`가 필요하다 ([ADR-0026](docs/adr/0026-http-localhost-only.md))
+- `/api/tools*`, `/mcp`, `/api/agent/run`, `/api/agent/runs`는 **localhost 전제**이며 인증이 없다. 외부 노출 시 reverse proxy 인증·HTTPS·`debug=False`가 필요하다 ([ADR-0026](docs/adr/0026-http-localhost-only.md))
 - `search_posts.days`는 **글 작성일** 기준이며 최근 N일(24시간×N)이다. 달력상 “어제”와 댓글 작성일 기준 검색은 별도 기능
 - `search_posts`의 query 없는 browse 모드는 최신순이고 `score=null`이다. `offset` 페이지네이션은 아직 없다
 - `weekly_report`의 `days=7`은 **최근 7일**이지 월~일 달력 주가 아님

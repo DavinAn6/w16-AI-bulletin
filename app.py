@@ -7,6 +7,7 @@ import config
 import repo
 from agent import loop as agent_loop
 from agent import router as agent_router
+from agent import runlog as agent_runlog
 from agent import selector as agent_selector
 from agent import workflows as agent_workflows
 from rag import answer, indexer
@@ -30,11 +31,17 @@ def int_arg(name, default, lo, hi):
 
 
 def run_agent(payload):
-    def workflow_runner(decision, request_payload, trace_id=None):
+    def workflow_runner(
+        decision,
+        request_payload,
+        trace_id=None,
+        recorder=None,
+    ):
         if decision.workflow == "writing_check":
             return agent_workflows.run_writing_check(
                 request_payload.get("draft") or {},
                 trace_id=trace_id,
+                recorder=recorder,
             )
         raise NotImplementedError(f"workflow is not implemented: {decision.workflow}")
 
@@ -251,6 +258,18 @@ def api_agent_run():
 
     status_code = 502 if result.get("status") == "error" else 200
     return jsonify(result), status_code
+
+
+@app.get("/api/agent/runs")
+def api_agent_runs():
+    return jsonify(
+        {
+            "runs": agent_runlog.recent(
+                limit=int_arg("limit", 20, 1, 100),
+                trace_id=request.args.get("trace_id"),
+            )
+        }
+    )
 
 
 def main():

@@ -90,3 +90,23 @@ def test_chat_tools_mock(monkeypatch):
 
     assert message["tool_calls"] == []
     assert "[MOCK]" in message["content"]
+
+
+def test_chat_tools_resolves_default_model(monkeypatch):
+    captured = {}
+    monkeypatch.setattr(config, "MOCK_LLM", False)
+    monkeypatch.setattr(config, "LLM_NO_THINK", True)
+    monkeypatch.setattr(config, "LLM_MODEL", "test-chat-model")
+    monkeypatch.setattr(
+        llm,
+        "_get_client",
+        lambda: fake_client(captured, content="ok"),
+    )
+
+    llm.chat_tools(
+        [{"role": "user", "content": "q"}],
+        [],
+        model="default",
+    )
+
+    assert captured["model"] == "test-chat-model"

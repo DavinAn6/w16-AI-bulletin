@@ -64,9 +64,11 @@ rag/packaging.py       청크 선택(window/MMR/single)
 rag/answer_eval.py     답변 eval 결정적 검사
 rag/eval.py            임계값 스윕
 rag/index.py           재인덱싱 CLI
-agent/context.py       tool 결과 길이 제한
+agent/context.py       tool별 trim + global context 예산
+agent/ledger.py        run-level CallLedger
 agent/loop.py          Agent loop (selector/executor/workflow)
 agent/router.py        intent → workflow/agent route
+agent/runlog.py        run JSONL + memory tail + step recorder
 agent/selector.py      native function calling selector
 agent/types.py         shared dataclasses
 agent/workflows.py     writing_check workflow
@@ -85,7 +87,7 @@ scripts/backfill_ai_tags.py  AI 태그 재생성
 seed/generate.py       LLM으로 seed 생성
 seed/load.py           날짜 shift + 적재
 static/                목록·상세·작성·도우미 (common.js 공용)
-tests/                 283개
+tests/                 313개
 docs/                  설계 · 함수 흐름 · 아키텍처 · ADR · 검증 · 백로그
 ```
 
@@ -121,6 +123,7 @@ post_ai_tags(post_id, tag, model, created_at)
 | GET | `/api/tools/logs` | 최근 호출 로그 (`trace_id` 필터) | 완료 |
 | POST | `/mcp` | MCP JSON-RPC (`tools/list`·`tools/call`) | 완료 |
 | POST | `/api/agent/run` | Agent 실행 (`writing_check`) | Day 5 구현 중 |
+| GET | `/api/agent/runs` | 최근 Agent run 로그 | 완료 |
 
 `/api/rag/ask` 응답:
 
@@ -192,7 +195,7 @@ post_ai_tags(post_id, tag, model, created_at)
 - `search_posts`: `query`가 있으면 Dense 의미 검색, 없으면 `tag`·`days`·`keyword` 중 최소 하나로 최신순 조회 (`score=null`)
 - `search_posts` 검색 모드: `keyword`·`tag`·`days`가 있으면 검색 전에 해당 조건으로 청크를 제한. `include_ai_tags=true`면 AI 태그도 필터에 포함
 - `get_post`: 본문+댓글 full. Agent context 제한은 `agent/context.py`가 LLM messages에 넣기 전에 적용 ([ADR-0022](adr/0022-agent-context-limit.md))
-- `/api/tools*`, `/mcp`, `/api/agent/run`은 localhost 전제이며 인증이 없다. 외부 노출 시 reverse proxy 인증·HTTPS·`debug=False`가 필요하다 ([ADR-0026](adr/0026-http-localhost-only.md))
+- `/api/tools*`, `/mcp`, `/api/agent/run`, `/api/agent/runs`는 localhost 전제이며 인증이 없다. 외부 노출 시 reverse proxy 인증·HTTPS·`debug=False`가 필요하다 ([ADR-0026](adr/0026-http-localhost-only.md))
 - 테스트: 기본 pytest는 unit/API mock + tool schema contract, 실제 LLM은 eval 스크립트 ([ADR-0028](adr/0028-test-strategy-schema-contract.md))
 - `search_posts`와 `detect_duplicate`는 분리 유지. 설명에 "중복 판정 아님/일반 검색 아님"을 명시해 Agent 선택을 돕는다.
 - 게시글 상세의 AI 요약 버튼은 `summarize_thread(post_id, scope="all")`을 호출한다.
@@ -214,18 +217,22 @@ post_ai_tags(post_id, tag, model, created_at)
 ### Agent (Day 5 구현 중)
 
 - 검토용 설계 메모: [day5-agent-design.md](plans/day5-agent-design.md)
-- 구현: `RequestRouter`(intent→workflow/agent), `AgentLoop`, `LlmToolSelector`, `writing_check` workflow, `/api/agent/run`
+- 구현: `RequestRouter`(intent→workflow/agent), `AgentLoop`, `LlmToolSelector`, `writing_check` workflow, `CallLedger`, global context 예산, run 로그, `/api/agent/run`·`/api/agent/runs`
 - `writing_check`는 LLM loop 없이 고정 tool 3단계. 응답 `steps=3`은 LLM 호출이 아니라 tool 단계 수
 - 요청 유형: UI/API intent + LLM tool 선택, classifier/router는 보류 ([ADR-0030](adr/0030-day5-request-intent.md))
 - Tool 선택: native function calling + tool 7개, prefilter 없음 ([ADR-0031](adr/0031-day5-default-model-seam.md))
 - 루프: step=LLM 호출, 전역 `MAX_STEPS=8` + `RouteDecision.max_steps`, step당 tool 최대 3개, 마지막 turn은 tool 없이 finalize ([ADR-0032](adr/0032-day5-loop-end.md))
 - 반복: run-level `CallLedger` + 정규화 args + 상태 기반 skip/retry ([ADR-0033](adr/0033-day5-call-ledger.md))
+  - 구현: `agent/ledger.py`, key `(tool, canonical_json(args))`. 성공 반복 skip/finalize, 오류 1회 재시도
 - 로그: `logs/agent_runs.jsonl` + 메모리 tail, `trace_id`로 tool 로그와 연결 ([ADR-0034](adr/0034-day5-agent-log-context.md))
+  - 구현: `agent/runlog.write()`가 run 1줄 + `steps_detail` 기록, `GET /api/agent/runs`로 최근 100개 조회
 - context: tool별 8000자 + messages 전체 24000자, 초과 시 오래된 tool 결과 제거·truncated 표시
+  - 구현: `agent/context.limit_tool_result()` + `apply_budget()`. global 초과 시 오래된 tool 결과를 post_ids/summary stub으로 교체
 - 실패 답변: `answer`/`partial`/`insufficient`/`error` status, related만 있으면 partial ([ADR-0035](adr/0035-day5-failure-answer.md))
 - write AI 점검: `/api/agent/run` + `intent=writing_check`, workflow가 duplicate/title/tags 실행 ([ADR-0036](adr/0036-day5-write-check.md))
 - 응답: 공통 envelope + route별 `result`, `status`/`trace_id`/`tools_used`/`tools_failed` ([ADR-0037](adr/0037-day5-agent-response.md))
 - 모델 라우팅: 현재 `default`/`None` policy, multi-model router/step policy seam 유지
+  - 구현: `llm.chat`/`llm.chat_tools`가 `model="default"`를 `config.LLM_MODEL`로 해석한다
 - 제목 없는 요약: `search_posts` 후보 → `needs_choice` → 사용자 선택 → `summarize_thread` (아직 구현 전)
 - 요청 유형 분류 → tool 선택 → 실행 → 결과 확인 → 반복
 - 안전장치: `MAX_STEPS`, 같은 (tool, args) 반복 감지, 실패 사유 최종 답변 반영, tool 목록 표시, 실행 로그

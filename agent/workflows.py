@@ -6,7 +6,7 @@ import uuid
 from tools import registry
 
 
-def run_writing_check(draft, *, executor=None, trace_id=None):
+def run_writing_check(draft, *, executor=None, trace_id=None, recorder=None):
     executor = executor or registry.run
     title = draft.get("title")
     body = draft.get("body")
@@ -23,8 +23,23 @@ def run_writing_check(draft, *, executor=None, trace_id=None):
     tools_failed = []
     result = {"duplicate": None, "titles": [], "tags": []}
 
-    def call(name, arguments):
-        response = executor(name, arguments)
+    def call(name, arguments, step):
+        started_call = time.perf_counter()
+        response = executor(
+            name,
+            arguments,
+            trace_id=trace_id,
+            step=step,
+        )
+        if recorder is not None:
+            recorder.record(
+                step=step,
+                tool=name,
+                arguments=arguments,
+                response=response,
+                duration_ms=(time.perf_counter() - started_call) * 1000,
+                model="default",
+            )
         if response.get("ok"):
             tools_used.append(name)
             return response.get("result")
@@ -38,15 +53,15 @@ def run_writing_check(draft, *, executor=None, trace_id=None):
         )
         return None
 
-    duplicate = call("detect_duplicate", {"title": title, "body": body})
+    duplicate = call("detect_duplicate", {"title": title, "body": body}, 1)
     if duplicate is not None:
         result["duplicate"] = duplicate
 
-    titles = call("suggest_title", {"body": body, "title": title})
+    titles = call("suggest_title", {"body": body, "title": title}, 2)
     if titles is not None:
         result["titles"] = titles.get("titles", [])
 
-    tags = call("suggest_tags", {"title": title, "body": body})
+    tags = call("suggest_tags", {"title": title, "body": body}, 3)
     if tags is not None:
         result["tags"] = tags.get("tags", [])
 

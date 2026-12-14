@@ -16,6 +16,7 @@ def no_grading_by_default(monkeypatch):
     monkeypatch.setattr(config, "RAG_GRADE", "off")
     monkeypatch.setattr(config, "AUTO_TAG", False)
     monkeypatch.setattr(config, "LOG_PATH", "")
+    monkeypatch.setattr(config, "AGENT_LOG_PATH", "")
 
 
 @pytest.fixture()

@@ -8,7 +8,7 @@ from agent.workflows import run_writing_check
 def test_writing_check_success():
     calls = []
 
-    def executor(name, args):
+    def executor(name, args, **kwargs):
         calls.append((name, args))
         result = {
             "detect_duplicate": {
@@ -49,7 +49,7 @@ def test_writing_check_success():
 
 
 def test_writing_check_partial_failure():
-    def executor(name, args):
+    def executor(name, args, **kwargs):
         if name == "suggest_tags":
             return {
                 "ok": False,
@@ -80,7 +80,7 @@ def test_writing_check_partial_failure():
 
 
 def test_writing_check_all_fail():
-    def executor(name, args):
+    def executor(name, args, **kwargs):
         return {
             "ok": False,
             "tool": name,
@@ -110,3 +110,27 @@ def test_writing_check_requires_title_and_body():
 def test_writing_check_rejects_non_string_draft():
     with pytest.raises(ValueError):
         run_writing_check({"title": 1, "body": "b"}, executor=lambda *_: {})
+
+
+def test_writing_check_records_steps():
+    from agent.runlog import StepRecorder
+
+    recorder = StepRecorder()
+
+    run_writing_check(
+        {"title": "t", "body": "b"},
+        executor=lambda name, args, **kwargs: {
+            "ok": True,
+            "tool": name,
+            "result": {},
+        },
+        trace_id="run-4",
+        recorder=recorder,
+    )
+
+    assert [entry["tool"] for entry in recorder.entries] == [
+        "detect_duplicate",
+        "suggest_title",
+        "suggest_tags",
+    ]
+    assert [entry["step"] for entry in recorder.entries] == [1, 2, 3]

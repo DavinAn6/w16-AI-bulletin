@@ -445,6 +445,34 @@
 - 테스트 16개 추가 (router 6, workflow 5, API 5)
 - 전체 **283개 통과**, 문서 **158개 OK**
 
+### Day 5 구현 4: CallLedger + context budget + run log (2026-12-14)
+
+- `agent.ledger.CallLedger`: key `(tool, canonical_json(args))`
+  - object key 정렬, 문자열 공백 축약, `query`/`keyword`/`tag`만 casefold
+  - 성공 반복 → 실행 없이 finalize, `stop_reason=repeated_call`, `can_continue=true`
+  - 오류 1회 재시도 허용, 2회째 오류면 finalize
+  - 같은 result hash가 다른 key에서 나오면 `possible_exhaustion` 로그 신호
+- `agent.context.apply_budget()`: global 24000자, 매 LLM 호출 전 적용
+  - 초과 시 오래된 tool 결과부터 `{tool, post_ids, summary}` stub으로 교체
+  - `limit_tool_result()`의 tool별 8000자 제한과 함께 loop에서 적용
+- `agent.runlog`: `logs/agent_runs.jsonl` 1 run 1줄 + 메모리 deque(100)
+  - `GET /api/agent/runs?limit=20&trace_id=...`
+  - step detail은 `args_summary` redaction만 저장. 요청/답변/본문 원문 없음
+  - loop가 `trace_id`/`step`을 `registry.run()`에 넘겨 tool 로그와 연결
+- step당 tool 3개 초과분은 `NOT_EXECUTED` tool 응답으로 남겨 assistant tool_calls와 메시지 순서를 보존
+- global stub은 `get_post` 결과의 `post.id`도 `post_ids`에 포함
+- 테스트 30개 추가 (ledger, context, runlog/rotation, loop 반복/예산/로그, API, 모델 해석)
+- live `intent=auto`: "게시판에서 RAG 관련 글 찾아줘" → `search_posts(tag=RAG)`, 2 step, status answer
+  - run 로그와 tool 로그가 같은 trace_id, step 1로 연결됨
+- live `intent=auto`: "이번 주 RAG 관련 글 있어?" → `weekly_report(days=7)`, 2 step, 6.8초
+  - run 로그 `context_chars=600`, tool 로그 step 1 일치
+  - 기대는 `search_posts(days=7, tag=rag)`이므로 tool 선택 유도는 6단계에서 보강
+- live `intent=writing_check`: 3 step, run 로그 `steps_detail` 3개, tool 로그 step 1~3 일치
+- **버그 발견/수정**: `model="default"`가 실제 API에 그대로 전송돼 404
+  - `llm.chat`/`llm.chat_tools`가 `default`를 `config.LLM_MODEL`로 해석하도록 수정
+  - 회귀 테스트 2개 추가
+- 전체 **313개 통과**, 문서 **170개 OK**
+
 ### AI 태그 파생 데이터 (2026-12-12)
 
 - `posts.tags`는 작성자 표시용으로 그대로 유지

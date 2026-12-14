@@ -51,7 +51,8 @@ flowchart LR
 - Tool 스키마는 `tools/definitions.py`, 검증·실행은 `tools/registry.py`, 구현은 `tools/handlers.py`에 둔다.
 - MCP 경계는 `tools/mcp.py` adapter가 맡는다. core `registry.run()`은 `{ok, result|error}`를 유지하고, adapter가 MCP `CallToolResult`로 변환한다.
 - Tool 호출 로그의 redaction·rotation은 `tools/audit.py`가 맡는다. JSONL은 `logs/tool_calls.jsonl`에 남는다.
-- Agent context 길이 제한은 `agent/context.py`가 맡는다. tool/API는 full을 유지하고, LLM messages에 넣기 전에만 자른다.
+- Agent context 예산은 `agent/context.py`가 맡는다. tool/API는 full을 유지하고, LLM messages에 넣기 전에만 자른다.
+- Agent 반복/재시도 판정은 `agent/ledger.py`, run 로그는 `agent/runlog.py`가 맡는다. run 로그는 원문 없이 redacted step 요약만 남긴다.
 
 ## 인덱싱 흐름 (Day 2)
 
@@ -154,31 +155,46 @@ sequenceDiagram
   participant W as workflows
   participant S as LlmToolSelector
   participant T as tools.registry
+  participant L as CallLedger
+  participant C as context
+  participant G as runlog
 
   U->>F: POST /api/agent/run
   F->>R: route(payload)
   alt intent=writing_check
     R-->>F: workflow=writing_check
     F->>A: run(payload)
-    A->>W: run_writing_check(draft)
+    A->>W: run_writing_check(draft, recorder)
     W->>T: detect_duplicate → suggest_title → suggest_tags
+    W->>G: StepRecorder.record(step 1~3)
     W-->>A: duplicate/titles/tags + tools_used/failed
   else auto
     R-->>F: agent
     F->>A: run(payload)
     loop max_steps
+      A->>C: apply_budget(messages)
       A->>S: select(messages, tools)
       S-->>A: tool_calls / final
-      A->>T: run(name, args)
-      T-->>A: {ok, result|error}
+      A->>L: check(tool, args)
+      alt execute
+        A->>T: run(name, args, trace_id, step)
+        T-->>A: {ok, result|error}
+        A->>L: record(response)
+        A->>C: limit_tool_result()
+      else repeat
+        A->>A: finalize without tools
+      end
     end
   end
+  A->>G: write(run summary + step details)
   A-->>U: 200 공통 envelope (status/trace_id/result)
 ```
 
 - `intent`는 구조 신호다. 텍스트를 분류하지 않고 `writing_check`처럼 명시된 경우만 workflow로 보낸다.
 - `writing_check`는 LLM loop 없이 고정 tool 3단계를 실행한다. `steps=3`은 tool 단계 수다.
 - 일반 `auto` 경로는 `LlmToolSelector`가 native function calling으로 다음 tool을 고른다.
+- 같은 `(tool, canonical args)`가 성공 후 반복되면 실행하지 않고 finalize한다. 오류는 1회만 재시도한다.
+- global context가 24000자를 넘으면 오래된 tool 결과부터 stub으로 바꾼다. run 로그에는 `context_dropped`/`truncated`가 남는다.
 
 ## 데이터 모델
 

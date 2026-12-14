@@ -41,11 +41,13 @@
 | `tools/audit.py` | tool 호출 로그 redaction·JSONL rotation |
 | `tools/handlers.py` | search/get/duplicate/title/tags/weekly/summary 구현 |
 | `tools/errors.py` | `ToolError` |
-| `agent/context.py` | Agent tool 결과 길이 제한(trim) |
+| `agent/context.py` | tool별 trim + messages global 예산 |
 | `agent/types.py` | RouteDecision/ToolCall/Selection dataclass |
 | `agent/router.py` | RequestRouter(intent→workflow/agent) + DefaultRouter |
-| `agent/loop.py` | Agent loop skeleton (selector/executor) |
+| `agent/loop.py` | Agent loop (ledger/context/run log 포함) |
 | `agent/selector.py` | native function calling → Selection |
+| `agent/ledger.py` | run-level CallLedger (반복/재시도 판정) |
+| `agent/runlog.py` | Agent run JSONL + 최근 100개 + step recorder |
 | `agent/workflows.py` | writing_check workflow |
 | `tools/__init__.py` | tool 패키지 표시 |
 | `scripts/eval_retrieval.py` | 검색 평가 CLI(tune/held-out) |
@@ -186,17 +188,36 @@ app.api_agent_run()
       │     ├─ detect_duplicate(title, body)   임베딩/threshold, LLM 없음
       │     ├─ suggest_title(body)             LLM
       │     ├─ suggest_tags(title, body)       LLM/기존 태그 fallback
+      │     ├─ runlog.StepRecorder.record()    step 1~3 요약
       │     └─ { duplicate, titles, tags } 조립
       │        status=answer/partial(tool 실패 일부)/error(전부 실패)
       └─ agent route
+         ├─ context.apply_budget()       global 24000자, 오래된 tool stub
          ├─ selector.LlmToolSelector.select/finalize
-         ├─ tools.registry.run()         tool 검증·실행
+         ├─ ledger.CallLedger.check()
+         │  ├─ 성공 반복 → 실행 없이 finalize, stop_reason=repeated_call
+         │  ├─ 오류 1회 → 재시도 허용
+         │  └─ 오류 2회 → 실행 없이 finalize
+         ├─ tools.registry.run(trace_id, step)  tool 검증·실행, 호출 로그 연결
+         ├─ context.limit_tool_result()   tool별 8000자
          └─ MAX_STEPS까지 반복, 마지막 호출은 tool 없이 finalize
+      └─ runlog.write()                  run 1줄 JSONL + 메모리 tail
    ← 200 공통 envelope | 400 입력 오류 | 501 미구현 route | 502 agent 실패
 ```
 
 - workflow의 `steps=3`은 LLM 호출 수가 아니라 고정 tool 단계 수다. LLM loop를 타지 않는다.
 - 공통 envelope: `trace_id`, `status`, `route`, `workflow`, `result`, `tools_used`, `tools_failed`, `stop_reason`, `can_continue`, `steps`, `elapsed_ms`, `error`.
+- run 로그는 답변·본문 원문을 저장하지 않는다. `args_summary`는 길이/해시, tool 결과는 키/개수만 남긴다.
+
+### Agent run 로그 `GET /api/agent/runs`
+
+```text
+app.api_agent_runs()
+└─ runlog.recent(limit, trace_id)
+   ├─ 메모리 deque(최근 100 run), 최신순
+   ├─ trace_id가 있으면 해당 run만 필터
+   └─ limit 1~100 (기본 20)
+```
 
 ### Tool 목록 `GET /api/tools`
 
@@ -341,6 +362,7 @@ python scripts/check_docs.py
 | `app.mcp_endpoint()` | JSON-RPC | 200 / 204 / 400 | `mcp.handle`, `POST /mcp` |
 | `app.api_rag_ask()` | JSON | 200 답변 / 400·502 | `answer.answer_question` |
 | `app.api_agent_run()` | JSON | 200 envelope / 400·501·502 | `run_agent` |
+| `app.api_agent_runs()` | 쿼리(`limit`, `trace_id`) | 200 run 목록 | `runlog.recent` |
 | `app.main()` | — | 서버 실행 | `repo.init_db`, `app.run(5001)` |
 
 ### `repo.py`
@@ -378,9 +400,9 @@ python scripts/check_docs.py
 | `llm._l2(vec)` | 벡터 | 정규화 벡터 | — |
 | `llm._mock_vector(text)` | 텍스트 | 16차원 벡터 | 결정적, `MOCK_LLM=1` |
 | `llm.embed(texts, model)` | 텍스트 목록 | 벡터 목록 | mock 또는 원격, L2 |
-| `llm.chat(messages, model, **kw)` | 메시지 | 텍스트 | `LLM_NO_THINK=1`이면 `reasoning_effort="none"` |
+| `llm.chat(messages, model, **kw)` | 메시지 | 텍스트 | `model="default"`는 `config.LLM_MODEL`, `LLM_NO_THINK=1`이면 `reasoning_effort="none"` |
 | `llm._assistant_message(message)` | API message | dict | `tool_calls` 정규화 |
-| `llm.chat_tools(messages, tools, model, allow_tools)` | 메시지·tool schema | assistant message | native function calling |
+| `llm.chat_tools(messages, tools, model, allow_tools)` | 메시지·tool schema | assistant message | native function calling, `default` 모델 해석 |
 
 ### `rag/` · `tags.py`
 
@@ -433,7 +455,28 @@ python scripts/check_docs.py
 | `context.trim_text(text, max_chars)` | 텍스트·한도 | `(trimmed, truncated)` | 문장/줄 경계 우선, `…` |
 | `context._shrink_strings(value, max_chars)` | 값·한도 | 값 | 긴 문자열 재귀 축소 |
 | `context._trim_get_post(result, max_chars)` | 결과·한도 | `(limited, meta)` | body/comments 예산 |
-| `context.limit_tool_result(name, result, max_chars)` | tool·결과 | `(limited, meta)` | Day 5 Agent 루프 진입점 |
+| `context.limit_tool_result(name, result, max_chars)` | tool·결과 | `(limited, meta)` | tool별 8000자 진입점 |
+| `context._message_chars(messages)` | messages | 글자 수 | global 예산 계산 |
+| `context._tool_payload(message)` | tool 메시지 | dict | content JSON 파싱 |
+| `context._tool_stub(message)` | tool 메시지 | stub 메시지 | tool/post_ids/summary만 유지 |
+| `context.apply_budget(messages, max_chars)` | messages·한도 | `(messages, meta)` | global 24000자, 오래된 tool부터 제거 |
+
+### `agent/ledger.py`
+
+| 함수 | 입력 | 출력 | 비고 |
+|---|---|---|---|
+| `ledger._canonical_value(value, key)` | 값·키 | 정규화 값 | key 정렬, 공백 축약, 검색 키 casefold |
+| `ledger.canonical_args(arguments)` | tool args | canonical JSON | `(tool, args)` key 재료 |
+| `ledger._result_hash(result)` | tool 결과 | 16자 hash | `possible_exhaustion` 보조 신호 |
+
+### `agent/runlog.py`
+
+| 함수 | 입력 | 출력 | 비고 |
+|---|---|---|---|
+| `runlog._rotate(path, backups)` | 경로·백업 수 | — | JSONL rotation |
+| `runlog.write(entry)` | run 요약 | 저장된 entry | 메모리 deque(100) + JSONL, OSError 무시 |
+| `runlog.recent(limit, trace_id)` | 한도·trace | run 목록 | 최신순 |
+| `runlog.clear()` | — | — | 테스트/재시작용 메모리 초기화 |
 
 ### `rag/duplicate_eval.py`
 
@@ -461,9 +504,11 @@ python scripts/check_docs.py
 | `agent.types.ToolCall` | tool 이름·args·call id | — |
 | `agent.types.Selection` | 다음 tool calls 또는 final | assistant_message 포함 가능 |
 | `agent.router.DefaultRouter` | 요청당 1회 default route | workflow/model router는 이후 |
-| `agent.loop.AgentLoop` | selector→executor→messages 반복 | max_steps, finalize, tools_used/failed |
+| `agent.loop.AgentLoop` | selector→executor→messages 반복 | ledger, global context, run log |
 | `agent.router.RequestRouter` | intent/draft → workflow/agent | 텍스트 키워드 분류 없음 |
-| `workflows.run_writing_check(draft, executor, trace_id)` | draft | writing_check envelope | duplicate/title/tags |
+| `agent.ledger.CallLedger` | `(tool, canonical args)` 상태 | execute/skip/finalize | 성공 반복 skip, 오류 1회 재시도 |
+| `agent.runlog.StepRecorder` | tool 호출 1건 | step 요약 | args는 redaction |
+| `workflows.run_writing_check(draft, executor, trace_id, recorder)` | draft | writing_check envelope | duplicate/title/tags |
 
 ### `autotag.py`
 

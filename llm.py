@@ -50,8 +50,9 @@ def chat(messages, *, model=None, **kwargs):
     if config.LLM_NO_THINK and "reasoning_effort" not in kwargs:
         kwargs["reasoning_effort"] = "none"
 
+    model = config.LLM_MODEL if model in (None, "default") else model
     resp = _get_client().chat.completions.create(
-        model=model or config.LLM_MODEL,
+        model=model,
         messages=messages,
         **kwargs,
     )
@@ -92,7 +93,7 @@ def chat_tools(messages, tools, *, model=None, allow_tools=True, **kwargs):
     if config.LLM_NO_THINK and "reasoning_effort" not in kwargs:
         kwargs["reasoning_effort"] = "none"
 
-    kwargs["model"] = model or config.LLM_MODEL
+    kwargs["model"] = config.LLM_MODEL if model in (None, "default") else model
     kwargs["messages"] = messages
     if allow_tools and tools:
         kwargs["tools"] = tools
