@@ -5,3 +5,5 @@ openai>=2,<3
 tiktoken>=0.9,<1
 langchain-core>=1,<2
 langchain-openai>=1,<2
+mcp>=1.30,<2
+jsonschema>=4.20,<5

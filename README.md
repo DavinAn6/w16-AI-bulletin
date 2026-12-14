@@ -1,6 +1,6 @@
 # 자취 생활 Q&A
 
-자취 생활 게시글을 근거로 답하는 AI 게시판 학습 프로젝트입니다. 게시판·웹 화면·seed 데이터, AI 요약·embedding 색인과 RAG 질의응답을 구현했습니다. MCP와 Agent는 후속 단계입니다.
+자취 생활 게시글을 근거로 답하는 AI 게시판 학습 프로젝트입니다. 게시판·웹 화면·seed 데이터, AI 요약·embedding 색인, RAG 질의응답과 로컬 MCP 도구를 구현했습니다. Agent와 작성 화면 AI 점검 연결은 후속 단계입니다.
 
 ## 실행
 
@@ -49,8 +49,12 @@ MONGODB_DB=living_qa
 | `app/rag.py` | 검색·context 구성, RAG 지침과 출처 스키마, 답변 검증, LangChain 체인 |
 | `app/llm.py` | 모델 클라이언트, 범용 텍스트·구조화 응답·embedding 호출, 외부 API 오류 처리 |
 | `app/indexing.py` | 문서 분할, embedding 색인 생성, 활성 버전 전환과 실패 복구 |
+| `app/board_tools.py` | 조건 검색, 유사 게시글 기반 태그 추천 |
+| `app/mcp/tools.py` | 도구 입력·출력 스키마, 입력 검증, 오류 변환과 호출 로그 |
+| `app/mcp/server.py` | 공식 SDK 기반 stdio MCP 서버와 DB·AI 수명 관리 |
+| `app/mcp/client.py` | MCP 서버 실행, 초기화와 클라이언트 세션 관리 |
 
-`board_service`는 Flask 요청 문맥에 의존하지 않고 DB와 AI 제공 함수를 전달받습니다. 글·댓글은 먼저 저장하고 AI를 준비하므로 AI 설정 오류가 저장 성공을 취소하지 않습니다. 향후 MCP에서도 같은 작업 흐름을 호출할 수 있으며, MCP 연결 자체는 아직 구현하지 않았습니다.
+`board_service`는 Flask 요청 문맥에 의존하지 않고 DB와 AI 제공 함수를 전달받습니다. 글·댓글은 먼저 저장하고 AI를 준비하므로 AI 설정 오류가 저장 성공을 취소하지 않습니다. MCP의 `summarize_thread`도 이 서비스의 요약·캐시 처리를 재사용합니다.
 
 `ValidationError`와 `PostNotFoundError`는 Flask 경계에서 각각 400·404로 변환합니다. 잘못된 JSON은 HTTP 요청 처리 단계에서 거절합니다. 재색인 CLI의 잘못된 `--post-id`도 DB·AI 연결 전에 검사합니다.
 
@@ -208,6 +212,46 @@ AI 응답은 JSON schema로 `answer`, `insufficient_evidence`, `citations`를 �
 
 화면은 로딩·중복 제출 방지·오류 안내·질문 유지·출처 링크를 제공합니다. 다른 화면으로 이동하면 대기 중인 브라우저 요청을 취소하고 이전 응답이 새 화면에 나타나지 않도록 합니다. 취소가 이미 전송된 서버의 AI 처리를 중단하는 것은 아닙니다. RAG 응답 캐시는 없으며 관련 질문은 보통 embedding 1회와 답변 생성 1회, 낮은 점수의 질문은 embedding만 호출합니다.
 
+## MCP 도구
+
+공식 Python SDK `mcp>=1.30,<2`를 사용합니다. 클라이언트가 별도 Python 서버 프로세스를 실행하고 표준 입출력으로 MCP 초기화·도구 목록 조회·호출을 수행합니다. Flask 실행이나 별도 포트는 필요하지 않습니다. 서버 stdout은 프로토콜 전용이고 로그는 stderr로 출력합니다.
+
+| 도구 | 입력 | 성공 응답의 `data` |
+| --- | --- | --- |
+| `search_posts` | 선택: `keyword`, `tags`, `date_from`, `date_to`, `limit`(기본 10, 1~50) | `posts` 배열 |
+| `get_post` | `post_id` | 본문·댓글을 포함한 게시글 |
+| `suggest_tags` | `title`, `body`, 선택: `existing_tags` | `tags` 배열, 최대 5개 |
+| `summarize_thread` | `post_id` | `summary`, `truncated`, `cached` |
+
+조건 검색은 제목·본문의 대소문자를 구분하지 않는 문자열 검색이며, 지정한 태그를 모두 가진 글을 최신순으로 반환합니다. 날짜는 생성일 기준 ISO 8601이고 양 끝을 포함합니다. 시간대 생략 시 UTC이며 날짜만 지정하면 해당 날짜 00:00 UTC입니다. 하루 전체를 조회하려면 종료 시각을 함께 지정합니다.
+
+태그 추천은 제목과 본문을 합친 앞 1000자를 기존 RAG 벡터 검색에 전달합니다. 점수 0.65 이상인 글의 태그에 유사도 점수를 합산하며 같은 글의 여러 chunk는 한 번만 반영합니다. 기존 입력 태그를 제외하고 점수순 최대 5개를 반환합니다. 관련 글이 없으면 빈 배열이며, 태그 생성 LLM 호출은 없습니다. 검색 embedding 비용은 발생할 수 있습니다. 추천 결과를 작성 화면에 적용하는 기능은 후속 단계입니다.
+
+모든 도구는 입력·출력 JSON schema를 제공하고, 입력 오류를 DB·AI 연결 전에 검사합니다. 성공은 `{"ok":true,"data":{...}}`, 실패는 `{"ok":false,"error":{"code":"invalid_input","message":"..."}}` 형식입니다. 실패 시 MCP `isError=true`도 설정합니다. 오류 코드는 `invalid_input`, `not_found`, `ai_error`, `database_error`, `internal_error`로 구분하며 원본 예외·자격 증명은 반환하지 않습니다.
+
+```json
+{"name":"suggest_tags","arguments":{"title":"수건 냄새","body":"실내 건조 후 냄새가 나요","existing_tags":["수건"]}}
+```
+
+위 호출의 성공 응답 형식 예시:
+
+```json
+{"ok":true,"data":{"tags":["세탁","실내건조"]}}
+```
+
+태그 내용은 기존 게시글과 검색 결과에 따라 달라집니다. 호출 로그에는 도구 이름, 검증된 인자, 성공 여부, 실패 코드와 실행 시간(ms)을 기록합니다. 검증 실패 인자는 로그에 남기지 않습니다. 정상 인자의 제목·본문은 로그에 포함되므로 로그를 공유할 때 내용을 확인합니다. 현재 로그는 stderr이며 MongoDB `ai_runs` 영속 기록은 Agent 단계 범위입니다. 요약 도구는 기존 게시글의 요약 캐시를 갱신할 수 있습니다.
+
+```powershell
+# 외부 연결 없이 실제 MCP stdio 통신 검증: 개발 의존성 필요
+.\.venv\Scripts\python.exe scripts/check_mcp.py --offline
+# 실제 Atlas·OpenAI 검증: .env와 seed·READY 벡터 인덱스 필요, API 비용 발생 가능
+.\.venv\Scripts\python.exe scripts/check_mcp.py
+# MCP 클라이언트에 등록할 서버 실행 명령
+.\.venv\Scripts\python.exe -m app.mcp.server
+```
+
+검증 스크립트는 도구 목록과 4개 도구의 정상 호출, 요약 캐시 재사용, 도구별 잘못된 입력, 역전된 날짜 범위와 없는 글을 검사하고 요청·응답을 출력합니다. 실제 모드에서는 최신 게시글의 요약 캐시를 생성할 수 있으며 글·댓글 원문을 변경하지 않습니다. `--offline`은 `tests/mcp_fixture_server.py`의 임시 메모리 DB·가짜 검색·AI를 사용하며 실제 외부 연동 검증과 구분합니다.
+
 ## 검증
 
 ```powershell
@@ -279,3 +323,18 @@ AI 응답은 JSON schema로 `answer`, `insufficient_evidence`, `citations`를 �
 - 예외 분리: HTTP와 독립적인 입력·게시글 없음 예외, 기존 400·404 JSON 응답, 재색인 CLI의 잘못된 ID 사전 검사를 확인했습니다.
 - AI 정책 분리: 요약 입력·출력 제한, RAG 프롬프트·출처 스키마·출력 제한, 불완전 응답·파싱 오류 처리와 클라이언트 지연 초기화를 확인했습니다. embedding 설정 오류가 요약을 막지 않는 경우도 포함합니다.
 - 이번 리팩터링에서는 실제 OpenAI·Atlas 연동을 다시 실행하지 않았습니다. 기존 실제 연동·RAG 평가 기록은 위 항목에 보존했습니다.
+
+### MCP 도구 검증 결과 (2026-12-14)
+
+- 전체 자동 테스트 **94개 통과, 외부 연동 3개 제외**. 새 MCP 테스트 18개에는 별도 서버 프로세스를 실행하는 실제 stdio 통신 검증이 포함됩니다.
+- 조건 검색의 키워드·태그·날짜 필터, 정규식 문자의 일반 문자 처리, ID·빈 값·날짜 범위·limit 검증, 태그 추천의 중복 글 제거·점수 기준·기존 태그 제외, 요약 캐시를 확인했습니다.
+- 없는 글·AI 실패·DB 실패의 오류 구분, 검증 전 외부 연결 방지, 호출 로그 필드와 비밀값 비노출을 확인했습니다.
+- `scripts/check_mcp.py --offline` 통과: 메모리 DB·가짜 검색·AI로 도구 목록, 4개 도구의 입력·출력 스키마와 정상·오류 응답을 실제 MCP 경유로 검사했습니다.
+- `scripts/check_mcp.py` 실제 Atlas·OpenAI 연결 검증도 통과했습니다. 태그 추천 embedding은 HTTP 200, 요약은 기존 캐시를 반환해 새 요약 생성 API를 호출하지 않았습니다. 잘못된 입력·역전 날짜·없는 글의 MCP 오류 응답도 확인했습니다.
+- 설치 SDK는 `mcp 1.30.0`이며 `pip check`를 통과했습니다. 웹 UI 변경과 Agent 도구 자동 선택은 이번 범위에 포함하지 않습니다.
+
+### 외부 연동 테스트 추가 실행 결과 (2026-12-14)
+
+- 기본 실행에서 제외했던 테스트를 `pytest tests/test_atlas_integration.py tests/test_day2_live.py -q --atlas --live-ai`로 별도 실행해 **3개 모두 통과**했습니다.
+- 실제 Atlas의 seed 반복 실행·글과 댓글 저장·새 연결 재조회, 실제 OpenAI의 새 요약 생성·캐시 재사용과 글·댓글 자동 재색인, 기존 seed의 활성 벡터 검색을 확인했습니다. 테스트용 임시 DB는 실행 후 정리했습니다.
+- 샌드박스에서는 DNS 제한으로 연결에 실패했으며, 외부 네트워크 접근을 허용한 재실행에서 통과했습니다. 요약·embedding API 비용이 발생한 실행입니다. 기본 테스트에서 외부 연동 3개를 제외하는 정책은 유지합니다.
