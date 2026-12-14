@@ -335,6 +335,17 @@
 - [ADR-0031](adr/0031-day5-default-model-seam.md)
 - 테스트 변경 없음, 전체 **253개 통과**, 문서 **153개 OK**
 
+### Day 5 설계 3번: 루프 종료 (2026-12-14)
+
+- step = LLM 호출 1회, `MAX_STEPS=5`
+- step당 최대 tool call 3개
+- context는 step 간 공유
+- 마지막 turn은 `tools` 제거 또는 `tool_choice=none`으로 finalize
+- 마지막에 tool 요청/빈 응답이면 `partial`/`insufficient`, `stop_reason=max_steps`, `can_continue=true`
+- 같은 `(tool, normalized_args)` 반복은 실행하지 않고 finalize
+- [ADR-0032](adr/0032-day5-loop-end.md)
+- 테스트 변경 없음, 전체 **253개 통과**, 문서 **153개 OK**
+
 ### AI 태그 파생 데이터 (2026-12-12)
 
 - `posts.tags`는 작성자 표시용으로 그대로 유지

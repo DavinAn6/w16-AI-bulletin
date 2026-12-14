@@ -47,18 +47,21 @@
 
 ## 3. 루프와 종료
 
-- `MAX_STEPS=5`
+**결정**: [ADR-0032](../adr/0032-day5-loop-end.md)
+
+- step = LLM 호출 1회 (`MAX_STEPS=5`)
+- 한 step에서 최대 `MAX_TOOL_CALLS_PER_STEP=3` tool call
+- messages/tool 결과는 step 간 공유
 - 종료 조건:
   1. LLM이 tool call 없이 최종 답변
-  2. step 한도 도달
-  3. 같은 `(tool, arguments)` 반복 감지
+  2. `MAX_STEPS` 도달 → 마지막 호출은 tool 없이 finalize
+  3. 같은 `(tool, normalized_args)` 반복 → 실행하지 않고 finalize
+- 마지막 finalize에서 tool 요청/빈 응답/형식 위반이면 `partial`/`insufficient`, `stop_reason=max_steps`, `can_continue=true`
 - 오류 처리:
   - `INVALID_ARGUMENTS` → allowed를 보고 인자 수정 재시도
   - `POST_NOT_FOUND` → 검색으로 대체
   - `LLM_BAD_OUTPUT` → 해당 tool 결과 없이 진행
   - `TOOL_FAILED` → 중단 또는 대체 답변
-
-**열린 결정**: 반복 감지 키를 정확한 arguments로 할지, 정규화한 arguments로 할지.
 
 ## 4. 로그와 context
 
