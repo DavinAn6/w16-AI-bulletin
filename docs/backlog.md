@@ -41,6 +41,7 @@
 | 배치 임베딩 | 인덱싱 처리량 | 지금은 글 1개씩 | [ADR-0004](adr/0004-sync-indexing-separate-transaction.md) |
 | 무중단 인덱스 swap | 재인덱싱 다운타임 | 현재 전체 4.4초 | [ADR-0005](adr/0005-reindex-on-model-change.md) |
 | MCP transport 보강 | 외부 MCP 클라이언트/stdio·SSE 필요 | 현재 HTTP JSON-RPC adapter만, core는 재사용 | [ADR-0019](adr/0019-mcp-adapter.md) |
+| 감사 로그 DB | 통계·감사·다중 프로세스 필요 | 현재 redacted JSONL, 조회 API는 메모리 100건 | [ADR-0020](adr/0020-tool-call-log.md) |
 | LLM_FAILED 분리 | Day 5 재시도에서 upstream/내부 오류 구분 필요 | 현재 `TOOL_FAILED` 500에 포함 | — |
 | 댓글 페이지네이션 | 댓글 수백 개 | 현재 전부 로드 | — |
 | 스트리밍 응답 | 체감 지연 | 현재 완성 후 반환 | — |
@@ -77,4 +78,5 @@
 - Day 4 보강: AI 태그 파생 테이블 `post_ai_tags` ([ADR-0015](adr/0015-ai-tags-derived.md))
 - Day 4 보강: 입력 검증은 custom validator 유지 ([ADR-0018](adr/0018-custom-tool-validation.md))
 - Day 4 보강: MCP JSON-RPC adapter + `POST /mcp` ([ADR-0019](adr/0019-mcp-adapter.md))
+- Day 4 보강: redacted JSONL 호출 로그 + `trace_id`/`step` ([ADR-0020](adr/0020-tool-call-log.md))
 - Day 3 추가: 2콜 direct/case grading (`RAG_GRADE`)

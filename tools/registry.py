@@ -12,6 +12,7 @@ import time
 from collections import deque
 from datetime import datetime, timezone
 
+from tools import audit
 from tools.definitions import TOOLS
 from tools.errors import ToolError
 
@@ -141,20 +142,32 @@ def validate_arguments(schema, arguments):
     return cleaned
 
 
-def _log_call(name, arguments, response, error_code, started):
+def _log_call(
+    name,
+    arguments,
+    response,
+    error_code,
+    started,
+    trace_id=None,
+    step=None,
+):
     entry = {
         "at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "trace_id": trace_id,
+        "step": step,
         "tool": name,
-        "arguments": arguments,
+        "arguments": audit.redact_arguments(name, arguments),
         "ok": bool(response and response.get("ok")),
         "error": error_code,
         "duration_ms": round((time.perf_counter() - started) * 1000, 1),
+        **audit.result_summary(response),
     }
     _CALLS.append(entry)
     logger.info("tool_call %s", json.dumps(entry, ensure_ascii=False, default=str))
+    audit.write(entry)
 
 
-def run(name, arguments=None):
+def run(name, arguments=None, *, trace_id=None, step=None):
     arguments = {} if arguments is None else arguments
     started = time.perf_counter()
     response = None
@@ -187,13 +200,23 @@ def run(name, arguments=None):
             },
         }
     finally:
-        _log_call(name, arguments, response, error_code, started)
+        _log_call(
+            name,
+            arguments,
+            response,
+            error_code,
+            started,
+            trace_id,
+            step,
+        )
 
     return response
 
 
-def call_log():
-    return list(_CALLS)
+def call_log(trace_id=None):
+    if trace_id is None:
+        return list(_CALLS)
+    return [entry for entry in _CALLS if entry.get("trace_id") == trace_id]
 
 
 def clear_call_log():

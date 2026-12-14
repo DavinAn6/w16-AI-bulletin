@@ -26,7 +26,7 @@
 | Embedding | `bge-m3` (1024차원) |
 | 검색 | Dense (코사인) |
 | Tool | in-process registry + MCP adapter (7개) |
-| Test | pytest (194개) |
+| Test | pytest (201개) |
 
 ## 실행
 
@@ -61,7 +61,7 @@ ollama pull bge-m3
 ## 테스트
 
 ```bash
-.venv/bin/pytest -q     # 194 passed
+.venv/bin/pytest -q     # 201 passed
 ```
 
 테스트마다 임시 SQLite 파일을 쓰고 끝나면 사라진다. 실제 `board.db`는 바뀌지 않는다.
@@ -100,6 +100,7 @@ ai-board-helper/
 │   ├── definitions.py     tool 스키마·handler 연결
 │   ├── registry.py        검증·실행·호출 로그
 │   ├── mcp.py             MCP JSON-RPC adapter
+│   ├── audit.py           로그 redaction·rotation
 │   ├── handlers.py        tool 구현
 │   └── errors.py          구조화된 ToolError
 ├── eval/
@@ -114,7 +115,7 @@ ai-board-helper/
 │   ├── load.py            날짜 shift + DB 적재
 │   └── posts.json         seed 54개 (검수 완료)
 ├── static/                목록·상세·작성·도우미 (common.js 공용)
-├── tests/                 194개
+├── tests/                 201개
 └── docs/                  설계 · 함수 흐름 · 아키텍처 · ADR · 검증 · 백로그
 ```
 
@@ -129,7 +130,7 @@ ai-board-helper/
 | POST | `/api/rag/ask` | 근거 기반 답변 | ✅ |
 | GET | `/api/tools` | tool 목록·inputSchema | ✅ |
 | POST | `/api/tools/<name>` | tool 실행 | ✅ |
-| GET | `/api/tools/logs` | 최근 호출 로그 | ✅ |
+| GET | `/api/tools/logs` | 최근 호출 로그 (`trace_id` 필터) | ✅ |
 | POST | `/mcp` | MCP JSON-RPC (`tools/list`·`tools/call`) | ✅ |
 | POST | `/api/agent/run` | Agent 실행 | ⏳ Day 5 |
 
@@ -212,7 +213,7 @@ seed 54개는 **LLM 생성 + 수동 보강 후 검수**했고, load 시 **가장
 
 - 검증: 필수·타입·길이·범위·알 수 없는 인자 (custom validator, [ADR-0018](docs/adr/0018-custom-tool-validation.md))
 - 에러: `UNKNOWN_TOOL`, `INVALID_ARGUMENTS`, `POST_NOT_FOUND`, `LLM_BAD_OUTPUT`, `TOOL_FAILED`
-- 로그: 최근 100건, `GET /api/tools/logs`
+- 로그: 최근 100건 + JSONL(redaction/rotation), `GET /api/tools/logs?trace_id=...`
 - `search_posts`는 일반 검색, `detect_duplicate`는 중복 판정 전용. 설명에 서로의 용도가 아님을 명시한다.
 - 게시글 상세의 **AI 요약** 버튼은 `summarize_thread(post_id, scope="all")`을 호출한다.
 
@@ -252,6 +253,20 @@ curl -X POST http://localhost:5001/api/tools/search_posts \
 curl -X POST http://localhost:5001/mcp \
   -H 'Content-Type: application/json' \
   -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'
+```
+
+### 호출 로그
+
+- 메모리 `deque(100)` + stdout: 즉시 조회·실시간
+- `logs/tool_calls.jsonl`: 재시작 후에도 남는 JSONL
+- `trace_id`/`step`: Agent 한 실행의 여러 tool 호출을 묶음
+- arguments redaction: `post_id`·`scope`·`days`·`limit`·`tag`만 값 유지. `title`·`body`·`query`는 `_len`·`_hash`만
+- 결과는 `result_keys`·`result_count`만
+- rotation: `LOG_MAX_BYTES`(기본 5MB) × `LOG_BACKUP_COUNT`(기본 3)
+- `LOG_PATH=""`이면 파일 로그 끔. `LOG_VERBOSE=1`은 로컬 preview
+
+```json
+{"at":"2026-12-14T01:30:00+00:00","trace_id":"run-1","step":1,"tool":"get_post","arguments":{"post_id":"p1"},"ok":true,"error":null,"duration_ms":1.2,"result_keys":["post"]}
 ```
 
 ## AI 태그 (Day 4 보강)
@@ -356,15 +371,15 @@ source fail: 0 | refusal fail: 0 | must_not fail: 0
 | [설계](docs/design.md) | 현재 기준 요약 (범위·구조·API·계획) |
 | [함수 흐름](docs/function_flow.md) | 요청·배치별 호출 순서와 함수 카탈로그 |
 | [아키텍처](docs/architecture.md) | Mermaid 다이어그램 |
-| [ADR](docs/adr/) | 결정의 정본 19개 (대체 포함, 대안·트레이드오프) |
+| [ADR](docs/adr/) | 결정의 정본 20개 (대체 포함, 대안·트레이드오프) |
 | [용어집](GLOSSARY.md) | 같은 것을 같은 단어로 |
 | [검증 기록](docs/verification.md) | 날짜별 테스트·수치 |
 | [백로그](docs/backlog.md) | 조건이 되면 할 일과 비범위 |
 
 ## 검증 요약
 
-- 테스트 **194개** 통과
-- Tool 7개: 스키마 검증·구조화 에러·호출 로그 테스트 34개
+- 테스트 **201개** 통과
+- Tool 7개: 스키마 검증·구조화 에러·호출 로그 테스트 43개
 - AI 태그 6개: 생성·저장·표시 분리·AI 태그 필터·실패 허용
 - `search_posts`: `tag` 필터 (`#OS` → `os`), `days=7` 기간 필터, `include_ai_tags`
 - `weekly_report`: 최근 7일 글·댓글 수 + 상위 태그
@@ -374,7 +389,7 @@ source fail: 0 | refusal fail: 0 | must_not fail: 0
 - 제목 명시 요약: `scope=post/comments/all`로 본문·댓글·전체 요약, `sources`는 해당 글
 - 요약 범위 밖 섹션 제거: 댓글 요약 요청에 `[글 요약]`이 섞여도 댓글만 반환
 - 모듈 경계 테스트: `flask`→`app.py`, `sqlite3`→`repo.py`, `openai`→`llm.py`
-- `scripts/check_docs.py`: 깨진 링크 0, 함수 카탈로그 130개 일치
+- `scripts/check_docs.py`: 깨진 링크 0, 함수 카탈로그 135개 일치
 - seed 54개 / 댓글 69개 / 청크 164개
 - 도메인 질문: "문맥 교환 비용" → `mode=answer`, 출처 2개
 - 관련 질문: "O(nlogn) 알고리즘 알려줘" → `mode=partial`, 출처 2개, related 3개
@@ -398,7 +413,8 @@ source fail: 0 | refusal fail: 0 | must_not fail: 0
 - top-3에 오탐이 1건 남음 (리랭커는 백로그)
 - Agent는 아직 없음 (Day 5)
 - Tool core는 in-process registry이고, MCP 경계는 HTTP JSON-RPC adapter다. Streamable HTTP/SSE·stdio·세션·인증은 아직 없다
-- 호출 로그는 메모리(deque 100)라 재시작하면 사라짐
+- 조회 API는 메모리 최근 100건만 본다. JSONL 파일은 남지만 API가 파일을 읽지는 않는다. 다중 프로세스는 별도 writer가 필요
+- `LOG_VERBOSE=1`은 원문 preview를 남기므로 로컬 디버깅에서만 사용
 - `suggest_title`·`suggest_tags`는 LLM 출력 품질에 의존하고, `detect_duplicate`의 0.80은 경고 기준임
 - `search_posts.days`는 **글 작성일** 기준이다. 댓글 작성일 기준 검색은 별도 기능
 - `weekly_report`의 `days=7`은 **최근 7일**이지 월~일 달력 주가 아님

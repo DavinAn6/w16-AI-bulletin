@@ -35,6 +35,7 @@ MODULES = {
     "errors": "tools/errors.py",
     "definitions": "tools/definitions.py",
     "mcp": "tools/mcp.py",
+    "audit": "tools/audit.py",
     "autotag": "autotag.py",
     "backfill_ai_tags": "scripts/backfill_ai_tags.py",
     "eval_retrieval": "scripts/eval_retrieval.py",

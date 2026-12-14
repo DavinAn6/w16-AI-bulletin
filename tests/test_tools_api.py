@@ -83,6 +83,18 @@ def test_tool_api_llm_bad_output_is_502(client, monkeypatch):
     assert res.get_json()["error"]["code"] == "LLM_BAD_OUTPUT"
 
 
+def test_tool_api_logs_filter_by_trace_id(client):
+    from tools import registry
+
+    registry.clear_call_log()
+    registry.run("get_post", {"post_id": "missing"}, trace_id="run-1", step=1)
+    registry.run("get_post", {"post_id": "missing"}, trace_id="run-2", step=1)
+
+    data = client.get("/api/tools/logs?trace_id=run-1").get_json()
+
+    assert [call["trace_id"] for call in data["calls"]] == ["run-1"]
+
+
 def test_tool_api_exposes_call_log(client):
     from tools import registry
 

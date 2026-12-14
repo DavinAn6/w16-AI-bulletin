@@ -118,7 +118,8 @@ def api_list_tools():
 
 @app.get("/api/tools/logs")
 def api_tool_logs():
-    return jsonify({"calls": registry.call_log()})
+    trace_id = request.args.get("trace_id") or None
+    return jsonify({"calls": registry.call_log(trace_id=trace_id)})
 
 
 @app.post("/api/tools/<name>")

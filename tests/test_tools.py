@@ -1,5 +1,6 @@
 """MCP tool registry와 handler."""
 
+import json
 from datetime import datetime, timedelta, timezone
 
 import pytest
@@ -412,3 +413,117 @@ def test_summarize_thread_rejects_bad_scope(db):
     assert result["ok"] is False
     assert result["error"]["code"] == "INVALID_ARGUMENTS"
     assert result["error"]["details"] == {"field": "scope", "reason": "enum"}
+
+
+def test_call_log_records_trace_id_and_step(monkeypatch):
+    monkeypatch.setitem(
+        registry.TOOLS["get_post"],
+        "handler",
+        lambda args: {"post": {"id": args["post_id"]}},
+    )
+
+    registry.run("get_post", {"post_id": "p1"}, trace_id="run-1", step=2)
+
+    entry = registry.call_log()[-1]
+    assert entry["trace_id"] == "run-1"
+    assert entry["step"] == 2
+    assert registry.call_log("run-1") == [entry]
+
+
+def test_call_log_redacts_text_arguments(monkeypatch):
+    monkeypatch.setitem(
+        registry.TOOLS["suggest_tags"],
+        "handler",
+        lambda args: {"tags": ["rag"]},
+    )
+
+    registry.run(
+        "suggest_tags",
+        {"title": "민감한 제목", "body": "민감한 본문"},
+        trace_id="run-1",
+        step=1,
+    )
+
+    entry = registry.call_log()[-1]
+    assert entry["arguments"]["title_len"] == len("민감한 제목")
+    assert entry["arguments"]["body_len"] == len("민감한 본문")
+    assert "title" not in entry["arguments"]
+    assert "body" not in entry["arguments"]
+    assert "민감한" not in json.dumps(entry, ensure_ascii=False)
+
+
+def test_call_log_redacts_result_content(monkeypatch):
+    monkeypatch.setitem(
+        registry.TOOLS["get_post"],
+        "handler",
+        lambda args: {"post": {"body": "아주 민감한 본문"}},
+    )
+
+    registry.run("get_post", {"post_id": "p1"})
+
+    entry = registry.call_log()[-1]
+    assert entry["result_keys"] == ["post"]
+    assert "아주 민감한 본문" not in json.dumps(entry, ensure_ascii=False)
+
+
+def test_jsonl_log_writes_redacted_entry(tmp_path, monkeypatch):
+    log_path = tmp_path / "tool_calls.jsonl"
+    monkeypatch.setattr(config, "LOG_PATH", str(log_path))
+    monkeypatch.setattr(config, "LOG_MAX_BYTES", 10_000_000)
+    monkeypatch.setattr(config, "LOG_BACKUP_COUNT", 3)
+    monkeypatch.setitem(
+        registry.TOOLS["suggest_tags"],
+        "handler",
+        lambda args: {"tags": ["rag"]},
+    )
+
+    registry.run(
+        "suggest_tags",
+        {"title": "민감한 제목", "body": "민감한 본문"},
+        trace_id="run-1",
+        step=1,
+    )
+
+    lines = log_path.read_text(encoding="utf-8").splitlines()
+    assert len(lines) == 1
+    entry = json.loads(lines[0])
+    assert entry["trace_id"] == "run-1"
+    assert entry["step"] == 1
+    assert entry["arguments"]["title_len"] == len("민감한 제목")
+    assert "민감한" not in lines[0]
+
+
+def test_jsonl_log_rotates(tmp_path, monkeypatch):
+    log_path = tmp_path / "tool_calls.jsonl"
+    monkeypatch.setattr(config, "LOG_PATH", str(log_path))
+    monkeypatch.setattr(config, "LOG_MAX_BYTES", 100)
+    monkeypatch.setattr(config, "LOG_BACKUP_COUNT", 2)
+    monkeypatch.setitem(
+        registry.TOOLS["get_post"],
+        "handler",
+        lambda args: {"post": {"id": args["post_id"]}},
+    )
+
+    for index in range(5):
+        registry.run(
+            "get_post",
+            {"post_id": f"p{index}"},
+            trace_id="run-1",
+            step=index,
+        )
+
+    assert log_path.exists()
+    assert (tmp_path / "tool_calls.jsonl.1").exists()
+
+
+def test_jsonl_log_failure_does_not_break_tool(tmp_path, monkeypatch):
+    monkeypatch.setattr(config, "LOG_PATH", str(tmp_path))
+    monkeypatch.setitem(
+        registry.TOOLS["get_post"],
+        "handler",
+        lambda args: {"post": {"id": args["post_id"]}},
+    )
+
+    result = registry.run("get_post", {"post_id": "p1"})
+
+    assert result["ok"] is True

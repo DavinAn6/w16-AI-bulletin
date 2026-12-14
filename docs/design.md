@@ -25,6 +25,7 @@
 | 참고 역할 | direct/case 분류 후 direct만 답변 | [0011](adr/0011-direct-case-grading.md) |
 | Tool | in-process registry + MCP adapter | [0013](adr/0013-mcp-tool-registry.md), [0019](adr/0019-mcp-adapter.md) |
 | Tool 검증 | custom validator (JSON Schema 부분집합) | [0018](adr/0018-custom-tool-validation.md) |
+| Tool 로그 | redacted JSONL + rotation | [0020](adr/0020-tool-call-log.md) |
 | 글 요약 | 제목 명시 시 본문/댓글/전체 | [0014](adr/0014-named-post-summary.md) |
 | AI 태그 | 표시 태그와 분리한 파생 테이블 | [0015](adr/0015-ai-tags-derived.md) |
 | 청크 선택 | MMR (λ=0.7, 후보 10) | [0017](adr/0017-mmr-default.md) |
@@ -60,10 +61,12 @@ rag/eval.py            임계값 스윕
 rag/index.py           재인덱싱 CLI
 tools/definitions.py   tool 스키마·handler 연결 (SEARCH/WRITING/REPORT)
 tools/registry.py      tool 검증·실행·로그
+tools/mcp.py           MCP JSON-RPC adapter
+tools/audit.py         로그 redaction·rotation
 tools/handlers.py      tool 구현
 tools/errors.py        ToolError
-eval/questions.json    검색 평가 40개 (tune 23 + heldout 17)
-eval/answer_questions.json  답변 평가 11개
+eval/questions.json    검색 평가 42개 (tune 23 + heldout 19)
+eval/answer_questions.json  답변 평가 13개
 scripts/eval_retrieval.py 검색 평가 CLI
 scripts/eval_answer.py    답변 평가 CLI
 scripts/check_docs.py     문서 링크·함수 카탈로그 검사
@@ -71,7 +74,7 @@ scripts/backfill_ai_tags.py  AI 태그 재생성
 seed/generate.py       LLM으로 seed 생성
 seed/load.py           날짜 shift + 적재
 static/                목록·상세·작성·도우미 (common.js 공용)
-tests/                 194개
+tests/                 201개
 docs/                  설계 · 함수 흐름 · 아키텍처 · ADR · 검증 · 백로그
 ```
 
@@ -104,7 +107,7 @@ post_ai_tags(post_id, tag, model, created_at)
 | POST | `/api/rag/ask` | 근거 기반 답변 | 완료 |
 | GET | `/api/tools` | tool 목록·스키마 | 완료 |
 | POST | `/api/tools/<name>` | tool 실행 | 완료 |
-| GET | `/api/tools/logs` | 최근 호출 로그 | 완료 |
+| GET | `/api/tools/logs` | 최근 호출 로그 (`trace_id` 필터) | 완료 |
 | POST | `/mcp` | MCP JSON-RPC (`tools/list`·`tools/call`) | 완료 |
 | POST | `/api/agent/run` | Agent 실행 | Day 5 |
 
@@ -171,7 +174,8 @@ post_ai_tags(post_id, tag, model, created_at)
 - 검증: 필수·타입·문자열 길이·정수 범위·알 수 없는 인자 ([ADR-0018](adr/0018-custom-tool-validation.md))
 - 응답: `{ok:true, tool, result}` 또는 `{ok:false, tool, error:{code,message,details}}`
 - 에러 코드: `UNKNOWN_TOOL`, `INVALID_ARGUMENTS`, `POST_NOT_FOUND`, `LLM_BAD_OUTPUT`, `TOOL_FAILED`
-- 로그: deque(100) + stdout, `GET /api/tools/logs`
+- 로그: deque(100) + stdout + redacted JSONL(`logs/tool_calls.jsonl`), `GET /api/tools/logs?trace_id=...`
+- 로그 redaction: `post_id`·`scope`·`days`·`limit`·`tag`만 값, `title`·`body`·`query`는 길이·해시. 결과는 키·개수만
 - MCP 경계: `tools/mcp.py`가 JSON-RPC `initialize`/`tools/list`/`tools/call`을 처리하고, core 응답을 `content`+`structuredContent`+`isError`로 변환 ([ADR-0019](adr/0019-mcp-adapter.md))
 - MCP transport는 교체 가능한 경계다. 제품 데모는 Agent→registry, MCP 데모는 `/mcp` 테스트 클라이언트로 확인한다. 외부 실제 클라이언트 연결은 선택.
 - `search_posts`: `keyword`·`tag`·`days`가 있으면 검색 전에 해당 조건으로 청크를 제한. `include_ai_tags=true`면 AI 태그도 필터에 포함

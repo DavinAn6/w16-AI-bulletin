@@ -204,6 +204,16 @@
 - `LLM_FAILED` 분리는 Day 5 재시도 정책이 필요해질 때 백로그
 - 테스트 2개 추가, 전체 **194개 통과**, 문서 검사 **130개 OK**
 
+### Day 4 설계 8번: 호출 로그 (2026-12-14)
+
+- 메모리 `deque(100)` + stdout 유지, `logs/tool_calls.jsonl` 추가
+- `trace_id`/`step`으로 Agent 실행 단위 묶기, `GET /api/tools/logs?trace_id=...`
+- arguments redaction: `post_id`·`scope`·`days`·`limit`·`tag`만 값, `title`·`body`·`query`는 `_len`·`_hash`
+- 결과는 `result_keys`·`result_count`만
+- rotation: `LOG_MAX_BYTES` 5MB × `LOG_BACKUP_COUNT` 3
+- 테스트 7개 추가(redaction·trace 필터·JSONL·rotation·로그 실패 비치명), 전체 **201개 통과**, 문서 **135개 OK**
+- [ADR-0020](adr/0020-tool-call-log.md)
+
 ### AI 태그 파생 데이터 (2026-12-12)
 
 - `posts.tags`는 작성자 표시용으로 그대로 유지

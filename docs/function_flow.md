@@ -37,6 +37,7 @@
 | `tools/definitions.py` | `TOOLS` 스키마·handler 연결(SEARCH/WRITING/REPORT) |
 | `tools/registry.py` | tool 검증·실행·구조화 에러·호출 로그 |
 | `tools/mcp.py` | MCP JSON-RPC adapter (`initialize`/`tools/list`/`tools/call`) |
+| `tools/audit.py` | tool 호출 로그 redaction·JSONL rotation |
 | `tools/handlers.py` | search/get/duplicate/title/tags/weekly/summary 구현 |
 | `tools/errors.py` | `ToolError` |
 | `tools/__init__.py` | tool 패키지 표시 |
@@ -205,6 +206,19 @@ app.api_run_tool(name)
    ← 200 {ok:true,result} | 400/404/502 {ok:false,error}
 ```
 
+### Tool 로그 `GET /api/tools/logs`
+
+```text
+app.api_tool_logs(trace_id?)
+└─ registry.call_log(trace_id)
+   ├─ deque(100)에서 조회
+   └─ trace_id가 있으면 해당 실행만 필터
+```
+
+- `registry._log_call()`이 `audit.redact_arguments()`와 `audit.result_summary()`로 로그를 만든다.
+- 같은 로그를 stdout과 `LOG_PATH` JSONL에 쓴다.
+- JSONL은 `LOG_MAX_BYTES`/`LOG_BACKUP_COUNT`로 rotation한다.
+
 ### MCP `POST /mcp`
 
 ```text
@@ -299,7 +313,7 @@ python scripts/check_docs.py
 | `app.api_create_post()` | JSON | 201 글 / 400 | `repo.create_post`, `indexer.submit` |
 | `app.api_add_comment(post_id)` | JSON | 201 댓글 / 400·404 | `repo.add_comment`, `indexer.submit` |
 | `app.api_list_tools()` | — | 200 tool 목록 | `registry.list_tools` |
-| `app.api_tool_logs()` | — | 200 호출 로그 | `registry.call_log` |
+| `app.api_tool_logs()` | 쿼리(`trace_id`) | 200 호출 로그 | `registry.call_log(trace_id)` |
 | `app.api_run_tool(name)` | 경로·JSON | 200 / 400·404·500·502 | `registry.run` |
 | `app.mcp_endpoint()` | JSON-RPC | 200 / 204 / 400 | `mcp.handle`, `POST /mcp` |
 | `app.api_rag_ask()` | JSON | 200 답변 / 400·502 | `answer.answer_question` |
@@ -399,15 +413,20 @@ python scripts/check_docs.py
 | `registry.list_tools()` | — | tool 정의 목록 | handler 제외, `inputSchema` |
 | `registry._validate_value(name, spec, value)` | 필드·스펙·값 | 검증된 값 | 타입·길이·범위 |
 | `registry.validate_arguments(schema, arguments)` | 스키마·인자 | 정리된 인자 | 필수·미지 인자 |
-| `registry._log_call(name, arguments, response, code, started)` | 호출 정보 | — | deque(100) + stdout |
-| `registry.run(name, arguments)` | 이름·인자 | `{ok, tool, result\|error}` | 검증·실행·로그 |
-| `registry.call_log()` | — | 호출 목록 | 복사본 |
+| `registry._log_call(name, arguments, response, code, started, trace_id, step)` | 호출 정보 | — | deque(100) + stdout + JSONL |
+| `registry.run(name, arguments, trace_id, step)` | 이름·인자 | `{ok, tool, result\|error}` | 검증·실행·로그 |
+| `registry.call_log(trace_id)` | trace_id | 호출 목록 | 복사본, trace 필터 |
 | `registry.clear_call_log()` | — | — | 테스트용 |
 | `mcp.list_tools()` | — | `{tools: [...]}` | MCP `tools/list` |
 | `mcp.call_tool(name, arguments)` | 이름·인자 | CallToolResult | `content`+`structuredContent`+`isError` |
 | `mcp._result(request_id, result)` | id·결과 | JSON-RPC 응답 | 성공 |
 | `mcp._error(request_id, code, message, data)` | id·코드 | JSON-RPC 에러 | 실패 |
 | `mcp.handle(payload)` | JSON-RPC 요청 | 응답 / None | initialize·tools/list·tools/call |
+| `audit._hash(value)` | 문자열 | 16자 해시 | 원문 대신 |
+| `audit.redact_arguments(name, arguments)` | tool·인자 | redacted 인자 | 길이·해시, safe key만 값 |
+| `audit.result_summary(response)` | 응답 | `result_keys`/`result_count` | 결과 본문 제외 |
+| `audit._rotate(path, backups)` | 경로·개수 | — | `.1`~`.N` 교체 |
+| `audit.write(entry)` | 로그 항목 | — | JSONL append + rotation |
 | `handlers._candidate(result)` | 검색 결과 | 요약 dict | snippet 160자 |
 | `handlers.search_posts(args)` | query·keyword·tag·days·include_ai_tags·limit | 결과 목록 | `retriever.search` |
 | `handlers.get_post(args)` | post_id | 글+댓글 | 없으면 `POST_NOT_FOUND` |

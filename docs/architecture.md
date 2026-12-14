@@ -24,6 +24,8 @@ flowchart LR
   AT --> TR
   AT --> R
   F --> TR[tools/registry.py]
+  TR --> AU[tools/audit.py]
+  AU --> LF[(logs/tool_calls.jsonl)]
   M[MCP 클라이언트] -->|JSON-RPC POST /mcp| MC[tools/mcp.py]
   MC --> TR
   TR --> DF[tools/definitions.py]
@@ -48,6 +50,7 @@ flowchart LR
 - 청크 패키징(window)은 `rag/packaging.py`가 담당한다.
 - Tool 스키마는 `tools/definitions.py`, 검증·실행은 `tools/registry.py`, 구현은 `tools/handlers.py`에 둔다.
 - MCP 경계는 `tools/mcp.py` adapter가 맡는다. core `registry.run()`은 `{ok, result|error}`를 유지하고, adapter가 MCP `CallToolResult`로 변환한다.
+- Tool 호출 로그의 redaction·rotation은 `tools/audit.py`가 맡는다. JSONL은 `logs/tool_calls.jsonl`에 남는다.
 
 ## 인덱싱 흐름 (Day 2)
 

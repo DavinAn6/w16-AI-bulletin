@@ -56,3 +56,10 @@ MIN_COMMENT_CHARS = int(os.getenv("MIN_COMMENT_CHARS", "15"))
 
 # --- Agent ---
 MAX_STEPS = int(os.getenv("MAX_STEPS", "5"))
+
+# --- Tool 호출 로그 (JSONL, redaction + rotation) ---
+LOG_PATH = os.getenv("LOG_PATH", "logs/tool_calls.jsonl")
+LOG_MAX_BYTES = int(os.getenv("LOG_MAX_BYTES", "5242880"))
+LOG_BACKUP_COUNT = int(os.getenv("LOG_BACKUP_COUNT", "3"))
+# 원문 preview 허용 (로컬 디버깅 전용)
+LOG_VERBOSE = os.getenv("LOG_VERBOSE", "0") == "1"
