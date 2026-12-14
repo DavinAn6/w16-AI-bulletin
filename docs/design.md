@@ -71,7 +71,7 @@ scripts/backfill_ai_tags.py  AI 태그 재생성
 seed/generate.py       LLM으로 seed 생성
 seed/load.py           날짜 shift + 적재
 static/                목록·상세·작성·도우미 (common.js 공용)
-tests/                 192개
+tests/                 194개
 docs/                  설계 · 함수 흐름 · 아키텍처 · ADR · 검증 · 백로그
 ```
 
@@ -127,7 +127,7 @@ post_ai_tags(post_id, tag, model, created_at)
 - 화면은 `sources`를 **답변 근거**, `sources`를 뺀 `related`를 **참고 게시글**로 나눠 보여준다
 - `cases`: direct가 아닌 관련 사례
 
-오류: 400(입력), 404(없는 글), 502(답변 생성 실패), 501(미구현 Agent).
+오류: 400(입력), 404(없는 글·tool), 500(tool 실행), 502(LLM 응답 형식), 501(미구현 Agent).
 
 ## 6. seed
 

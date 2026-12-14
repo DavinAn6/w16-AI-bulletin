@@ -300,7 +300,7 @@ python scripts/check_docs.py
 | `app.api_add_comment(post_id)` | JSON | 201 댓글 / 400·404 | `repo.add_comment`, `indexer.submit` |
 | `app.api_list_tools()` | — | 200 tool 목록 | `registry.list_tools` |
 | `app.api_tool_logs()` | — | 200 호출 로그 | `registry.call_log` |
-| `app.api_run_tool(name)` | 경로·JSON | 200 / 400·404·502 | `registry.run` |
+| `app.api_run_tool(name)` | 경로·JSON | 200 / 400·404·500·502 | `registry.run` |
 | `app.mcp_endpoint()` | JSON-RPC | 200 / 204 / 400 | `mcp.handle`, `POST /mcp` |
 | `app.api_rag_ask()` | JSON | 200 답변 / 400·502 | `answer.answer_question` |
 | `app.api_agent_run()` | JSON | 501 (Day 5) | — |

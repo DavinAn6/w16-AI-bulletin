@@ -26,7 +26,7 @@
 | Embedding | `bge-m3` (1024차원) |
 | 검색 | Dense (코사인) |
 | Tool | in-process registry + MCP adapter (7개) |
-| Test | pytest (192개) |
+| Test | pytest (194개) |
 
 ## 실행
 
@@ -61,7 +61,7 @@ ollama pull bge-m3
 ## 테스트
 
 ```bash
-.venv/bin/pytest -q     # 192 passed
+.venv/bin/pytest -q     # 194 passed
 ```
 
 테스트마다 임시 SQLite 파일을 쓰고 끝나면 사라진다. 실제 `board.db`는 바뀌지 않는다.
@@ -114,7 +114,7 @@ ai-board-helper/
 │   ├── load.py            날짜 shift + DB 적재
 │   └── posts.json         seed 54개 (검수 완료)
 ├── static/                목록·상세·작성·도우미 (common.js 공용)
-├── tests/                 192개
+├── tests/                 194개
 └── docs/                  설계 · 함수 흐름 · 아키텍처 · ADR · 검증 · 백로그
 ```
 
@@ -156,9 +156,10 @@ ai-board-helper/
 
 | 코드 | 의미 |
 |---|---|
-| 400 | 입력 검증 실패 |
-| 404 | 없는 글 / 알 수 없는 tool |
-| 502 | 답변·tool 실행 실패 (LLM/임베딩 오류) |
+| 400 | 입력 검증 실패 (`INVALID_ARGUMENTS`) |
+| 404 | 없는 글 / 알 수 없는 tool (`POST_NOT_FOUND`, `UNKNOWN_TOOL`) |
+| 500 | 예상 못한 tool 실행 오류 (`TOOL_FAILED`, LLM 연결 오류 포함) |
+| 502 | LLM 응답 형식 오류 (`LLM_BAD_OUTPUT`) |
 | 501 | 아직 구현되지 않은 Agent |
 
 ## 데이터
@@ -362,7 +363,7 @@ source fail: 0 | refusal fail: 0 | must_not fail: 0
 
 ## 검증 요약
 
-- 테스트 **192개** 통과
+- 테스트 **194개** 통과
 - Tool 7개: 스키마 검증·구조화 에러·호출 로그 테스트 34개
 - AI 태그 6개: 생성·저장·표시 분리·AI 태그 필터·실패 허용
 - `search_posts`: `tag` 필터 (`#OS` → `os`), `days=7` 기간 필터, `include_ai_tags`

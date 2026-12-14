@@ -50,6 +50,39 @@ def test_tool_api_requires_arguments_object(client):
     assert res.get_json()["error"]["code"] == "INVALID_ARGUMENTS"
 
 
+def test_tool_api_tool_failed_is_500(client, monkeypatch):
+    from tools import registry
+
+    def boom(args):
+        raise RuntimeError("boom")
+
+    monkeypatch.setitem(registry.TOOLS["get_post"], "handler", boom)
+
+    res = client.post(
+        "/api/tools/get_post", json={"arguments": {"post_id": "p1"}}
+    )
+
+    assert res.status_code == 500
+    assert res.get_json()["error"]["code"] == "TOOL_FAILED"
+
+
+def test_tool_api_llm_bad_output_is_502(client, monkeypatch):
+    from tools import registry
+    from tools.errors import ToolError
+
+    def bad(args):
+        raise ToolError("LLM_BAD_OUTPUT", "bad output")
+
+    monkeypatch.setitem(registry.TOOLS["suggest_tags"], "handler", bad)
+
+    res = client.post(
+        "/api/tools/suggest_tags", json={"arguments": {"title": "t"}}
+    )
+
+    assert res.status_code == 502
+    assert res.get_json()["error"]["code"] == "LLM_BAD_OUTPUT"
+
+
 def test_tool_api_exposes_call_log(client):
     from tools import registry
 

@@ -195,6 +195,15 @@
 - 외부 실제 클라이언트 연결은 선택. transport를 stdio/Streamable HTTP로 바꿔도 core는 그대로
 - [ADR-0019](adr/0019-mcp-adapter.md)
 
+### Day 4 설계 7번: 에러 코드와 HTTP 상태 (2026-12-14)
+
+- 에러 코드 5개는 유지
+- `TOOL_FAILED` HTTP 502 → **500** (예상 못한 실행 오류)
+- `LLM_BAD_OUTPUT`은 **502** 유지 (LLM 응답 형식 오류)
+- `INVALID_ARGUMENTS` 400, `UNKNOWN_TOOL`·`POST_NOT_FOUND` 404
+- `LLM_FAILED` 분리는 Day 5 재시도 정책이 필요해질 때 백로그
+- 테스트 2개 추가, 전체 **194개 통과**, 문서 검사 **130개 OK**
+
 ### AI 태그 파생 데이터 (2026-12-12)
 
 - `posts.tags`는 작성자 표시용으로 그대로 유지

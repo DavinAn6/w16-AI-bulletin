@@ -134,7 +134,9 @@ def api_run_tool(name):
         "INVALID_ARGUMENTS": 400,
         "UNKNOWN_TOOL": 404,
         "POST_NOT_FOUND": 404,
-    }.get(result["error"]["code"], 502)
+        "LLM_BAD_OUTPUT": 502,
+        "TOOL_FAILED": 500,
+    }.get(result["error"]["code"], 500)
     return jsonify(result), status
 
 
