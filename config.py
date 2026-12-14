@@ -62,6 +62,8 @@ MAX_STEPS = int(os.getenv("MAX_STEPS", "8"))
 AGENT_TOOL_MAX_CHARS = int(os.getenv("AGENT_TOOL_MAX_CHARS", "8000"))
 # 여러 step의 messages 전체 길이 예산 (초과 시 오래된 tool 결과 제거)
 AGENT_CONTEXT_MAX_CHARS = int(os.getenv("AGENT_CONTEXT_MAX_CHARS", "24000"))
+# 검색 결과가 top1보다 이 값 이상 낮으면 Agent 결과에서 제외
+AGENT_SEARCH_MARGIN = float(os.getenv("AGENT_SEARCH_MARGIN", "0.15"))
 
 # --- Agent run 로그 (JSONL, 원문 없이 요약) ---
 AGENT_LOG_PATH = os.getenv("AGENT_LOG_PATH", "logs/agent_runs.jsonl")

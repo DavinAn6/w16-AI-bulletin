@@ -87,6 +87,14 @@ def search_posts(args):
         ]
         mode = "browse"
 
+    if mode == "search" and results:
+        top_score = max((r.get("score") or 0.0) for r in results)
+        results = [
+            r
+            for r in results
+            if (r.get("score") or 0.0) >= top_score - config.AGENT_SEARCH_MARGIN
+        ]
+
     return {
         "mode": mode,
         "count": len(results),

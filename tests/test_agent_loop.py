@@ -444,6 +444,8 @@ def test_loop_starts_with_agent_system_prompt():
     system = selector.calls[0][0]
     assert system["role"] == "system"
     assert "반드시 search_posts" in system["content"]
+    assert "snippet은 160자 미리보기" in system["content"]
+    assert "summarize_thread를 호출하고" in system["content"]
     assert "weekly_report" in system["content"]
     assert "문맥 교환 비용" in system["content"]
 

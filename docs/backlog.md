@@ -33,6 +33,7 @@
 - [x] AI 도우미 "글 요약" 후보 선택 UI
 - [x] Agent eval 스크립트 (5문항)
 - [x] AI 도우미 자유 질문을 Agent auto로 전환 (RAG API는 유지)
+- [x] snippet/요약 구분 + top1 상대 margin으로 무관 검색 결과 제외
 - [x] 테스트 질문 5개와 실행 결과 (Agent eval 5/5)
 - [ ] README "배운 점 / 한계" 작성
 

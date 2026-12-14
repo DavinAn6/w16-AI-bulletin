@@ -528,6 +528,22 @@
   - `/api/rag/ask`는 UI에서 호출하지 않고 RAG 단독 호출·eval용으로 유지
 - 프론트 테스트 1개 추가, 전체 **344개 통과**, 문서 **174개 OK**
 
+### Day 5 보정: snippet을 요약으로 오인하던 문제 (2026-12-14)
+
+- 원인: `search_posts`는 160자 `snippet`만 반환하는데, final LLM이 이를 "요약"이라고 부를 수 있었다.
+- 수정
+  - system prompt: snippet은 미리보기, 목록은 제목/작성일/태그/링크/미리보기, 요약은 `summarize_thread` 결과만 사용
+  - `search_posts` `mode=search`: top1 대비 `AGENT_SEARCH_MARGIN`(기본 0.15) 미만 결과를 tool 단계에서 제외
+  - 예: 문맥 교환 0.6553 vs RAG 가이드 0.4572 → RAG 가이드 제거
+- live `이틀 전에 올라온 문맥 교환 관련 글 요약해줘`
+  - `search_posts(query="문맥 교환", days=2)` → 1개
+  - `summarize_thread(post_id, scope="all")` → 실제 본문/댓글 요약
+  - `status=answer`, sources 1개
+- live `이틀 전에 올라온 문맥 교환 관련 글 보여줘`
+  - `search_posts(...)` → 1개
+  - 답변은 제목/작성일/태그/**미리보기**/링크, "요약"이라는 표현 없음
+- 테스트 **345개 통과**, 문서 **174개 OK**
+
 ### AI 태그 파생 데이터 (2026-12-12)
 
 - `posts.tags`는 작성자 표시용으로 그대로 유지

@@ -90,7 +90,7 @@ scripts/backfill_ai_tags.py  AI 태그 재생성
 seed/generate.py       LLM으로 seed 생성
 seed/load.py           날짜 shift + 적재
 static/                목록·상세·작성·도우미 (common.js 공용)
-tests/                 344개
+tests/                 345개
 docs/                  설계 · 함수 흐름 · 아키텍처 · ADR · 검증 · 백로그
 ```
 
@@ -234,6 +234,7 @@ post_ai_tags(post_id, tag, model, created_at)
   - 구현: `agent/context.limit_tool_result()` + `apply_budget()`. global 초과 시 오래된 tool 결과를 post_ids/summary stub으로 교체
 - 실패 답변: `answer`/`partial`/`insufficient`/`error` status, related만 있으면 partial ([ADR-0035](adr/0035-day5-failure-answer.md))
   - 구현: `agent/evidence.py`가 tool 결과를 `sources`/`related`/`max_score`로 정리. 근거가 없으면 LLM 답변을 버리고 `insufficient` 고정 문구
+  - 검색 결과는 top1 대비 `AGENT_SEARCH_MARGIN`(0.15) 미만을 제외. `snippet`은 미리보기, 요약은 `summarize_thread` 결과만 사용
 - write AI 점검: `/api/agent/run` + `intent=writing_check`, workflow가 duplicate/title/tags 실행 ([ADR-0036](adr/0036-day5-write-check.md))
   - 구현: `write.html` "AI로 점검" → API 1회, 중복 후보·제목·태그 버튼 렌더. 저장은 `POST /api/posts` 분리
 - 제목 없는 글 요약: `intent=post_summary` → `search_posts` 후보 → `needs_choice` → 선택 `post_id` → `summarize_thread`

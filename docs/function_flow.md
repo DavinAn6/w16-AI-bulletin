@@ -256,6 +256,8 @@ app.api_agent_run()
 - 공통 envelope: `trace_id`, `status`, `route`, `workflow`, `result`, `tools_used`, `tools_failed`, `stop_reason`, `can_continue`, `steps`, `elapsed_ms`, `error`.
 - run 로그는 답변·본문 원문을 저장하지 않는다. `args_summary`는 길이/해시, tool 결과는 키/개수만 남긴다.
 - 일반 Agent 답변의 `sources`/`related`는 tool 결과에서 채운다. 근거가 없으면 LLM 답변을 버리고 `insufficient` 고정 문구를 쓴다.
+- `search_posts`의 `snippet`은 160자 미리보기다. `요약`은 `summarize_thread`를 호출한 글에만 쓴다.
+- `mode=search` 결과는 top1 대비 `AGENT_SEARCH_MARGIN`(기본 0.15) 미만을 tool 단계에서 제외한다.
 
 ### Agent run 로그 `GET /api/agent/runs`
 
@@ -594,7 +596,7 @@ python scripts/check_docs.py
 | `handlers._duplicate_level(max_score)` | 점수 | duplicate/similar/none | 임계값 2개 |
 | `handlers._contains_tag(text, tag)` | 텍스트·태그 | bool | ASCII 경계, 한글 substring |
 | `handlers._fallback_tags(title, body, limit)` | 제목·본문 | 태그 목록 | 기존 태그 빈도 매칭 |
-| `handlers.search_posts(args)` | query(선택)·keyword·tag·days·include_ai_tags·limit | mode·결과 목록 | query 있으면 `retriever.search`, 없으면 `repo.list_posts_filtered` |
+| `handlers.search_posts(args)` | query(선택)·keyword·tag·days·include_ai_tags·limit | mode·결과 목록 | query 있으면 `retriever.search`, 없으면 `repo.list_posts_filtered`. search mode는 top1-margin 미만 제외 |
 | `handlers.get_post(args)` | post_id | 글+댓글 | 없으면 `POST_NOT_FOUND` |
 | `handlers.detect_duplicate(args)` | 제목·본문 | level·후보 | 0.80/0.70 3단계 |
 | `handlers._parse_tags(raw)` | LLM 출력 | 태그 목록 | JSON/배열 |

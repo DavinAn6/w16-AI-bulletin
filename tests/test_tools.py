@@ -694,3 +694,42 @@ def test_search_posts_result_includes_metadata(monkeypatch):
     item = result["result"]["results"][0]
     assert item["created_at"] == "2026-12-13T10:00:00+00:00"
     assert item["tags"] == ["rag"]
+
+
+def test_search_posts_drops_results_far_below_top(monkeypatch):
+    monkeypatch.setattr(
+        handlers.retriever,
+        "search",
+        lambda *args, **kwargs: [
+            {
+                "post_id": "p1",
+                "title": "top",
+                "score": 0.82,
+                "source_type": "post",
+                "text": "본문",
+            },
+            {
+                "post_id": "p2",
+                "title": "close",
+                "score": 0.70,
+                "source_type": "post",
+                "text": "본문",
+            },
+            {
+                "post_id": "p3",
+                "title": "far",
+                "score": 0.50,
+                "source_type": "post",
+                "text": "본문",
+            },
+        ],
+    )
+    monkeypatch.setattr(config, "AGENT_SEARCH_MARGIN", 0.15)
+
+    result = registry.run("search_posts", {"query": "q", "limit": 5})
+
+    assert [item["title"] for item in result["result"]["results"]] == [
+        "top",
+        "close",
+    ]
+    assert result["result"]["count"] == 2

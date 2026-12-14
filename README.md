@@ -26,7 +26,7 @@
 | Embedding | `bge-m3` (1024차원) |
 | 검색 | Dense (코사인) |
 | Tool | in-process registry + MCP adapter (7개) |
-| Test | pytest (344개) |
+| Test | pytest (345개) |
 
 ## 실행
 
@@ -61,7 +61,7 @@ ollama pull bge-m3
 ## 테스트
 
 ```bash
-.venv/bin/pytest -q     # 344 passed
+.venv/bin/pytest -q     # 345 passed
 ```
 
 테스트마다 임시 SQLite 파일을 쓰고 끝나면 사라진다. 실제 `board.db`는 바뀌지 않는다.
@@ -130,7 +130,7 @@ ai-board-helper/
 │   ├── load.py            날짜 shift + DB 적재
 │   └── posts.json         seed 54개 (검수 완료)
 ├── static/                목록·상세·작성·도우미 (common.js 공용)
-├── tests/                 344개
+├── tests/                 345개
 └── docs/                  설계 · 함수 흐름 · 아키텍처 · ADR · 검증 · 백로그
 ```
 
@@ -320,6 +320,7 @@ curl -X POST http://localhost:5001/api/agent/run \
 - `intent=post_summary` + `question`: 후보 검색 → `needs_choice` → 선택한 `post_id` 요약. AI 도우미의 "글 요약" 버튼이 사용
 - `intent=auto`: native function calling으로 tool 선택. `MAX_STEPS=8`, route별 `max_steps`
 - 일반 답변 근거: tool 결과를 `sources`/`related`/`max_score`로 채우고, 근거가 없으면 LLM 답변을 버리고 `insufficient` 반환
+- 검색 결과: top1보다 `AGENT_SEARCH_MARGIN`(기본 0.15) 이상 낮은 결과는 제외. `snippet`은 미리보기이며, 요약은 `summarize_thread` 결과만 사용
 - write 화면 "AI로 점검": 중복 후보·제목·태그를 한 번에 표시하고, 저장은 기존 `POST /api/posts`가 담당
 - 반복: run-level `CallLedger`가 `(tool, canonical args)`를 비교. 성공 반복은 skip/finalize, 오류는 1회 재시도
 - context: tool 결과 8000자 + messages 전체 24000자. 초과 시 오래된 tool 결과를 `post_ids`/`summary` stub으로 교체
@@ -472,7 +473,7 @@ source fail: 0 | refusal fail: 0 | must_not fail: 0
 
 ## 검증 요약
 
-- 테스트 **344개** 통과
+- 테스트 **345개** 통과
 - Tool 7개: 스키마 검증·구조화 에러·호출 로그·schema contract 테스트 78개
 - Agent: native function calling selector, intent 기반 `RequestRouter`, `writing_check`·`post_summary` workflow, 공통 envelope
 - Agent 안전장치: run-level `CallLedger`(성공 반복 skip, 오류 1회 재시도), tool별 8000자 + global 24000자 context 예산
@@ -514,7 +515,7 @@ source fail: 0 | refusal fail: 0 | must_not fail: 0
 - top-3에 오탐이 1건 남음 (리랭커는 백로그)
 - Agent 일반 `auto` 경로는 integration test와 live smoke까지 확인했다. 다만 실제 모델의 tool 선택·답변 품질은 비결정적이라 eval 스크립트로 반복 측정한다
 - Agent eval은 5개 시나리오라 tool 선택 회귀를 충분히 덮지 못한다. 질문을 늘리고 실패 유형을 분류해야 한다
-- Agent 검색 결과는 목록 질문을 위해 `MIN_SIMILARITY`로 자르지 않는다. 일반 질문에서도 낮은 점수 후보가 `sources`에 포함될 수 있다
+- Agent 검색 결과는 절대 `MIN_SIMILARITY`가 아니라 top1 대비 `AGENT_SEARCH_MARGIN`으로 자른다. 넓은 목록 질문은 낮은 점수도 유지될 수 있다
 - Agent 일반 답변의 `sources`는 final LLM이 실제로 인용한 refs가 아니라 tool 결과 전체다. 인용 선택이 필요하면 finalize에 used_refs를 요구해야 한다
 - Tool core는 in-process registry이고, MCP 경계는 HTTP JSON-RPC adapter다. Streamable HTTP/SSE·stdio·세션·인증은 아직 없다
 - 조회 API는 메모리 최근 100건만 본다. JSONL 파일은 남지만 API가 파일을 읽지는 않는다. 다중 프로세스는 별도 writer가 필요
