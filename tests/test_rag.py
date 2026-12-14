@@ -604,3 +604,17 @@ def test_summary_scope_from_question():
     assert summary.scope_from_question("이 글 본문 요약해줘") == "post"
     assert summary.scope_from_question("본문과 댓글 요약해줘") == "all"
     assert summary.scope_from_question("이 글 요약해줘") == "all"
+
+
+def test_group_posts_keeps_best_chunk_per_post():
+    chunks = [
+        {"post_id": "p1", "score": 0.5, "text": "low"},
+        {"post_id": "p1", "score": 0.9, "text": "high"},
+        {"post_id": "p2", "score": 0.7, "text": "other"},
+    ]
+
+    result = retriever.group_posts(chunks, k=2)
+
+    assert [item["post_id"] for item in result] == ["p1", "p2"]
+    assert result[0]["score"] == 0.9
+    assert result[0]["text"] == "high"
