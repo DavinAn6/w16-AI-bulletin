@@ -49,7 +49,8 @@
 
 **결정**: [ADR-0032](../adr/0032-day5-loop-end.md)
 
-- step = LLM 호출 1회 (`MAX_STEPS=5`)
+- step = LLM 호출 1회. 전역 hard cap `MAX_STEPS=8`, `RouteDecision.max_steps`로 route별 상한
+  - 기본 5, writing_check 3, post_summary 2, simple_qa 4, complex_qa 8
 - 한 step에서 최대 `MAX_TOOL_CALLS_PER_STEP=3` tool call
 - messages/tool 결과는 step 간 공유
 - 종료 조건:

@@ -57,7 +57,7 @@ CHUNK_OVERLAP = int(os.getenv("CHUNK_OVERLAP", "1"))
 MIN_COMMENT_CHARS = int(os.getenv("MIN_COMMENT_CHARS", "15"))
 
 # --- Agent ---
-MAX_STEPS = int(os.getenv("MAX_STEPS", "5"))
+MAX_STEPS = int(os.getenv("MAX_STEPS", "8"))
 # tool 결과를 LLM messages에 넣기 전 길이 제한
 AGENT_TOOL_MAX_CHARS = int(os.getenv("AGENT_TOOL_MAX_CHARS", "8000"))
 

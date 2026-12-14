@@ -15,6 +15,8 @@
 ## Decision
 
 - **step = LLM 호출 1회**로 센다. tool 실행은 step에 포함한다.
+- `RouteDecision.max_steps`로 route별 상한을 두고, 전역 `MAX_STEPS=8` hard cap을 넘지 않는다.
+  - 기본 5, writing_check 3, post_summary 2, simple_qa 4, complex_qa 8.
 - 한 step에서 최대 `MAX_TOOL_CALLS_PER_STEP=3`개의 tool call을 실행한다.
 - messages/tool 결과는 step 간에 공유한다.
 - `MAX_STEPS=5`에 도달하면 **마지막 LLM 호출은 tool 없이** 수행한다.

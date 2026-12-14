@@ -337,7 +337,8 @@
 
 ### Day 5 설계 3번: 루프 종료 (2026-12-14)
 
-- step = LLM 호출 1회, `MAX_STEPS=5`
+- step = LLM 호출 1회, 전역 `MAX_STEPS=8` + `RouteDecision.max_steps`
+  - 기본 5, writing_check 3, post_summary 2, simple_qa 4, complex_qa 8
 - step당 최대 tool call 3개
 - context는 step 간 공유
 - 마지막 turn은 `tools` 제거 또는 `tool_choice=none`으로 finalize

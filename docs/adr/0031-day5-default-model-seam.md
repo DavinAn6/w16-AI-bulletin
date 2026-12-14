@@ -19,6 +19,7 @@
   - `initial_model`: `"default"` | `"small"` | `"medium"` | `"large"` | None
   - `step_policy`: step 종류별 model/None 규칙
   - `tool_hint`: soft tool 후보
+  - `max_steps`: 이 route의 LLM turn 상한
   - `reason`: 결정 이유
 - `model="default"`는 설정된 chat model을 쓴다는 뜻이다.
 - `model=None`은 LLM 없이 코드가 deterministic tool을 실행한다는 뜻이다.
