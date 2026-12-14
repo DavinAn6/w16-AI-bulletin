@@ -377,6 +377,18 @@
 - `test_assistant_page_guards_duplicate_requests` 추가
 - 전체 **254개 통과**, 문서 **153개 OK**
 
+### Day 5 설계 6번: 실패 시 최종 답변 (2026-12-14)
+
+- status: `answer` | `partial` | `insufficient` | `error`
+- direct sources + 일부 실패 → partial, finalize LLM 1회
+- related만 있음 → partial, LLM 없이 고정 문구 + related
+- sources/related 모두 없음 → insufficient, LLM 없이 고정 거절
+- 인프라 실패 → error, 안전한 메시지 + `tools_failed`
+- `tools_used`/`tools_failed`, `stop_reason`, `can_continue`
+- “안녕” 사례는 related가 있으면 insufficient가 아니라 partial
+- [ADR-0035](adr/0035-day5-failure-answer.md)
+- 테스트 변경 없음, 전체 **254개 통과**, 문서 **153개 OK**
+
 ### AI 태그 파생 데이터 (2026-12-12)
 
 - `posts.tags`는 작성자 표시용으로 그대로 유지

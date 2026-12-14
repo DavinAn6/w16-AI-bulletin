@@ -83,12 +83,16 @@
 
 ## 5. 최종 답변
 
-- 사용한 tool 목록(`tools_used`)을 응답에 포함한다.
-- 근거가 부족하면 `partial`/`insufficient`와 이유를 밝힌다.
-- tool 오류로 중단해도 지금까지의 결과와 실패 사유를 남긴다.
-- 게시판 글의 계획/의견을 자기 말처럼 하지 않는다. 기존 답변 말투 규칙을 재사용한다.
+**결정**: [ADR-0035](../adr/0035-day5-failure-answer.md)
 
-**열린 결정**: 실패 시 최종 답변을 어디까지 생성할지.
+- `status`: `answer` | `partial` | `insufficient` | `error`
+- `answer`: direct sources가 있는 정상 답변
+- `partial`: 일부 근거/관련 글만 있음, tool 실패/truncation. direct sources가 있으면 finalize LLM 1회, related만 있으면 fixed 문구
+- `insufficient`: sources/related 모두 없음. LLM 없이 고정 거절
+- `error`: tool/LLM 인프라 실패. 안전한 메시지 + `error_code`/`tools_failed`
+- `tools_used`(성공)와 `tools_failed`(실패/코드) 분리
+- `stop_reason`, `can_continue` 포함
+- 게시판 글의 계획/의견을 자기 말처럼 하지 않는다. 기존 답변 말투 규칙을 재사용한다.
 
 ## 6. 통합 시나리오
 
