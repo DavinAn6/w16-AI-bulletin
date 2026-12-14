@@ -14,7 +14,7 @@
 | 주간 리포트 | "이번 주 뭐가 올라왔어?" | `weekly_report` |
 | 무관/거절 | "고양이 사료 추천해줘" | 없음 |
 
-**열린 결정**: 요청 유형을 LLM이 tool 선택으로만 판단할지, 규칙 기반 pre-classifier를 둘지.
+**결정**: 별도 classifier/router를 두지 않는다. UI/API는 선택적으로 `intent`를 보내고(`auto`, `writing_check`, `post_summary`, `weekly_report`, `question`), 자유 채팅은 `auto`로 LLM이 tool을 고른다. `intent`는 hard route가 아니라 hint다. ([ADR-0030](../adr/0030-day5-request-intent.md))
 
 ### 제목 없는 글 요약
 

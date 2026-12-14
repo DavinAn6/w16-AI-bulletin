@@ -9,7 +9,8 @@
 - [x] MCP Tool 3개 이상 — `search_posts`, `get_post`, `detect_duplicate`, `suggest_title`, `suggest_tags`, `weekly_report`, `summarize_thread`
 - [x] Tool 입력 검증, 구조화된 에러 응답, 호출 로그
 - [x] Day 5 설계 메모 초안 (`docs/plans/day5-agent-design.md`)
-- [ ] Agent 요청 유형 분류 (4가지 이상)
+- [x] Agent 요청 유형 분류 설계: UI/API intent + LLM tool 선택 ([ADR-0030](adr/0030-day5-request-intent.md))
+- [ ] Agent 요청 유형 분류 구현
 - [ ] Agent 루프: `MAX_STEPS`, 같은 (tool, args) 반복 감지, 실행 로그
 - [ ] 최종 답변에 사용한 tool 목록 표시
 - [ ] 제목 없는 글 요약: `search_posts` 후보 → `needs_choice` → 사용자 선택 → `summarize_thread`

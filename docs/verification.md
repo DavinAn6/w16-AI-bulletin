@@ -315,6 +315,15 @@
 - 테스트 변경 없음, 전체 **253개 통과**, 문서 **153개 OK**
 - [ADR-0029](adr/0029-day5-design-first.md)
 
+### Day 5 설계 1번: 요청 유형 (2026-12-14)
+
+- 별도 classifier/router 없이 LLM-only tool 선택
+- UI/API는 선택적 `intent`를 hint로 전달
+- 자유 채팅은 `auto`, 요청 유형은 tool 결과로 사후 기록
+- classifier/router는 모델 라우팅 표/eval 이후 `RouteDecision` seam에 추가
+- [ADR-0030](adr/0030-day5-request-intent.md)
+- 테스트 변경 없음, 전체 **253개 통과**, 문서 **153개 OK**
+
 ### AI 태그 파생 데이터 (2026-12-12)
 
 - `posts.tags`는 작성자 표시용으로 그대로 유지

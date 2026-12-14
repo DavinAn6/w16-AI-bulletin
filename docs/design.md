@@ -209,6 +209,7 @@ post_ai_tags(post_id, tag, model, created_at)
 ### Agent (Day 5 설계 중)
 
 - 검토용 설계 메모: [day5-agent-design.md](plans/day5-agent-design.md)
+- 요청 유형: UI/API intent + LLM tool 선택, classifier/router는 보류 ([ADR-0030](adr/0030-day5-request-intent.md))
 - 제목 없는 요약: `search_posts` 후보 → `needs_choice` → 사용자 선택 → `summarize_thread` (아직 구현 전)
 - 요청 유형 분류 → tool 선택 → 실행 → 결과 확인 → 반복
 - 안전장치: `MAX_STEPS`, 같은 (tool, args) 반복 감지, 실패 사유 최종 답변 반영, tool 목록 표시, 실행 로그
