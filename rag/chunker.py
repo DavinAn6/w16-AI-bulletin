@@ -10,7 +10,7 @@ import re
 _SENTENCE_SPLIT = re.compile(r"(?<=[.!?])\s+")
 
 
-def _sentences(text):
+def split_sentences(text):
     out = []
     for paragraph in re.split(r"\n{2,}", text):
         for sentence in _SENTENCE_SPLIT.split(paragraph):
@@ -20,7 +20,7 @@ def _sentences(text):
     return out
 
 
-def _hard_split(text, max_len):
+def hard_split(text, max_len):
     return [text[i : i + max_len] for i in range(0, len(text), max_len)]
 
 
@@ -32,9 +32,9 @@ def chunk_text(text, target=500, max_len=700, overlap=1):
         return [text]
 
     units = []
-    for sentence in _sentences(text):
+    for sentence in split_sentences(text):
         if len(sentence) > max_len:
-            units.extend(_hard_split(sentence, max_len))
+            units.extend(hard_split(sentence, max_len))
         else:
             units.append(sentence)
 

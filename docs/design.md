@@ -6,7 +6,7 @@
 
 - **목표**: 학습 게시판 + RAG + MCP Tool + Agent
 - **제외**: 회원가입·로그인, 글 수정·삭제
-- **결과물**: 앱, seed 54개, RAG/MCP/Agent 코드, 테스트 질문 5개, README
+- **결과물**: 앱, seed 57개, RAG/MCP/Agent 코드, 테스트 질문 5개, README
 
 ## 2. 확정 사항
 
@@ -18,7 +18,7 @@
 | 인덱싱 | 동기 + 별도 트랜잭션 | [0004](adr/0004-sync-indexing-separate-transaction.md) |
 | 모델 교체 | 전체 재인덱싱 | [0005](adr/0005-reindex-on-model-change.md) |
 | seed 날짜 | 절대 날짜 + load 시 shift | [0006](adr/0006-seed-date-shift.md) |
-| 청킹 | 문단·문장 경계 우선 | [0007](adr/0007-chunking-paragraph-sentence.md) |
+| 청킹 | 문단·문장 경계 우선, 전략 실험 후 유지 | [0007](adr/0007-chunking-paragraph-sentence.md), [0038](adr/0038-chunking-strategy-experiment.md) |
 | RAG 답변 | 글 단위 top-k + 3단계 근거 판정 | [0008](adr/0008-rag-answer-policy.md) |
 | 검색 | Dense 단일 (코사인) | [0012](adr/0012-dense-only-ranking.md) |
 | 답변 말투 | 1인칭 계획 귀속 | [0010](adr/0010-answer-voice-attribution.md) |
@@ -53,7 +53,8 @@ tags.py                태그 정규화
 autotag.py             AI 태그 생성·저장
 llm.py                 chat() / embed() 단일 통로
 rag/document.py        글·댓글 → 문서 텍스트
-rag/chunker.py         문단·문장 청킹
+rag/chunker.py         문단·문장 청킹 (운영)
+rag/chunkers.py        실험용 fixed/semantic/hierarchical
 rag/text.py            코드 펜스 제거
 rag/indexer.py         submit() / index_post() / index_all()
 rag/retriever.py       Dense 단일 순위
@@ -82,15 +83,17 @@ tools/errors.py        ToolError
 eval/questions.json    검색 평가 42개 (tune 23 + heldout 19)
 eval/answer_questions.json  답변 평가 13개
 eval/agent_questions.json   Agent eval 5개
+eval/chunking_questions.json 청킹 구간 평가 20개
 scripts/eval_retrieval.py 검색 평가 CLI
 scripts/eval_answer.py    답변 평가 CLI
 scripts/eval_agent.py     Agent tool 선택·근거 eval CLI
+scripts/eval_chunking.py  청킹 전략 비교 실험 CLI
 scripts/check_docs.py     문서 링크·함수 카탈로그 검사
 scripts/backfill_ai_tags.py  AI 태그 재생성
 seed/generate.py       LLM으로 seed 생성
 seed/load.py           날짜 shift + 적재
 static/                목록·상세·작성·도우미 (common.js 공용)
-tests/                 346개
+tests/                 352개
 docs/                  설계 · 함수 흐름 · 아키텍처 · ADR · 검증 · 백로그
 ```
 
@@ -151,7 +154,7 @@ post_ai_tags(post_id, tag, model, created_at)
 
 ## 6. seed
 
-- 54개 (LLM 30 + 수동 보강 4 + targeted 18 + long-post 2), 댓글 69개.
+- 57개 (LLM 30 + 수동 보강 4 + targeted 18 + long-post 5), 댓글 75개.
 - 주제: RAG/AI, OS, 네트워크, 알고리즘, 회고, 협업/테스트, DB/도구.
 - 특수 글: 거의 중복 2쌍(문맥 교환·DP), 논쟁 댓글, 2,064자 긴 글, 태그 없는 글 2개, 11청크 긴 글 2개(3,709자·3,828자).
 - 생성 → 검수 → 적재. 날짜와 태그는 [ADR-0006](adr/0006-seed-date-shift.md), [ADR-0002](adr/0002-tags-free-text-normalization.md).
@@ -161,7 +164,7 @@ post_ai_tags(post_id, tag, model, created_at)
 **인덱싱 (완료)**
 
 1. 글 → `[제목][태그][본문]`, 댓글 → `[글: 제목][댓글 작성자] 내용`
-2. 문단·문장 경계 청킹 (400~700자, 문장 overlap)
+2. 문단·문장 경계 청킹 (target 500 / max 700자, 마지막 문장 1개 overlap)
 3. `bge-m3` 임베딩 + L2 정규화 (사전학습 모델, 게시글로 추가 학습하지 않음)
 4. `chunks` 저장. 글/댓글 작성 시 자동 재인덱싱
 
@@ -262,6 +265,8 @@ post_ai_tags(post_id, tag, model, created_at)
 - `eval/questions.json`: **tune 23 + held-out 19 = 42문항**
 - `eval/duplicate_pairs.json`: duplicate/similar/none 각 15쌍, `scripts/eval_duplicate.py`로 sweep
 - `eval/agent_questions.json`: Agent 5문항. `scripts/eval_agent.py`가 tool 선택·sources·insufficient·needs_choice를 확인
+- `eval/chunking_questions.json`: 긴 글 구간 20문항. `scripts/eval_chunking.py`가 fixed/sentence/semantic/hierarchical을 비교
+  - 결과: 현재 문장 청킹 유지. 긴 글 chunk@3/context@3 20/20, hierarchical은 chunk@1만 높고 비용 증가, semantic은 느리고 recall 하락 ([ADR-0038](adr/0038-chunking-strategy-experiment.md))
 - `scripts/eval_retrieval.py`: hit@1/hit@3, threshold별 false refusal/answer, related retrieved, avoid(오탐)
 - `scripts/check_docs.py`: 문서 링크 + `모듈.함수` 카탈로그 (경로 기준)
 - 결과:

@@ -26,7 +26,7 @@
 | Embedding | `bge-m3` (1024차원) |
 | 검색 | Dense (코사인) |
 | Tool | in-process registry + MCP adapter (7개) |
-| Test | pytest (346개) |
+| Test | pytest (352개) |
 
 ## 실행
 
@@ -61,7 +61,7 @@ ollama pull bge-m3
 ## 테스트
 
 ```bash
-.venv/bin/pytest -q     # 346 passed
+.venv/bin/pytest -q     # 352 passed
 ```
 
 테스트마다 임시 SQLite 파일을 쓰고 끝나면 사라진다. 실제 `board.db`는 바뀌지 않는다.
@@ -85,7 +85,8 @@ ai-board-helper/
 ├── llm.py                 chat() / embed() 단일 통로
 ├── rag/
 │   ├── document.py        글/댓글 → RAG 문서 텍스트
-│   ├── chunker.py         문단·문장 경계 청킹
+│   ├── chunker.py         문단·문장 경계 청킹 (운영)
+│   ├── chunkers.py        실험용 fixed/semantic/hierarchical
 │   ├── text.py            코드 펜스 제거
 │   ├── indexer.py         submit() / index_post() / index_all()
 │   ├── retriever.py       Dense 단일 순위
@@ -118,19 +119,21 @@ ai-board-helper/
 │   ├── questions.json     검색 평가 42개 (tune 23 + heldout 19)
 │   ├── answer_questions.json  답변 평가 13개
 │   ├── agent_questions.json   Agent eval 5개
+│   ├── chunking_questions.json 청킹 구간 평가 20개
 │   └── duplicate_pairs.json   duplicate 평가 45쌍
 ├── scripts/eval_retrieval.py  검색 평가 CLI
 ├── scripts/eval_answer.py     답변 평가 CLI
 ├── scripts/eval_agent.py      Agent tool 선택·근거 eval CLI
+├── scripts/eval_chunking.py   청킹 전략 비교 실험 CLI
 ├── scripts/eval_duplicate.py  duplicate 평가 CLI
 ├── scripts/check_docs.py      문서 링크·함수 카탈로그 검사
 ├── scripts/backfill_ai_tags.py  AI 태그 재생성
 ├── seed/
 │   ├── generate.py        LLM으로 seed 생성
 │   ├── load.py            날짜 shift + DB 적재
-│   └── posts.json         seed 54개 (검수 완료)
+│   └── posts.json         seed 57개 (3,000자 이상 긴 글 5개 포함)
 ├── static/                목록·상세·작성·도우미 (common.js 공용)
-├── tests/                 346개
+├── tests/                 352개
 └── docs/                  설계 · 함수 흐름 · 아키텍처 · ADR · 검증 · 백로그
 ```
 
@@ -188,14 +191,14 @@ AI 도우미의 자유 질문은 **Agent `auto`** 를 사용합니다. `/api/rag
 - `chunks`: 글 ID·순서·텍스트·임베딩(JSON)·모델·`source_type`(post/comment)·`comment_id`
 - `post_ai_tags`: 글 ID·AI 태그·모델·생성일 (표시하지 않고 검색에만 사용)
 
-seed 54개는 **LLM 생성 + 수동 보강 후 검수**했고, load 시 **가장 최근 글이 오늘이 되도록 날짜를 shift**한다. 그래서 "이번 주" 필터가 데모 때마다 살아 있다.
+seed 57개는 **LLM 생성 + 수동 보강 후 검수**했고(긴 다주제 글 5개 포함), load 시 **가장 최근 글이 오늘이 되도록 날짜를 shift**한다. 그래서 "이번 주" 필터가 데모 때마다 살아 있다.
 
 ## RAG 구현
 
 **인덱싱 (완료)**
 
 1. 글 → `[제목][태그][본문]`, 댓글 → `[글: 제목][댓글 작성자] 내용`
-2. 문단·문장 경계로 400~700자 청킹, 문장 overlap
+2. 문단·문장 경계로 target 500 / max 700자 청킹, 마지막 문장 1개 overlap
 3. `bge-m3`로 임베딩, L2 정규화
    - 사전학습 모델이라 게시글로 추가 학습하지 않음. 글은 벡터로 변환만 함
 4. `chunks`에 저장, 글/댓글 작성 시 자동 재인덱싱
@@ -392,6 +395,24 @@ source fail: 0 | refusal fail: 0 | must_not fail: 0
 
 8B 출력은 비결정적이라 **한 번의 통과가 보장은 아니다.** `must_include` 누락은 스크립트가 `리뷰`로 표시하고, 최종 판단은 사람이 한다.
 
+### 청킹 전략 실험
+
+```bash
+.venv/bin/python scripts/eval_chunking.py
+```
+
+긴 다주제 글 3개를 추가한 57개 seed로 `fixed` / `sentence`(현재) / `semantic` 0.50·0.60 / `hierarchical`을 비교한다. 같은 seed, `bge-m3`, 검색·패키징을 고정하고 기존 검색 42문항 + 긴 글 구간 20문항을 측정한다.
+
+| 전략 | 청크 | 문장 끝 | 인덱싱 | 긴 글 chunk@3 | 긴 글 context@3 |
+|---|---:|---:|---:|---:|---:|
+| fixed 500/100 | 198 | 68% | 9.4s | 19/20 | 19/20 |
+| sentence 500/700/1 (현재) | 195 | 100% | 8.9s | **20/20** | **20/20** |
+| semantic 0.50 | 164 | 100% | 24.2s | 18/20 | 18/20 |
+| semantic 0.60 | 213 | 100% | 25.0s | 17/20 | 17/20 |
+| hierarchical parent1500/child300 | 289 | 100% | 10.8s | **20/20** | **20/20** |
+
+현재 문장 경계 청킹을 유지한다. Hierarchical은 긴 글 chunk@1이 18/20으로 가장 좋았지만 청크 수와 인덱싱 비용이 늘고 chunk@3/context@3 이득이 없었다. ([ADR-0038](docs/adr/0038-chunking-strategy-experiment.md))
+
 ### Agent eval
 
 ```bash
@@ -465,7 +486,7 @@ source fail: 0 | refusal fail: 0 | must_not fail: 0
 | [설계](docs/design.md) | 현재 기준 요약 (범위·구조·API·계획) |
 | [함수 흐름](docs/function_flow.md) | 요청·배치별 호출 순서와 함수 카탈로그 |
 | [아키텍처](docs/architecture.md) | Mermaid 다이어그램 |
-| [ADR](docs/adr/) | 결정의 정본 37개 (대체 포함, 대안·트레이드오프) |
+| [ADR](docs/adr/) | 결정의 정본 38개 (대체 포함, 대안·트레이드오프) |
 | [용어집](GLOSSARY.md) | 같은 것을 같은 단어로 |
 | [검증 기록](docs/verification.md) | 날짜별 테스트·수치 |
 | [Day 5 설계 메모](docs/plans/day5-agent-design.md) | Agent 설계 결정과 남은 작업 |
@@ -473,7 +494,7 @@ source fail: 0 | refusal fail: 0 | must_not fail: 0
 
 ## 검증 요약
 
-- 테스트 **346개** 통과
+- 테스트 **352개** 통과
 - Tool 7개: 스키마 검증·구조화 에러·호출 로그·schema contract 테스트 78개
 - Agent: native function calling selector, intent 기반 `RequestRouter`, `writing_check`·`post_summary` workflow, 공통 envelope
 - Agent 안전장치: run-level `CallLedger`(성공 반복 skip, 오류 1회 재시도), tool별 8000자 + global 24000자 context 예산
@@ -481,6 +502,7 @@ source fail: 0 | refusal fail: 0 | must_not fail: 0
 - Agent run 로그: `logs/agent_runs.jsonl` + 메모리 100개, `GET /api/agent/runs`, 원문 없이 step 요약
 - 제목 없는 글 요약: 후보 `needs_choice` → AI 도우미 후보 버튼 → 선택 `post_id`로 요약
 - Agent eval 5/5: listing/도메인 질문은 `search_posts` + sources, 주간 활동은 `weekly_report`, 무관 질문은 `insufficient`, 요약은 `needs_choice`
+- 청킹 실험: 긴 글 20문항에서 현재 문장 청킹 20/20, hierarchical 20/20(청크 48%↑), semantic 17~18/20(2.7배 느림), fixed 19/20(문장 절단 32%)
 - write AI 점검: 중복 후보·제목 후보·태그 후보 렌더, 후보 클릭 반영, 점검/저장 중복 요청 차단
 - AI 태그 6개: 생성·저장·표시 분리·AI 태그 필터·실패 허용
 - `search_posts`: `tag` 필터 (`#OS` → `os`), `days=7` 기간 필터, `include_ai_tags`
@@ -491,8 +513,8 @@ source fail: 0 | refusal fail: 0 | must_not fail: 0
 - 제목 명시 요약: `scope=post/comments/all`로 본문·댓글·전체 요약, `sources`는 해당 글
 - 요약 범위 밖 섹션 제거: 댓글 요약 요청에 `[글 요약]`이 섞여도 댓글만 반환
 - 모듈 경계 테스트: `flask`→`app.py`, `sqlite3`→`repo.py`, `openai`→`llm.py`
-- `scripts/check_docs.py`: 깨진 링크 0, 함수 카탈로그 174개 일치
-- seed 54개 / 댓글 69개 / 청크 164개
+- `scripts/check_docs.py`: 깨진 링크 0, 함수 카탈로그 185개 일치
+- seed 57개 / 댓글 75개 / 청크 195개
 - 도메인 질문: "문맥 교환 비용" → `mode=answer`, 출처 2개
 - 관련 질문: "O(nlogn) 알고리즘 알려줘" → `mode=partial`, 출처 2개, related 3개
 - 무관 질문: "비트코인 시세" → `mode=insufficient`, 출처 0개
@@ -516,6 +538,7 @@ source fail: 0 | refusal fail: 0 | must_not fail: 0
 - Agent 일반 `auto` 경로는 integration test와 live smoke까지 확인했다. 다만 실제 모델의 tool 선택·답변 품질은 비결정적이라 eval 스크립트로 반복 측정한다
 - Agent eval은 5개 시나리오라 tool 선택 회귀를 충분히 덮지 못한다. 질문을 늘리고 실패 유형을 분류해야 한다
 - Agent 검색 결과는 절대 `MIN_SIMILARITY`가 아니라 top1 대비 `AGENT_SEARCH_MARGIN`으로 자른다. 넓은 목록 질문은 낮은 점수도 유지될 수 있다
+- 청킹 실험은 긴 글 구간 20문항과 단순 semantic centroid 구현 기준이다. LLM 답변 키포인트 eval과 다른 semantic splitter는 별도 검증이 필요하다
 - Agent 일반 답변의 `sources`는 final LLM이 실제로 인용한 refs가 아니라 tool 결과 전체다. 인용 선택이 필요하면 finalize에 used_refs를 요구해야 한다
 - Tool core는 in-process registry이고, MCP 경계는 HTTP JSON-RPC adapter다. Streamable HTTP/SSE·stdio·세션·인증은 아직 없다
 - 조회 API는 메모리 최근 100건만 본다. JSONL 파일은 남지만 API가 파일을 읽지는 않는다. 다중 프로세스는 별도 writer가 필요

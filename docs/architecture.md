@@ -53,6 +53,7 @@ flowchart LR
 - Tool 호출 로그의 redaction·rotation은 `tools/audit.py`가 맡는다. JSONL은 `logs/tool_calls.jsonl`에 남는다.
 - Agent context 예산은 `agent/context.py`가 맡는다. tool/API는 full을 유지하고, LLM messages에 넣기 전에만 자른다.
 - Agent 반복/재시도 판정은 `agent/ledger.py`, tool 결과 근거 수집은 `agent/evidence.py`, run 로그는 `agent/runlog.py`가 맡는다. run 로그는 원문 없이 redacted step 요약만 남긴다.
+- 운영 청킹은 `rag/chunker.py`, 청킹 전략 비교 실험은 `rag/chunkers.py`와 `scripts/eval_chunking.py`가 맡는다. 실험은 임시 DB를 쓰고 `board.db`를 바꾸지 않는다.
 
 ## 인덱싱 흐름 (Day 2)
 

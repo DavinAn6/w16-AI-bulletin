@@ -23,7 +23,8 @@
 | `repo.py` | 모든 SQL, DB 연결(WAL/busy_timeout), 마이그레이션, AI 태그 |
 | `tags.py` | 태그 정규화(trim·# 제거·소문자·중복 제거·최대 5) |
 | `rag/document.py` | 글/댓글 → `[제목][태그][본문]`, `[글: 제목][댓글 작성자]` |
-| `rag/chunker.py` | 문단·문장 경계 청킹, 마지막 문장 overlap, 강제 분할 |
+| `rag/chunker.py` | 운영 청킹: 문단·문장 경계, 마지막 문장 overlap, 강제 분할 |
+| `rag/chunkers.py` | 실험용 fixed/semantic/hierarchical 청킹 |
 | `rag/text.py` | LLM 출력의 코드 펜스 제거 |
 | `rag/indexer.py` | 글/댓글 → 청크 → 임베딩 → `chunks` 저장, 재인덱싱 |
 | `rag/retriever.py` | Dense 청크 점수, 글 단위 대표 top-k, MMR 후보 `search_chunks`, `chunk_index` |
@@ -55,6 +56,7 @@
 | `scripts/eval_duplicate.py` | duplicate 평가 CLI |
 | `scripts/eval_answer.py` | 답변 평가 CLI(결정적 검사 + 수동 리뷰) |
 | `scripts/eval_agent.py` | Agent tool 선택·근거·거절 eval |
+| `scripts/eval_chunking.py` | 청킹 전략 비교 실험 CLI |
 | `scripts/check_docs.py` | 문서 링크·함수 카탈로그 검사 |
 | `scripts/backfill_ai_tags.py` | 기존 글의 AI 태그 일괄 재생성 |
 | `seed/generate.py` | LLM으로 seed 글 배치 생성 |
@@ -208,6 +210,25 @@ assistant.html #summarize
 
 - 자유 질문은 Agent `auto`가 tool을 고른다. 날짜·태그 목록은 `search_posts(days/tag/query)`로 처리한다.
 - `/api/rag/ask`는 UI가 아니라 RAG 단독 호출·eval용으로 남긴다.
+
+### 청킹 전략 실험 `scripts/eval_chunking.py`
+
+```text
+eval_chunking.main()
+├─ seed.load.shift_posts()            seed/posts.json 날짜 shift
+├─ 임시 SQLite config.DB_PATH + repo.init_db()
+└─ 전략별 (fixed/sentence/semantic 0.50·0.60/hierarchical)
+   ├─ repo.reset_all()
+   ├─ 게시글마다 repo.insert_seed_post()
+   ├─ rag.chunker 또는 rag.chunkers로 post/comment 청크 생성
+   ├─ llm.embed(chunks) → repo.replace_chunks()
+   ├─ evaluate_existing(42문항)        retriever.search, post hit@1/3
+   └─ evaluate_long(20문항)            search_chunks, parent 확장 context, phrase 포함
+```
+
+- 실험은 임시 DB만 사용하므로 `board.db`를 바꾸지 않는다.
+- `rag/chunker.py`가 운영 청킹이고, `rag/chunkers.py`는 실험용 전략이다.
+- 결과와 결정은 [ADR-0038](adr/0038-chunking-strategy-experiment.md)에 기록한다.
 
 ### Agent 실행 `POST /api/agent/run` (Day 5)
 
@@ -461,8 +482,8 @@ python scripts/check_docs.py
 | `tags.normalize_tags(tags)` | 태그 목록 | 정규화 목록 | 최대 5 |
 | `document.build_post_text(post)` | 글 | `[제목][태그][본문]` | — |
 | `document.build_comment_text(post, comment)` | 글·댓글 | 텍스트 / None | 15자 미만 None |
-| `chunker._sentences(text)` | 텍스트 | 문장 목록 | 문단 → 문장 |
-| `chunker._hard_split(text, max_len)` | 텍스트 | 조각 목록 | 긴 문장 강제 분할 |
+| `chunker.split_sentences(text)` | 텍스트 | 문장 목록 | 문단 → 문장 |
+| `chunker.hard_split(text, max_len)` | 텍스트 | 조각 목록 | 긴 문장 강제 분할 |
 | `chunker.chunk_text(text, target, max_len, overlap)` | 텍스트 | 청크 목록 | 짧으면 1청크 |
 | `grade.enabled()` | — | bool | RAG_GRADE/모델 위치 |
 | `grade._format(question, results)` | 질문·결과 | 분류 프롬프트 | 제목+100자 |
@@ -527,6 +548,16 @@ python scripts/check_docs.py
 | `runlog.write(entry)` | run 요약 | 저장된 entry | 메모리 deque(100) + JSONL, OSError 무시 |
 | `runlog.recent(limit, trace_id)` | 한도·trace | run 목록 | 최신순 |
 | `runlog.clear()` | — | — | 테스트/재시작용 메모리 초기화 |
+
+### `rag/chunkers.py` (실험용)
+
+| 함수 | 입력 | 출력 | 비고 |
+|---|---|---|---|
+| `chunkers._normalize(vec)` | 벡터 | 단위 벡터 | cosine용 |
+| `chunkers._mean_vector(vectors)` | 벡터 목록 | 평균 단위 벡터 | semantic 현재 청크 중심 |
+| `chunkers.fixed_chunks(text, size, overlap)` | 텍스트·크기 | 청크 목록 | 글자 고정, 경계 무시 |
+| `chunkers.semantic_chunks(text, target, max_len, min_size, threshold, overlap, embed_fn)` | 텍스트·설정 | 청크 목록 | 문장 임베딩 유사도로 분할 |
+| `chunkers.hierarchical_chunks(text, child_target, child_max, child_overlap, parent_target, parent_max)` | 텍스트·설정 | `{parents, children}` | child → parent_index |
 
 ### `rag/duplicate_eval.py`
 
@@ -660,6 +691,12 @@ python scripts/check_docs.py
 | `eval_answer._mark(value)` | bool/None | `OK`/`FAIL`/`-` | 표 출력 |
 | `eval_agent.main()` (`scripts/`) | — | stdout, exit 1 | `app.run_agent`, `_check` |
 | `eval_agent._check(case, result)` | case·result | checks dict | tools/status/sources/evidence |
+| `eval_chunking.main()` (`scripts/`) | — | stdout | 임시 DB, 전략별 `build_index`, eval |
+| `eval_chunking._split(strategy, text, embed_fn)` | 전략·텍스트 | `{chunks, parents, parent_indices}` | 전략 디스패치 |
+| `eval_chunking.build_index(strategy, posts)` | 전략·seed | 통계·parent_map | 임시 DB 인덱싱 |
+| `eval_chunking.evaluate_existing(cases)` | 기존 42문항 | post-level 지표 | hit@1/3, unrelated |
+| `eval_chunking._context(results, parent_map, budget)` | 상위 결과 | context 텍스트 | hierarchical parent 확장 |
+| `eval_chunking.evaluate_long(cases, parent_map)` | 20문항 | chunk/context 지표 | phrase 포함 여부 |
 
 ### 검사 도구
 

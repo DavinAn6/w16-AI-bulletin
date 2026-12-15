@@ -19,6 +19,7 @@ MODULES = {
     "tags": "tags.py",
     "document": "rag/document.py",
     "chunker": "rag/chunker.py",
+    "chunkers": "rag/chunkers.py",
     "text": "rag/text.py",
     "grade": "rag/grade.py",
     "answer": "rag/answer.py",
@@ -49,6 +50,7 @@ MODULES = {
     "answer_eval": "rag/answer_eval.py",
     "eval_answer": "scripts/eval_answer.py",
     "eval_agent": "scripts/eval_agent.py",
+    "eval_chunking": "scripts/eval_chunking.py",
     "check_docs": "scripts/check_docs.py",
 }
 

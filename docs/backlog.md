@@ -54,13 +54,15 @@
 | Intent classifier/router | 모델 라우팅 표가 생기면 | 지금은 단일 모델·tool 7개, 추가 LLM 호출 이득 작음 | [Day 5 설계 메모](plans/day5-agent-design.md) |
 | Multi-model StepPolicy | 모델 2개 이상 + eval 표 | 현재 default/None policy만 구현 | [ADR-0031](adr/0031-day5-default-model-seam.md) |
 | 리랭커 | top-3 오탐이 늘거나 hit@3 하락 | 현재 hit@3 11/11, 오탐 1건 | [ADR-0012](adr/0012-dense-only-ranking.md) |
+| Hierarchical parent-child 전환 | 긴 글 비중↑ 또는 context 부족 반복 | 실험은 chunk@3/context@3 동일, 청크 +48%·인덱싱 +21% | [ADR-0038](adr/0038-chunking-strategy-experiment.md) |
+| Semantic chunking 재시도 | 더 나은 splitter/문서 구조 | 단순 centroid threshold는 느리고 긴 글 recall 하락 | [ADR-0038](adr/0038-chunking-strategy-experiment.md) |
 | alias map | 한영 표기 차이로 검색 miss가 반복 | 사전 coverage·동음이의어·구 한계 | [ADR-0025](adr/0025-tag-normalization-alias.md) |
 | eval 50문항+ | 임계값 과적합 우려 | 현재 42문항 (tune 23 + held-out 19) | [ADR-0008](adr/0008-rag-answer-policy.md) |
 | 소스 정밀도 평가 (avoid) | 혼동 질문 발견 | 지금은 hit@3만 보고 오탐은 안 본다 | — |
 | 생성 품질 eval (LLM judge) | 답변 품질 문제 발견 | 결정적 answer eval은 있지만 말투·귀속 자동 채점은 없다 | [ADR-0010](adr/0010-answer-voice-attribution.md) |
 | 한국어 FTS/trigram | 정확 키워드 검색 필요 | 현재 `LIKE` | [ADR-0001](adr/0001-sqlite-over-postgres.md) |
-| ANN(HNSW) / pgvector | 수만 청크 | 164청크는 전수 비교가 더 정확 | [ADR-0001](adr/0001-sqlite-over-postgres.md) |
-| 큐 + 워커 | 동시 쓰기/대규모 | 54개엔 과함 | [ADR-0004](adr/0004-sync-indexing-separate-transaction.md) |
+| ANN(HNSW) / pgvector | 수만 청크 | 195청크는 전수 비교가 더 정확 | [ADR-0001](adr/0001-sqlite-over-postgres.md) |
+| 큐 + 워커 | 동시 쓰기/대규모 | 57개엔 과함 | [ADR-0004](adr/0004-sync-indexing-separate-transaction.md) |
 | 아웃박스 패턴 | 큐 도입 시 이벤트 유실 위험 | 큐와 함께 도입 | [ADR-0004](adr/0004-sync-indexing-separate-transaction.md) |
 | 배치 임베딩 | 인덱싱 처리량 | 지금은 글 1개씩 | [ADR-0004](adr/0004-sync-indexing-separate-transaction.md) |
 | 무중단 인덱스 swap | 재인덱싱 다운타임 | 현재 전체 4.4초 | [ADR-0005](adr/0005-reindex-on-model-change.md) |

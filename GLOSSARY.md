@@ -18,6 +18,21 @@ _Avoid_: category, label
 **Chunk (청크)** — RAG 검색 단위로 자른 텍스트 조각. Post 또는 Comment에서 파생된다.
 _Avoid_: 조각, 파트, segment
 
+**Chunking (청킹)** — 원문을 검색 단위인 Chunk로 나누는 일. 경계를 어디서 잡는지가 검색 품질을 좌우한다.
+_Avoid_: 분할 작업, 자르기
+
+**Fixed-size chunking** — 글자/토큰 수를 고정해 자르는 방식. 단순하지만 문장 중간에서 끊길 수 있다.
+_Avoid_: 균등 분할, 기본 청킹
+
+**Semantic chunking** — 문장 임베딩 유사도를 보고 주제가 바뀌는 지점에서 자르는 방식. 임베딩 비용과 threshold 조정이 필요하다.
+_Avoid_: 의미 분할, AI 청킹
+
+**Parent-child chunking (Hierarchical)** — 큰 parent(글/섹션)와 작은 child를 함께 두고, child로 검색한 뒤 parent를 context로 확장하는 방식.
+_Avoid_: 계층 청킹, 큰 청크
+
+**Overlap** — 이웃한 청크가 일부 문장/토큰을 겹쳐 경계에서 잃는 문맥을 줄이는 기법.
+_Avoid_: 중복 청크, 겹치기
+
 **Embedding (임베딩)** — 텍스트를 의미 공간의 숫자 벡터로 바꾼 것. 같은 모델로 만든 것끼리만 비교한다.
 _Avoid_: 벡터값, feature
 
