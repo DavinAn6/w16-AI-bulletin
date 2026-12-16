@@ -9,3 +9,7 @@
 .reference-list a { color: var(--green); font-size: 13px; font-weight: 600; line-height: 1.8; overflow-wrap: anywhere; }
 .reference-list a:hover { text-decoration: underline; }
 .reference-id { display: block; font-size: 10px; color: var(--muted); margin-top: 6px; overflow-wrap: anywhere; }
+#review-options button { margin: 0 6px 8px 0; padding: 7px 12px; font-size: 13px; color: var(--green); overflow-wrap: anywhere; max-width: 100%; }
+#review-options button:hover:not(:disabled) { background: var(--soft); border-color: var(--green); }
+#review-result .prose { font-size: 14px; }
+#review-tools, #agent-tools { overflow-wrap: anywhere; }

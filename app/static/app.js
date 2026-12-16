@@ -3,6 +3,7 @@ let routeVersion = 0;
 let currentPost = null;
 let savedWarning = '';
 let ragController = null;
+let reviewController = null;
 
 async function api(path, options = {}) {
   let response;
@@ -60,6 +61,7 @@ function renderComments(post) {
 
 async function navigate() {
   const version = ++routeVersion;
+  cancelReview();
   const route = location.hash.slice(1) || 'posts';
   const isDetail = route.startsWith('posts/');
   const view = isDetail ? 'detail' : ['posts', 'write', 'assistant'].includes(route) ? route : 'posts';
@@ -151,6 +153,7 @@ $('#post-form').addEventListener('submit', async (event) => {
   try {
     const result = await api('/posts', { method: 'POST', body: JSON.stringify(post) });
     form.reset();
+    cancelReview();
     savedWarning = result.index_warning || '';
     location.hash = `posts/${result.id}`;
   } catch (error) {
@@ -231,13 +234,16 @@ $('#rag-form').addEventListener('submit', async (event) => {
   $('#rag-result').hidden = true;
   message($('#rag-error'));
   try {
-    const result = await api('/rag/ask', {
-      method: 'POST', body: JSON.stringify({question}), signal: controller.signal,
+    const result = await api('/agent/run', {
+      method: 'POST', body: JSON.stringify({message: question, post_id: $('#agent-post-id').value.trim() || undefined}), signal: controller.signal,
     });
     if (ragController !== controller) return;
     $('#rag-question-text').textContent = `나의 질문 · ${question}`;
     $('#rag-answer').textContent = result.answer;
-    $('#rag-evidence-status').textContent = result.insufficient_evidence ? '근거 부족' : '게시판 기반 답변';
+    $('#rag-evidence-status').textContent = result.errors.length ? '실행 오류' :
+      result.termination_reason === 'needs_input' ? '추가 입력 필요' :
+      result.insufficient_evidence ? '근거 부족' : '점검 완료';
+    renderOptions(result, false);
     $('#rag-references').replaceChildren();
     for (const reference of result.references) {
       const item = document.createElement('li');
@@ -261,6 +267,103 @@ $('#rag-form').addEventListener('submit', async (event) => {
       button.textContent = 'AI에게 물어보기 →';
       $('#rag-form').removeAttribute('aria-busy');
       $('#rag-loading').hidden = true;
+    }
+  }
+});
+
+function cancelReview() {
+  reviewController?.abort();
+  reviewController = null;
+  $('#review').disabled = false;
+  $('#review-result').hidden = true;
+  message($('#review-status'));
+}
+
+function draftTags() {
+  return $('#post-tags').value.split(',').map(tag => tag.trim()).filter(Boolean);
+}
+
+function renderOptions(result, editable) {
+  const prefix = editable ? 'review' : 'agent';
+  const box = $('#' + prefix + '-options');
+  box.replaceChildren();
+  $('#' + prefix + '-tools').textContent = '사용 도구 · ' + (result.used_tools.join(' → ') || '없음');
+  const proposal = result.suggestion;
+  if (!proposal) return;
+  function line(text) {
+    const p = document.createElement('p');
+    p.className = 'prose';
+    p.textContent = text;
+    box.append(p);
+  }
+  function option(label, apply) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'button secondary';
+    button.textContent = label;
+    button.onclick = () => {
+      if (apply() !== false) button.disabled = true;
+    };
+    box.append(button);
+  }
+  if (proposal.duplicate) {
+    const levels = {high:'높음', medium:'보통', low:'낮음', unknown:'판단 보류'};
+    line('중복 가능성 · ' + levels[proposal.duplicate]);
+    line(proposal.action === 'comment' ? '기존 글에 댓글로 질문해 보세요.' : '새 질문으로 올려 보세요.');
+  }
+  line('추천 제목 · ' + proposal.title);
+  if (editable) option('제목 적용', () => { $('#post-title').value = proposal.title; });
+  line(proposal.tags.length ? '추천 태그' : '추가로 추천할 태그가 없어요.');
+  if (!editable) return tags(box.appendChild(document.createElement('div')), proposal.tags);
+  for (const tag of proposal.tags) option('+ ' + tag, () => {
+    const values = draftTags();
+    if (values.includes(tag)) return;
+    if (values.length >= 10) {
+      message($('#review-status'), '태그는 최대 10개까지 입력할 수 있어요.', true);
+      return false;
+    }
+    $('#post-tags').value = [...values, tag].join(', ');
+  });
+}
+
+for (const field of ['title', 'body', 'tags']) $('#post-' + field).addEventListener('input', cancelReview);
+
+$('#review').addEventListener('click', async () => {
+  if (reviewController) return;
+  const title = $('#post-title').value.trim();
+  const body = $('#post-body').value.trim();
+  if (!body) return message($('#review-status'), '점검할 내용을 먼저 작성해 주세요.', true);
+  const controller = new AbortController();
+  reviewController = controller;
+  $('#review').disabled = true;
+  $('#review-result').hidden = true;
+  message($('#review-status'), '비슷한 질문을 비교하고 있어요…');
+  try {
+    const result = await api('/agent/run', {
+      method: 'POST', signal: controller.signal,
+      body: JSON.stringify({mode: 'review', message: '새 글 중복 여부와 제목, 태그를 점검해 주세요.',
+        title: title || undefined, body, tags: draftTags()}),
+    });
+    if (reviewController !== controller) return;
+    message($('#review-status'));
+    $('#review-heading').textContent = result.errors.length ? '점검을 마치지 못했어요' : 'AI 점검 결과';
+    $('#review-answer').textContent = result.answer;
+    const links = $('#review-links');
+    links.replaceChildren();
+    for (const ref of result.references) {
+      const link = document.createElement('a');
+      link.href = '#posts/' + encodeURIComponent(ref.post_id);
+      link.textContent = '관련 글 · ' + ref.title + ' →';
+      links.appendChild(document.createElement('li')).append(link);
+    }
+    renderOptions(result, true);
+    $('#review-result').hidden = false;
+  } catch (error) {
+    if (reviewController === controller) message($('#review-status'), error.message, true);
+  } finally {
+    if (reviewController === controller) {
+      reviewController = null;
+      $('#review').disabled = false;
     }
   }
 });

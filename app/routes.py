@@ -1,7 +1,10 @@
+import asyncio
+
 from flask import Blueprint, current_app, jsonify, request
 from werkzeug.exceptions import BadRequest
 
 from app import board_service, posts
+from app.agent.runner import run
 from app.llm import AIError, AIService
 from app.rag import ask
 
@@ -55,6 +58,12 @@ def add_comment(post_id):
 @api.post('/posts/<post_id>/summary')
 def summarize(post_id):
     return jsonify(board_service.summarize_thread(current_app.extensions['database'], post_id, get_ai))
+
+
+@api.post('/agent/run')
+def agent_run():
+    data = payload()
+    return jsonify(asyncio.run(run(current_app.extensions['database'], get_ai(), data)))
 
 
 @api.post('/rag/ask')

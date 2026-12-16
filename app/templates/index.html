@@ -72,7 +72,15 @@
           <label for="post-tags">태그 <span class="optional">선택</span></label>
           <input id="post-tags" name="tags" placeholder="요리, 프라이팬, 저녁메뉴" aria-describedby="tag-help">
           <p id="tag-help" class="field-help">쉼표로 구분해 최대 10개, 태그마다 30자까지 입력할 수 있어요.</p>
-          <div class="ai-placeholder"><div><strong>올리기 전, AI와 함께 점검</strong><p>비슷한 질문과 제목·태그를 제안하는 기능을 준비 중이에요.</p></div><button type="button" class="button secondary" disabled>AI로 점검 · 준비 중</button></div>
+          <div class="ai-placeholder"><div><strong>올리기 전, AI와 함께 점검</strong><p>비슷한 질문을 비교하고 제목과 태그를 추천해요. 원하는 제안만 골라 적용하세요.</p></div><button id="review" type="button" class="button secondary">AI로 점검</button></div>
+          <p id="review-status" role="status" class="notice" hidden></p>
+          <section id="review-result" class="assistant-result" aria-live="polite" hidden>
+            <h2 id="review-heading"></h2>
+            <p id="review-answer" class="prose"></p>
+            <ul id="review-links" class="reference-list"></ul>
+            <div id="review-options"></div>
+            <p id="review-tools" class="field-help"></p>
+          </section>
           <p id="post-error" class="form-error" role="alert" hidden></p>
           <div class="form-actions"><a href="#posts" class="button secondary">목록으로</a><button type="submit" class="button primary">질문 올리기 →</button></div>
         </form>
@@ -83,11 +91,13 @@
         <div class="panel assistant-panel">
           <span class="status-badge">게시판 기반 답변</span>
           <h2>이웃의 경험에서 답을 찾아보세요.</h2>
-          <p class="muted">관련 게시글과 댓글을 찾아 답변해요.<br>게시판에 근거가 없으면 답변하기 어렵다고 알려드릴게요.</p>
+          <p class="muted">생활 질문, 중복 확인, 제목과 태그 추천, 댓글 요약을 요청해 보세요.</p>
           <form id="rag-form">
             <label for="ai-question">궁금한 자취 생활</label>
             <textarea id="ai-question" name="question" rows="4" maxlength="1000" required placeholder="예: 실내에서 말리는 수건의 냄새를 줄이려면 어떻게 하나요?" aria-describedby="rag-help"></textarea>
             <p id="rag-help" class="field-help">상황과 조건을 구체적으로 적어 주세요. 최대 1,000자까지 입력할 수 있어요.</p>
+            <label for="agent-post-id">댓글 요약용 게시글 ID <span class="optional">선택</span></label>
+            <input id="agent-post-id" maxlength="24" placeholder="요약할 게시글 ID 24자리">
             <button id="rag-submit" class="button primary" type="submit">AI에게 물어보기 →</button>
           </form>
           <p id="rag-loading" class="muted small" role="status" hidden>관련 글을 찾고 답변을 작성하고 있어요…</p>
@@ -96,6 +106,8 @@
             <p id="rag-question-text" class="asked-question"></p>
             <span id="rag-evidence-status" class="status-badge"></span>
             <h3>답변</h3><p id="rag-answer" class="prose"></p>
+            <div id="agent-options"></div>
+            <p id="agent-tools" class="field-help"></p>
             <h3>참고 게시글</h3><ul id="rag-references" class="reference-list"></ul>
             <p id="rag-no-references" class="muted" hidden>참고할 게시글이 없습니다.</p>
             <p class="field-help">AI 답변은 이웃의 경험을 바탕으로 정리했어요. 자세한 맥락은 참고 게시글을 확인해 주세요.</p>
