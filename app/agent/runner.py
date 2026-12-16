@@ -7,8 +7,9 @@ from langgraph.graph import StateGraph, START, END
 from langgraph.runtime import Runtime
 
 from app.agent import policy
+from app.agent.guards import StopRun, available_actions
 from app.agent.state import AgentState, ToolStep, initial_state
-from app.agent.tools import Toolbox, StopRun, MAX_TOOLS, MAX_DETAILS, blocking
+from app.agent.tools import Toolbox, blocking
 from app.llm import AIError
 from app.mcp import client
 
@@ -44,11 +45,7 @@ def tool_updates(state: AgentState):
 
 async def decide(state: AgentState, runtime: Runtime[Toolbox]):
     tools = runtime.context
-    actions = ['finish']
-    if state['remaining'] > 1 and len(state['steps']) < MAX_TOOLS:
-        actions.extend(['search_posts', 'rag_search'])
-        if len(state['details']) < MAX_DETAILS and state['candidates'].keys() - {p['id'] for p in state['details']}:
-            actions.append('get_post')
+    actions = available_actions(state)
     context = dict(request=state['request'], kind=state['kind'], candidates=state['candidates'],
                    details=state['details'], tags=state['tags'], history=state['steps'])
     decision = await blocking(policy.decide, tools.ai, context, actions)

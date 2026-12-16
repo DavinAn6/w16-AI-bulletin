@@ -8,6 +8,9 @@ import pytest
 
 from app import create_app, rag, retrieval
 from app.agent import runner
+from app.agent.guards import StopRun, available_actions
+from app.agent.state import initial_state
+from app.agent.tools import Toolbox
 from app.mcp import client
 from app.mcp.tools import ToolService
 from scripts.seed import seed_posts
@@ -134,6 +137,19 @@ def test_review_state_is_isolated_between_runs(setup, monkeypatch):
     assert second['references'] == [] and second['suggestion']['tags'] == []
     assert second['used_tools'] == ['rag_search', 'suggest_tags']
     assert second['suggestion']['duplicate'] == 'unknown'
+
+
+def test_detail_limit_blocks_selection_and_execution():
+    state = initial_state({}, 'duplicate_check', 3, [])
+    third = '5eed00000000000000000003'
+    state['candidates'] = {ID: '첫 글', SECOND: '둘째 글', third: '셋째 글'}
+    state['details'] = [{'id': ID}, {'id': SECOND}]
+    actions = available_actions(state)
+    assert 'get_post' not in actions and 'rag_search' in actions
+    with pytest.raises(StopRun) as stopped:
+        asyncio.run(Toolbox(None, None).call(state, 'get_post', post_id=third))
+    assert stopped.value.reason == 'limit'
+    assert not state['steps'] and not state['seen']
 
 
 def test_repeat_and_limit(setup):
