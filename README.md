@@ -11,7 +11,7 @@
 | Day 1 | 게시판 웹앱 (목록, 상세, 작성, 댓글, Tag 필터) | 구현 완료 |
 | Day 2 | Gemini API 연결, Post를 RAG Document와 Chunk로 변환, Embedding 생성·저장 | 구현 완료 |
 | Day 3 | RAG 질의응답과 AI 도우미 화면 | 구현 완료 |
-| Day 4 | MCP Tool 구현 | 예정 |
+| Day 4 | MCP Server와 Tool 3개 (`get_post`, `detect_duplicate`, `suggest_tags`) | 구현 완료 |
 | Day 5 | Agent와 통합 시나리오 | 예정 |
 
 ## 시스템 전체 구조
@@ -25,10 +25,13 @@ flowchart LR
     RAG --> DB
     RAG --> LLM["app/llm.py"]
     LLM --> Gemini["Gemini API"]
+    MCPClient["MCP Client<br/>scripts/check_mcp.py · (Day 5) Agent"] <-->|stdio| MCP["app/mcp_server.py<br/>(별도 프로세스)"]
+    MCP --> DB
+    MCP -->|"rag.search()"| RAG
     DB --> SQLite[("SQLite<br/>posts · comments · post_tags · chunks")]
 ```
 
-브라우저에서 글이나 댓글을 저장하면 FastAPI가 게시판 테이블에 반영한다. RAG Index는 `scripts/build_index.py`가 별도로 만들어 같은 DB의 `chunks` 테이블에 저장한다. AI 도우미에서 질문하면 `rag.py`가 이 Index를 검색하고 Gemini로 답변을 만든다.
+브라우저에서 글이나 댓글을 저장하면 FastAPI가 게시판 테이블에 반영한다. RAG Index는 `scripts/build_index.py`가 별도로 만들어 같은 DB의 `chunks` 테이블에 저장한다. AI 도우미에서 질문하면 `rag.py`가 이 Index를 검색하고 Gemini로 답변을 만든다. MCP Server는 FastAPI와 별도 프로세스로 실행되고, 같은 `db.py`와 `rag.search()`를 써서 게시판 기능을 Tool로 내놓는다.
 
 ## 핵심 구현
 
@@ -88,12 +91,38 @@ source_ids가 Context에 넣은 Post인지 확인, 제목은 DB에서
 | 오류와 근거 부족 구분 | 근거 부족은 200 정상 응답. LLM 출력 오류와 Gemini 호출 실패는 502, Index 문제는 503 |
 | `search()`와 `answer()` 분리 | 검색만 필요한 중복 탐지(Day 4~5)에서 다른 기준으로 재사용하기 위해 |
 
-### Day 4~5. MCP, Agent (예정)
+### Day 4. MCP Tool
 
-| 단계 | 구현할 내용 |
+게시판 기능을 MCP Tool 3개로 내놓는다. MCP Client(Day 4는 확인 스크립트, Day 5는 Agent)가 `app/mcp_server.py`를 자식 프로세스로 띄우고 stdin/stdout으로 JSON-RPC 메시지를 주고받는다.
+
+| Tool | 입력 | 결과 | 쓰는 기능 |
+|---|---|---|---|
+| `get_post` | `post_id` | Post 본문, Tag, Comment | `db.get_post()` |
+| `detect_duplicate` | Draft (`title` 선택, `body`) | 의미가 가까운 기존 Post 최대 5개 (`id`, `title`, `score`) | `rag.search()` + Post별 최고 Score |
+| `suggest_tags` | Draft | 유사 Post 3개의 기존 Tag 최대 5개 (`name`, `post_ids`) | `rag.search()` + Tag별 Score 합 |
+
+```text
+Draft (제목 + 본문)
+  ↓ RAG Document 형식으로 합치고 앞 2,000자만 (Embedding 입력 한도 2,048 Token)
+rag.search(k=None) → 전체 Chunk의 Score
+  ↓ Post별 최고 Score (같은 Post의 Chunk는 한 번만)
+  ├─ detect_duplicate: Score 0.60 이상, 상위 5개
+  └─ suggest_tags:     Score 0.60 이상, 상위 3개 → Tag별 Score 합 → 상위 5개
+```
+
+| 설계 | 선택 이유 |
 |---|---|
-| Day 4 | 게시판 기능을 AI가 호출할 수 있는 MCP Tool로 제공한다. |
-| Day 5 | Agent가 요청을 판단해 필요한 RAG 또는 MCP Tool을 호출하고 결과를 정리한다. |
+| Tool 안에서 생성형 LLM을 부르지 않음 | Agent가 이미 LLM으로 판단·생성한다. 요약, 개선 제목, 중복 판단은 Agent가 맡는다 ([ADR-0003](docs/adr/0003-mcp-tools-delegate-generation-to-agent.md)) |
+| 중복 판정 없이 후보만 반환 | 의미가 가까운 것(Similarity)과 같은 질문인 것(Duplication)은 다르다. `score`는 중복 확률이 아니다 |
+| Post별 최고 Score | 긴 Post의 일부만 같은 질문을 다뤄도 찾기 위해. 평균은 관련 없는 Chunk가 깎고, 합계는 Chunk 수가 많을수록 유리하다 |
+| 0.60 / 5개 / 3개 | Draft 11개로 측정한 초기값. 짧은 Draft의 기대 Post는 모두 포함됐고 무관한 Draft는 0개였다 |
+| 검색용 텍스트 2,000자 | 한도를 넘는 입력은 오류 없이 뒤가 잘렸다. 직접 잘라 동작을 드러내고 응답의 `search_truncated`로 알린다 |
+| `ToolError` | 예상한 실패(없는 Post, Index 문제, Embedding 실패)는 `is_error`와 이유를 Client에 전달한다. 후보 0개는 정상 응답이다 |
+| 로그는 stderr | stdout은 MCP 메시지 통로다. Tool 안의 `print()`가 메시지에 섞이는 것을 Windows에서 확인했다 |
+
+### Day 5. Agent (예정)
+
+Agent가 요청을 판단해 필요한 RAG 또는 MCP Tool을 호출하고 결과를 정리한다. 중복 판단, 새 글/댓글 추천, 개선 제목, 최종 Tag 선택을 Agent가 맡는다.
 
 ## 통합 시나리오 (예정)
 
@@ -103,7 +132,7 @@ source_ids가 Context에 넣은 Post인지 확인, 제목은 DB에서
 
 | 검증 항목 | 결과 |
 |---|---|
-| pytest | 55개 통과 (게시판 21, RAG Index 11, RAG 질의응답 23) |
+| pytest | 83개 통과 (게시판 21, RAG Index 11, RAG 질의응답 23, MCP 28) |
 | Ruff | `ruff check`, `ruff format --check` 통과 |
 | RAG Document | 36개 |
 | 저장된 Chunk | 40개 |
@@ -127,6 +156,27 @@ source_ids가 Context에 넣은 Post인지 확인, 제목은 DB에서
 
 같은 평가에서 GPU 전력 측정값, React `useEffect` 질문도 기준 미만으로 생성 없이 근거 부족 처리됐다. 생성 6회 모두 지정한 JSON 형식으로 응답했다.
 
+### MCP Tool 실행 결과
+
+`python -m scripts.check_mcp`로 실제 stdio(자식 프로세스), 기본 Seed DB, 실제 Gemini Embedding API에 연결해 실행한 결과다. 입력은 LMS 통합 시나리오의 예시 Draft(제목 없음)다.
+
+> 프로세스와 스레드 차이를 공부했는데 문맥 교환 비용이 아직 헷갈립니다. 이 질문을 게시판에 올려도 될까요?
+
+| 호출 | 결과 |
+|---|---|
+| 연결 | Protocol 버전 `2026-07-28`, Tool 목록 `get_post`, `detect_duplicate`, `suggest_tags` |
+| `detect_duplicate` | #34 문맥 교환 0.789, #3 프로세스와 스레드 0.741, #19 웹 프록시 회고 0.681, #22 뮤텍스와 세마포어 0.679, #27 priority donation 0.679. `search_truncated: false` |
+| `get_post` (#34) | 제목, Tag `context-switch, process, thread`, Comment 3개 |
+| `suggest_tags` | `thread`(#34, #3, #19), `process`(#34, #3), `context-switch`(#34), `os`(#3), `proxy`(#19) |
+| `get_post` 없는 ID | `is_error: true`, "#99999 게시글을 찾을 수 없습니다." |
+| `detect_duplicate` 공백 본문 | `is_error: true`, 입력 검증 실패 (`body` 최소 1자) |
+
+- 1·2위는 같은 질문을 다룬 글이고, 3~5위는 관련 있지만 다른 질문이다. 이 중 무엇이 중복인지는 Day 5 Agent가 원문을 읽고 판단한다.
+- `proxy`는 #19(웹 프록시 회고)에서 온 Tag라 이 Draft에는 맞지 않는다. 출처 Post를 함께 주는 이유다.
+- Server 로그는 stderr로 나왔다. 예: `tool=detect_duplicate title_chars=0 body_chars=59 search_truncated=False results=5 outcome=ok 547ms`
+
+Draft 11개로 기준값을 정한 측정은 [PRD §9.8](docs/PRD.md#98-유사-post-검색)에 있다. 다르게 쓴 중복 질문 4개는 모두 기대 Post가 1위(0.801~0.820)였고, 무관한 Draft 2개는 0.60을 넘는 후보가 없었다.
+
 ## 구현하며 배운 점
 
 - Index를 만드는 과정과 질문으로 검색하는 과정을 나누면, 같은 게시판 데이터를 질문마다 다시 Embedding할 필요가 없다.
@@ -137,6 +187,12 @@ source_ids가 Context에 넣은 Post인지 확인, 제목은 DB에서
 - 관련성과 충분성은 다르다. ns 수치 질문은 관련 글을 0.718로 찾지만 그 글에 수치가 없다. Score는 관련성만 보므로 충분성은 LLM에게 판단시켰다.
 - 검색된 글과 답변이 근거로 쓴 글은 다르다. 검색 1위가 무관한 글이어도 LLM이 실제 근거만 고르게 하면 출처 표시가 더 정확해진다.
 - Structured Output을 쓰면 LLM의 판단(근거 부족 여부, 근거 글 번호)을 코드의 분기 조건으로 쓸 수 있다. 다만 SDK의 `parsed`는 검증 실패를 조용히 `None`으로 바꾸므로 응답 텍스트를 직접 검증했다.
+- MCP Tool은 함수에 이름, 설명, 입력 Schema를 붙여 다른 프로세스가 찾고 부를 수 있게 만든 것이다. LLM이 없어도 Script가 Tool을 부를 수 있고, Day 5에서는 그 "무엇을 부를지"를 LLM이 정한다.
+- Tool 함수의 type hint가 그대로 입력·출력 Schema가 된다. 반환 타입을 `dict`로 두면 구조화된 결과가 비고, TypedDict로 두어야 Client가 필드를 코드로 읽을 수 있었다.
+- 예상한 실패는 `ToolError`로 던져야 이유가 Client까지 간다. 일반 예외는 "Error executing tool"만 전달되고 원인은 Server 로그에만 남는다.
+- stdio에서 stdout은 메시지 통로라 `print()` 한 줄도 통신에 섞인다. 같은 이유로 테스트의 monkeypatch는 자식 프로세스에 전달되지 않아, 자동 테스트는 같은 프로세스 안의 Client로 하고 실제 stdio는 스크립트로 따로 확인했다.
+- 의미가 가까운 것과 같은 질문인 것은 다르다. Chunk 단위 Top-k를 Post 단위 후보로 바꾸려면 전체를 받아 Post별로 묶어야 했다.
+- 글자 수와 Token 수는 다르다. 한국어 5,000자는 Embedding 입력 한도를 넘고, 넘친 부분은 오류 없이 잘렸다.
 
 ## 한계점과 개선 아이디어
 
@@ -147,6 +203,10 @@ source_ids가 Context에 넣은 Post인지 확인, 제목은 DB에서
 - 근거 부족 판단(`insufficient_evidence`)은 LLM의 자기 판단이라 틀릴 수 있다.
 - 참고 게시글 검증은 "Context에 넣은 글인가"까지다. 답변 문장이 그 글로 실제 뒷받침되는지는 검증하지 않는다.
 - System Instruction으로 게시글 안의 지시를 따르지 말라고 했지만, Prompt Injection을 완전히 막지는 못한다.
+- MCP 검색 Tool의 0.60, 5개, 3개는 Draft 11개로 정한 초기값이다. 무관한 글도 0.60을 넘을 수 있어 최종 판단은 Agent에게 맡긴다.
+- Draft 검색에는 앞 2,000자만 쓴다. 질문이 뒤에 있는 긴 Draft는 기대 Post를 놓쳤다(12위). 질문이 앞에 있어도 긴 배경 설명이 Embedding을 희석해 거의 모든 글이 0.60을 넘었다. Day 5에서 Agent가 핵심 질문만 뽑아 넘기는 방식을 검토한다.
+- `suggest_tags`는 게시판에 없는 Tag를 추천하지 못하고, `회고`처럼 글 종류를 나타내는 Tag나 무관한 Tag(`proxy`)가 섞일 수 있다.
+- 새 Post와 Comment는 Index를 다시 만들기 전까지 두 검색 Tool에서 보이지 않는다. `get_post`는 바로 보인다.
 
 ## 기술 스택
 
@@ -159,9 +219,8 @@ source_ids가 Context에 넣은 Post인지 확인, 제목은 DB에서
 | LLM / Embedding | Gemini API (`google-genai`), `gemini-3.5-flash-lite`, `gemini-embedding-001` (768차원) |
 | Vector 계산 | NumPy (Embedding은 SQLite에 저장) |
 | 테스트 | pytest, FastAPI TestClient, httpx2 |
+| MCP | MCP Python SDK v2 (`mcp==2.3.0`), stdio |
 | 코드 검사 | Ruff |
-
-Day 4에 MCP Python SDK v2(stdio)를 추가한다.
 
 ## 실행 방법
 
@@ -230,8 +289,17 @@ python -m scripts.build_index
 - `Activate.ps1`이 스크립트 실행 정책 때문에 막히면 `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`를 한 번 실행하거나, 명령 프롬프트(cmd)에서 `.venv\Scripts\activate.bat`을 사용한다.
 - `python -m scripts.seed`는 기존 Post와 Comment를 모두 지우고 처음 상태로 되돌린다. 직접 작성한 글도 사라진다. RAG Index도 함께 지워지므로 `python -m scripts.build_index`를 다시 실행한다.
 - DB 파일(`data/bulletin.db`)은 처음 실행할 때 생성되며 Git에는 포함되지 않는다.
+- MCP Tool이 "RAG Index가 비어 있습니다" 오류를 반환하면 `python -m scripts.build_index`를 실행한다.
 - AI 도우미가 503을 반환하면 RAG Index가 없거나 다른 Embedding 모델로 만들어진 것이다. `python -m scripts.build_index`를 실행한다.
 - AI 도우미가 502 "AI 서비스 호출에 실패했습니다."를 반환하면 `.env` 값(특히 `GEMINI_CHAT_MODEL`)과 서버 콘솔의 오류를 확인한다.
+
+### MCP Server 확인
+
+```powershell
+python -m scripts.check_mcp
+```
+
+MCP Client가 `python -m app.mcp_server`를 자식 프로세스로 띄워 Tool 목록을 조회하고 3개 Tool과 실패 경로(없는 ID, 빈 본문)를 호출한다. 실제 DB를 읽기만 하고, Embedding API를 2번 호출한다. Server 로그는 같은 터미널에 stderr로 보인다. 다른 MCP Client에 연결할 때도 실행 명령은 `python -m app.mcp_server`(작업 폴더는 리포 최상위)다.
 
 ### 테스트 실행
 
@@ -245,6 +313,8 @@ ruff format --check
 
 RAG 테스트는 RAG Document 변환, Chunk 분할, RAG Index 저장(`test_rag.py`)과 검색, Threshold, 답변 형식 검증, 참고 게시글 검증, 오류 응답(`test_rag_ask.py`)을 검증한다. 실제 Gemini API는 호출하지 않는다. API를 호출하는 Client만 가짜로 바꾸고, 나머지는 실제 코드로 실행한다. 검색 순위를 검증하려고 방향이 서로 다른 가짜 Vector를 쓴다.
 
+MCP 테스트(`test_mcp.py`)는 MCP Client를 같은 프로세스 안의 Server에 연결해 실제 MCP 메시지로 Tool을 호출한다. Tool 목록과 Schema, 입력 검증, Post별 최고 Score, Threshold와 반올림 순서, Tag 집계와 동점 순서, 오류 변환을 검증한다.
+
 ## 폴더 구조
 
 ```text
@@ -254,14 +324,16 @@ w16-AI-bulletin/
 │   ├── db.py            DB 연결, SQL 함수, Tag 정규화 (FastAPI에 의존하지 않음)
 │   ├── llm.py           Gemini Client, 텍스트 생성, Embedding 생성·검증·정규화
 │   ├── rag.py           RAG Index 생성, 검색(search), 답변 생성(answer)
+│   ├── mcp_server.py    MCP Server와 Tool 3개 (python -m app.mcp_server)
 │   ├── schema.sql       테이블 정의
 │   └── static/          화면별 HTML, JS와 공통 JS, CSS
 ├── scripts/
 │   ├── seed.py          DB 초기화와 seed data 적재
 │   ├── build_index.py   RAG Index 전체 재생성
-│   └── check_llm.py     Gemini 모델 ID 확인과 생성 테스트
+│   ├── check_llm.py     Gemini 모델 ID 확인과 생성 테스트
+│   └── check_mcp.py     MCP Server를 stdio로 띄워 Tool 호출 확인
 ├── data/seed_posts.json seed 원본
-├── tests/               API 테스트, RAG 테스트
+├── tests/               API 테스트, RAG 테스트, MCP 테스트
 ├── docs/                PRD, ADR (설계 결정 기록)
 └── GLOSSARY.md          용어 정의
 ```
@@ -318,4 +390,4 @@ w16-AI-bulletin/
 
 - [PRD](docs/PRD.md): 범위, 구조, API, 테스트 기준
 - [ADR](docs/adr/): 주요 설계 결정과 이유
-- [GLOSSARY](GLOSSARY.md): Post, Comment, Author, Tag, RAG Document, Chunk, RAG Index, Source(참고 게시글), Insufficient Evidence(근거 부족) 용어
+- [GLOSSARY](GLOSSARY.md): Post, Comment, Author, Tag, RAG Document, Chunk, RAG Index, Source(참고 게시글), Insufficient Evidence(근거 부족), Draft(초안), Similar Post(유사 게시글), Duplicate Post(중복 게시글) 용어

@@ -11,7 +11,7 @@
 | Day 1 | 게시판 목록, 상세 조회, 글·댓글 작성, Tag Filter | 구현 완료 |
 | Day 2 | Gemini API 연결 및 RAG Index 생성 | 구현 완료 |
 | Day 3 | RAG 검색(Retrieval), 답변 생성(Generation), AI 도우미 화면 | 구현 완료 |
-| Day 4 | MCP Tool | 요구사항 정의 완료, Tool 선정 및 구현 예정 |
+| Day 4 | MCP Server와 Tool 3개 (`get_post`, `detect_duplicate`, `suggest_tags`) | 구현 완료 |
 | Day 5 | Agent 및 통합 시나리오 | 요구사항 정의 완료, 세부 설계 및 구현 예정 |
 
 ## 목차
@@ -61,7 +61,8 @@
 | Post·Comment 수정 및 삭제 | RAG Index 동기화 복잡도 감소 |
 | 회원가입 및 로그인 | Author는 임의 문자열로 충분 |
 | Pagination | 수십 개 규모의 Post |
-| 키워드 검색 UI | MCP 검색 기능으로 우선 구현 |
+| 키워드 검색 UI | 통합 시나리오에 필요하지 않음. `search_posts` Tool도 구현하지 않음 (§9.3) |
+| 생성형 MCP Tool (`summarize_thread`, `create_post_draft`) | 생성은 Agent가 담당 ([ADR-0003](./adr/0003-mcp-tools-delegate-generation-to-agent.md)) |
 | ORM 및 추가 Service Layer | 현재 규모에서 불필요한 추상화 |
 
 ---
@@ -79,7 +80,7 @@
 | LLM | Gemini API (`google-genai`) |
 | Embedding | Gemini API (`google-genai`) |
 | Vector Search | NumPy |
-| MCP | MCP Python SDK v2, stdio |
+| MCP | MCP Python SDK v2 (`mcp==2.3.0`), stdio |
 | Agent | Python 직접 구현 |
 
 ### 2.2 Development
@@ -108,7 +109,7 @@
 - 패키지 버전은 `requirements.txt`에 `==`로 고정한다.
 - 실제 사용하는 Dependency만 추가한다.
 - FastAPI TestClient에는 `httpx2`를 사용한다.
-- MCP SDK v2의 서버 클래스는 `MCPServer`를 기준으로 한다.
+- MCP SDK v2의 서버 클래스는 `MCPServer`를 기준으로 한다. `mcp==2.3.0`은 기존 Dependency와 함께 설치해 `pip check` 충돌이 없음을 확인했다.
 
 ---
 
@@ -144,6 +145,8 @@ flowchart LR
 
 `rag.py`는 FastAPI에 의존하지 않는다. 오류는 예외로 알리고, `main.py`가 HTTP Status로 바꾼다.
 
+Day 4에 추가할 MCP 경로는 §9.2를 참고한다. MCP Server는 FastAPI를 거치지 않고 `db.py`와 `rag.search()`를 직접 사용하며, `rag.py`의 예외는 `mcp_server.py`가 `ToolError`로 바꾼다.
+
 ### 3.2 Module Responsibilities
 
 | 모듈 | 책임 |
@@ -152,10 +155,12 @@ flowchart LR
 | `app/db.py` | DB 연결, SQL 실행, 데이터 접근, Tag 정규화 |
 | `app/schema.sql` | Database Schema 정의 |
 | `app/llm.py` | Gemini Client, 텍스트 생성, Embedding 생성 및 검증. Day 3: 구조화 출력 설정 추가 |
-| `app/rag.py` | RAG Document 변환, Chunk 분할, RAG Index 생성. Day 3: 검색(`search()`), 답변 생성(`answer()`) |
+| `app/rag.py` | RAG Document 변환, Chunk 분할, RAG Index 생성. Day 3: 검색(`search()`), 답변 생성(`answer()`). Day 4: `search(k=None)` 전체 Chunk 반환 |
+| `app/mcp_server.py` | Day 4: MCP Server, Tool 3개, 입력 검증, `ToolError` 변환, 호출 로그 |
 | `app/static/` | Frontend 화면 및 API 호출 |
 | `scripts/seed.py` | DB 초기화 및 Seed Data 적재 |
 | `scripts/build_index.py` | RAG Index 전체 재생성 |
+| `scripts/check_mcp.py` | 실제 stdio로 MCP Server를 실행해 Tool 목록과 호출 확인 |
 | `scripts/check_llm.py` | Gemini 모델 ID 확인 및 생성 호출 확인 |
 | `tests/` | 기능 및 동작 검증 |
 
@@ -167,7 +172,7 @@ flowchart LR
 
 `db.py`는 FastAPI에 의존하지 않는다.
 
-Web API, RAG Index 생성, Seed Script는 같은 데이터 접근 함수를 사용한다. Day 4의 MCP Server도 이 함수를 재사용하고, 별도 프로세스에서 stdio Transport로 실행할 예정이다.
+Web API, RAG Index 생성, Seed Script는 같은 데이터 접근 함수를 사용한다. Day 4의 MCP Server도 이 함수를 재사용하고, 별도 프로세스에서 stdio Transport로 실행한다(§9).
 
 ### 3.4 Request Flow
 
@@ -203,6 +208,7 @@ w16-AI-bulletin/
 │   ├── db.py            SQLite 연결과 데이터 접근
 │   ├── llm.py           Gemini API 호출과 Embedding 검증·정규화
 │   ├── rag.py           Document 변환, Chunk 분할, Index 생성
+│   ├── mcp_server.py    MCP Server와 Tool
 │   ├── schema.sql       게시판 및 RAG Index 테이블
 │   └── static/
 │       ├── index.html / index.js  목록
@@ -214,6 +220,7 @@ w16-AI-bulletin/
 ├── scripts/
 │   ├── seed.py          Seed Data 적재
 │   ├── check_llm.py     Gemini 모델 확인과 생성 테스트
+│   ├── check_mcp.py     MCP stdio 호출 확인
 │   └── build_index.py   RAG Index 전체 재생성
 ├── data/
 │   ├── seed_posts.json  Seed Data 원본
@@ -222,7 +229,8 @@ w16-AI-bulletin/
 │   ├── conftest.py      게시판 API 테스트 설정
 │   ├── test_api.py      게시판 API 테스트
 │   ├── test_rag.py      RAG Index 테스트
-│   └── test_rag_ask.py  RAG 질의응답 테스트
+│   ├── test_rag_ask.py  RAG 질의응답 테스트
+│   └── test_mcp.py      MCP Tool 테스트
 ├── docs/
 │   ├── PRD.md
 │   ├── adr/             설계 결정 기록
@@ -580,7 +588,7 @@ RAG 오류의 `detail`은 문자열이다. 원인별 메시지는 §8.11을 따�
 
 별도의 Error Response 형식이나 Exception Handler는 도입하지 않는다.
 
-MCP Tool 및 Agent의 오류 응답 방식은 별도로 정의한다.
+MCP Tool의 오류 응답은 §9.10에 정의한다. Agent의 오류 응답 방식은 별도로 정의한다.
 
 ---
 
@@ -863,7 +871,7 @@ python -m scripts.build_index
 
 ### 8.9 Retrieval
 
-`rag.search(conn, question, k=3)`는 질문과 가까운 Chunk를 Score 순으로 최대 k개 반환한다. Threshold는 적용하지 않는다.
+`rag.search(conn, question, k=3)`는 질문과 가까운 Chunk를 Score 순으로 최대 k개 반환한다. Threshold는 적용하지 않는다. `k=None`이면 전체 Chunk를 반환한다(Day 4, §9.8).
 
 ```text
 질문
@@ -882,7 +890,8 @@ scores = M @ q  → Score 내림차순 상위 k개
 | k | 3. 측정에서 정답 Post가 2위인 질문이 있었고, 4~5위는 대부분 무관한 Chunk였다 |
 | 같은 Post의 여러 Chunk | 제한하지 않는다. Chunk 단위로 고른다 |
 | Index 검증 | Index가 비었거나 `embed_model`·`dim`이 현재 설정과 다르면 전체를 오류로 처리한다. 일부 Chunk만 제외하지 않는다 |
-| Threshold 위치 | `search()`가 아니라 `answer()`에서 적용한다. 이후 중복 탐지 등이 다른 기준으로 `search()`를 재사용할 수 있다 |
+| Threshold 위치 | `search()`가 아니라 `answer()`에서 적용한다. Day 4 `detect_duplicate`·`suggest_tags`가 다른 기준으로 `search()`를 재사용한다 |
+| 로그 | 질문 길이, 반환 Chunk 수, 상위 5개 Chunk와 Score. 질문 원문은 남기지 않는다(Day 4, §9.11) |
 
 ### 8.10 Answer Generation과 Citation
 
@@ -971,28 +980,51 @@ source_ids를 Context의 Post ID와 대조 → 제목은 DB 값 → 응답
 
 ## 9. MCP Specification
 
-> LMS 필수 요구사항 및 확정 기술을 정의한다. Tool 선정과 세부 인터페이스는 미확정이다.
+> Day 4에 설계하고 구현했다. Tool 선정 원칙은 [ADR-0003](./adr/0003-mcp-tools-delegate-generation-to-agent.md)을 따른다.
 
 ### 9.1 Objective
 
-게시판 기능을 AI가 호출할 수 있는 MCP Tool로 제공한다.
+게시판 기능을 AI가 호출할 수 있는 MCP Tool로 제공한다. Tool은 데이터 조회와 유사 Post 검색, 기존 Tag 집계를 맡고, 생성과 판단은 Day 5 Agent가 맡는다.
 
 ### 9.2 Architecture
 
 <a href="./assets/mcp-architecture.png"><img src="./assets/mcp-architecture.png" alt="MCP Client와 별도 프로세스의 MCP Server가 stdio로 통신한다. 서버가 Tool을 선택하고 입력을 검증한 뒤 게시판 기능을 실행해 결과 또는 오류를 반환한다." width="560"></a>
 
-### 9.3 Tool Candidates
+```mermaid
+flowchart LR
+    Client["MCP Client<br/>scripts/check_mcp.py · tests · Day 5 Agent"] <-->|"stdio (JSON-RPC)"| Server["MCP Server<br/>app/mcp_server.py"]
+    Server --> GetPost["get_post"]
+    Server --> Dup["detect_duplicate"]
+    Server --> Tags["suggest_tags"]
+    Dup --> Helper["공통 검색 Helper<br/>검색용 텍스트 · rag.search(k=None) · Post별 최고 Score"]
+    Tags --> Helper
+    GetPost --> DB["app/db.py"]
+    Tags -->|Tag 조회| DB
+    Helper --> RAG["app/rag.py"]
+    RAG --> DB
+    RAG -->|질문 Embedding| LLM["app/llm.py → Gemini API"]
+```
 
-다음 Tool 중 최소 3개를 구현한다.
+MCP Server는 FastAPI와 별도 프로세스로 실행하고, 같은 `db.py`·`rag.py`·`llm.py`를 import해서 각자 SQLite Connection을 연다. FastAPI의 HTTP API를 다시 호출하지 않는다.
 
-| Tool | 역할 |
-|---|---|
-| `search_posts` | 키워드, Tag, 기간으로 Post 검색 |
-| `get_post` | Post ID로 본문 및 Comment 조회 |
-| `summarize_thread` | Post 및 Comment 요약 |
-| `suggest_tags` | 제목과 본문을 기반으로 Tag 추천 |
-| `detect_duplicate` | 새 Post와 유사한 기존 Post 탐지 |
-| `create_post_draft` | 제목, 본문 구조, Tag 초안 생성 |
+### 9.3 Tool 선정
+
+LMS 후보 6개 중 3개를 구현한다.
+
+| Tool | 채택 | 이유 |
+|---|:---:|---|
+| `get_post` | O | 통합 시나리오의 "MCP Tool로 상세 정보 조회"에 직접 대응. DB 조회만 필요 |
+| `detect_duplicate` | O | 통합 시나리오의 유사 Post 검색. Day 3 `rag.search()` 재사용 |
+| `suggest_tags` | O | 글쓰기 보조와 통합 시나리오의 Tag 추천. 유사 Post의 기존 Tag 집계 |
+| `summarize_thread` | X | Generation이 필요. 요약은 Agent가 `get_post` 결과로 생성 (ADR-0003) |
+| `create_post_draft` | X | Generation이 필요. 개선 제목은 Agent가 생성 (ADR-0003) |
+| `search_posts` | X | 통합 시나리오와 4가지 Agent 요청 유형에 필요하지 않음 |
+
+| 판단 | 기준 | 담당 |
+|---|---|---|
+| Similarity | 의미가 가까운가 | `detect_duplicate` |
+| Duplication | 핵심 질문이 같은가 | Agent |
+| Recommendation | 새 Post를 쓸까, Comment를 달까 | Agent |
 
 ### 9.4 Functional Requirements
 
@@ -1006,14 +1038,224 @@ source_ids를 Context의 Post ID와 대조 → 제목은 DB 값 → 응답
 
 | 항목 | 결정 |
 |---|---|
-| SDK | MCP Python SDK v2 |
-| Transport | stdio |
-| Execution | FastAPI와 별도 프로세스 |
-| Data Access | 기존 `db.py` 함수 재사용 |
-| Tool 목록 | 미확정 |
-| Tool Input / Output Schema | 미확정 |
-| Error Response | 미확정 |
-| Logging | 미확정 |
+| SDK | MCP Python SDK `mcp==2.3.0`, `MCPServer` |
+| Transport | stdio. Protocol 버전 `2026-07-28` 확인 |
+| Execution | `python -m app.mcp_server`. FastAPI와 별도 프로세스 |
+| Tool 함수 | 동기 `def`. SDK가 worker thread에서 실행한다 |
+| DB Connection | Tool 호출마다 `db.connect()`로 열고 `try/finally`로 닫음 |
+| Schema 초기화 | Server 시작 시 `db.init_schema()` 1회. Seed는 하지 않음 |
+| Data Access | 기존 `db.py`, `rag.search()` 재사용 |
+| Input Schema | Tool 함수 signature의 `Annotated` + Pydantic 제약. `main.py`는 import하지 않음 |
+| Output | TypedDict 반환으로 Output Schema와 `structured_content` 생성. 목록은 이름 있는 객체로 감쌈 |
+| Error Response | §9.10 |
+| Logging | §9.11 |
+| 검증 | in-process `Client(server)` 테스트 + `scripts/check_mcp.py`로 실제 stdio 확인 |
+
+- SDK는 리스트를 그대로 반환하면 `{"result": [...]}`로 감싼다. 의미가 드러나도록 `{"candidates": [...]}`처럼 직접 이름을 붙인다.
+- 입력 검증은 SDK가 Handler 실행 전에 수행한다. `"3"` 같은 문자열 숫자는 정수로 변환되고, 정의하지 않은 인자는 무시된다(설치 버전에서 확인).
+- stdio Server에서는 stdout이 Protocol 통로다. Windows 환경에서 Tool 안의 `print()`가 Protocol stream에 섞여 Client가 Invalid JSON 오류를 기록하는 것을 확인했다. MCP Server 경로에서는 `print()`를 쓰지 않고 logging으로 stderr에만 출력한다.
+
+### 9.6 Draft 입력과 검색용 텍스트
+
+`detect_duplicate`와 `suggest_tags`는 Draft를 입력으로 받는다.
+
+| Field | 필수 | 검증 |
+|---|---|---|
+| `title` | No | 앞뒤 공백 제거 후 0~100자. 생략 시 `""`. `null` 불허 |
+| `body` | Yes | 앞뒤 공백 제거 후 1~5,000자 |
+
+길이 제한은 §5.7의 Post 기준을 따르되, Draft는 저장 전 상태라 제목 생략을 허용한다.
+
+검색용 텍스트는 RAG Document와 같은 형식으로 만들고 앞 2,000자만 사용한다. 원본 Draft는 자르지 않으며 Agent는 원본 전체를 판단에 쓴다.
+
+```text
+제목: 스레드의 문맥 교환        ← title이 비면 이 줄 생략
+본문:
+프로세스보다 스레드의 문맥 교환 비용이 왜 낮나요?
+                ↓ 앞 2,000자
+        rag.search(k=None)  (RETRIEVAL_QUERY)
+```
+
+- 형식을 맞춘 근거는 일관성이다. 검색 품질이 좋아진다고 검증한 것은 아니다.
+- `gemini-embedding-001`의 입력 한도는 2,048 Token이다. 한국어 Seed 본문 5,000자는 2,897 Token으로 한도를 넘는다.
+- 한도를 넘는 입력은 오류 없이 처리된다. 서로 다른 꼬리를 붙인 두 입력의 Embedding cosine이 한도 이내에서는 0.927, 한도 초과에서는 0.988이어서 한도 이후가 잘리는 것으로 판단한다. Gemini Developer API는 `auto_truncate=False`를 지원하지 않는다.
+- 2,000자는 경험적 상한이다. 2,000자 기준 측정값은 영어 373, 코드 733, 한국어 1,180, 특수문자 1,214, 한·영·코드 혼합 1,303, 이모지 반복 1,779 Token이었다. 모든 입력에서 2,048 Token 미만을 보장하지는 않는다.
+- 요청마다 `count_tokens`를 호출하지 않는다.
+
+### 9.7 Tool 계약
+
+#### get_post
+
+| 항목 | 내용 |
+|---|---|
+| 입력 | `post_id: int` (1 이상) |
+| 출력 | `db.get_post()` 결과. `GET /api/posts/{id}`와 같은 구조 |
+| 실패 | 없는 ID: `ToolError("#999 게시글을 찾을 수 없습니다.")` |
+
+```json
+{
+  "id": 34, "title": "문맥 교환(context switch) 때 실제로 저장되는 것들",
+  "body": "...", "author": "...", "tags": ["context-switch", "process", "thread"],
+  "created_at": "...",
+  "comments": [{"id": 80, "author": "...", "body": "...", "created_at": "..."}]
+}
+```
+
+원본 테이블을 읽으므로 RAG Index를 다시 만들지 않아도 새 Comment가 보인다. Gemini API를 호출하지 않는다.
+
+#### detect_duplicate
+
+Draft와 의미가 가까운 기존 Post(Similar Post) 후보를 반환한다. 중복 여부는 판정하지 않는다.
+
+| 항목 | 내용 |
+|---|---|
+| 입력 | Draft (`title`, `body`) |
+| 출력 | `candidates`: `{id, title, score}` 최대 5개, Score 내림차순. `search_truncated`: Tool이 2,000자로 잘랐는지 |
+| 빈 결과 | `candidates: []`. 정상 응답 |
+
+```json
+{
+  "candidates": [
+    {"id": 34, "title": "문맥 교환(context switch) 때 실제로 저장되는 것들", "score": 0.789},
+    {"id": 3, "title": "프로세스와 스레드의 차이를 한 문장으로 정리하면?", "score": 0.741}
+  ],
+  "search_truncated": false
+}
+```
+
+Tool description에 다음을 명시한다.
+
+- `score`는 의미 유사도이며 중복 확률이 아니다.
+- 중복 여부는 `get_post`로 원문과 Comment를 확인해서 판단한다.
+- 빈 목록은 기준을 넘는 후보가 없다는 뜻이지 Duplicate Post가 없다는 보장이 아니다.
+
+#### suggest_tags
+
+Draft와 비슷한 기존 Post의 Tag를 모아 추천한다.
+
+| 항목 | 내용 |
+|---|---|
+| 입력 | Draft (`title`, `body`) |
+| 출력 | `tags`: `{name, post_ids}` 최대 5개. `search_truncated` |
+| 빈 결과 | `tags: []`. 정상 응답 |
+
+```json
+{
+  "tags": [
+    {"name": "network", "post_ids": [11, 18, 30]},
+    {"name": "tcp", "post_ids": [11, 18]}
+  ],
+  "search_truncated": false
+}
+```
+
+- 게시판에 없는 새 Tag는 추천하지 않는다. Agent가 보완한다.
+- `post_ids`는 그 Tag를 가진 유사 Post이며 유사도 순서를 따른다. Score 합계는 정렬에만 쓰고 반환하지 않는다.
+
+### 9.8 유사 Post 검색
+
+두 검색 Tool은 공통 Helper로 검색하고, 후보 선별은 Tool별 상수로 따로 관리한다.
+
+```text
+Draft → 검색용 텍스트 (앞 2,000자)
+  → rag.search(conn, text, k=None)     전체 Chunk, Score 내림차순
+  → Post별 최고 Score                  같은 Post의 여러 Chunk는 한 번만
+  ├─ detect_duplicate: Score ≥ 0.60, 상위 5개
+  └─ suggest_tags:     Score ≥ 0.60, 상위 3개 → Tag 집계
+  → 반올림(소수점 3자리)은 응답을 만들 때만
+```
+
+| 상수 (`mcp_server.py`) | 값 | 역할 |
+|---|---:|---|
+| `SEARCH_TEXT_MAX_CHARS` | 2000 | 검색용 텍스트 길이 상한 |
+| `DUPLICATE_MIN_SCORE` | 0.60 | 유사 Post 후보의 최소 Score |
+| `DUPLICATE_MAX_POSTS` | 5 | 유사 Post 후보 최대 개수 |
+| `TAG_MIN_SCORE` | 0.60 | Tag 추천에 쓸 Post의 최소 Score |
+| `TAG_SOURCE_POSTS` | 3 | Tag 추천에 쓸 Post 최대 개수 |
+| `TAG_MAX` | 5 | 추천 Tag 최대 개수. §5.7 Tag 개수 제한과 같음 |
+
+- `rag.MIN_SCORE`(0.60)를 재사용하지 않는다. 값은 같지만 Day 3은 답변 Context 선별, Day 4는 Agent가 검토할 후보 선별로 목적과 측정 근거가 다르다.
+- Post별 최고 Score를 쓰는 이유: 긴 Post의 일부만 Draft와 같은 질문을 다뤄도 찾을 수 있다. 평균은 관련 없는 Chunk 때문에 Score가 깎이고, 합계는 Chunk가 많은 Post가 유리하다.
+- 최고 Score도 Chunk가 많은 Post에 높은 Score가 나올 기회가 많다. 현재 Chunk가 2개 이상인 Post는 3개(#13, #27, #35)라 보정하지 않는다.
+- Threshold는 무관한 Post를 걸러내는 용도다. 중복 판정 기준이 아니며, 관련 있지만 중복이 아닌 Post가 포함되는 것은 정상이다. Duplicate Post를 놓치지 않는 쪽을 우선한다.
+- 두 Tool을 모두 호출하면 같은 Draft를 두 번 Embedding한다. Cache나 결과 전달은 도입하지 않는다.
+
+**측정 (Draft 11개, 2026-12-14)**
+
+실제 `rag.search()`를 썼고, 질문 Embedding만 batch 1회로 만들어 주입했다.
+
+| Draft 유형 | 기대 Post 순위와 Score | 1위 Score | 0.60 이상 Post 수 |
+|---|---|---:|---:|
+| 다르게 쓴 중복 4개 (TCP, 뮤텍스, 메모리 누수, donation) | 모두 1위, 0.801 ~ 0.820 | 0.801 ~ 0.820 | 3 ~ 13 |
+| LMS 예시 | #34 1위 0.789, #3 2위 0.741 | 0.789 | 27 |
+| 같은 주제, 다른 질문 2개 | #34 1위 0.699 / #22 1위 0.686, #27 2위 0.665 | 0.686 ~ 0.699 | 6 ~ 7 |
+| 무관 2개 (요리, Docker) | 없음 | 0.556 ~ 0.581 | 0 |
+| 긴 Draft 2,465자, 질문이 앞 | #13 2위 0.792 | 0.795 | 36 |
+| 긴 Draft 2,465자, 질문이 뒤 (잘림) | #13 12위 0.658 | 0.813 | 35 |
+
+- 짧은 Draft 9개는 기대 Post가 모두 N=3, Score 0.60 안에 들었다. 가장 낮은 기대 Post Score는 0.665였다.
+- 0.65로 올려도 기대 Post는 남지만 여유가 0.015라서 0.60을 쓴다. Day 3에서는 무관한 질문이 0.615를 받은 적이 있어 무관한 Post도 후보에 들 수 있다. 이런 후보는 Agent가 원문을 읽고 제외한다.
+- N=5는 반환 데이터가 ID·제목·Score뿐이라 비용이 작고, 몇 개를 `get_post`로 읽을지는 Agent가 정한다.
+- 중복 유형의 1위 Score가 같은 주제 유형보다 높았지만 표본이 작아 판정 기준으로 쓰지 않는다.
+- 긴 Draft는 질문이 앞에 있어도 배경 설명이 Embedding을 지배했고, 거의 모든 Post가 0.60을 넘었다. 질문이 잘린 경우는 기대 Post를 놓쳤다. N을 늘려도 해결되지 않는다.
+
+### 9.9 Tag 집계 (`suggest_tags`)
+
+```text
+상위 유사 Post 최대 3개 (Score 내림차순)
+  → Post마다 Tag를 저장된 순서대로 꺼냄
+  → Tag별로 그 Tag를 가진 Post의 Score를 더함 (Post 하나는 Tag 하나에 한 번만)
+  → Score 합 내림차순 안정 정렬 (동점이면 처음 나온 순서)
+  → 상위 5개 + 출처 Post ID
+```
+
+- Post Score 범위가 0.60~0.82로 좁아서 Score 합은 사실상 "등장한 Post 수가 먼저, 같으면 Post Score 순"으로 정렬된다. 측정 Draft에서는 빈도순과 결과가 같았다. Score 합을 고른 근거는 Post의 관련성도 반영할 수 있다는 설계상의 장점이다.
+- `회고`처럼 장르를 나타내는 Tag가 여러 Post에서 나오면 상위에 올 수 있다(측정: 뮤텍스 Draft에서 2위). 회고 글에는 맞는 Tag일 수 있어 금지 목록은 두지 않는다. 출처 Post ID를 보고 Agent가 고른다.
+- 측정에서 상위 Post를 5개 쓰면 장르 Tag가 더 많이 섞여 3개로 정했다.
+
+### 9.10 오류 처리
+
+예상한 실패는 `ToolError`로 알린다. Client는 `is_error=True`와 메시지를 받는다. SDK가 메시지 앞에 `Error executing tool <name>: `을 붙인다.
+
+| 상황 | 결과 |
+|---|---|
+| 입력 형식·범위 위반 | SDK 입력 검증 오류 (`is_error=True`, Pydantic 메시지) |
+| 없는 Post ID | `ToolError` "#N 게시글을 찾을 수 없습니다." |
+| 유사 Post 또는 Tag 없음 | 정상 응답, 빈 목록 |
+| `rag.IndexNotReadyError` | `ToolError` "{원인} python -m scripts.build_index로 Index를 다시 만들어 주세요." |
+| `rag.LLMCallError` (Embedding 최종 실패, API Key 누락 포함) | `logger.exception()`으로 원인을 남긴 뒤 `ToolError` "AI 서비스 호출에 실패했습니다." |
+| 그 밖의 예외 (`GEMINI_EMBED_MODEL` 누락, SQLite 오류 등) | SDK 기본 처리. Client는 "Error executing tool <name>"만 받고 traceback은 stderr |
+| 없는 Tool 이름 | SDK가 `is_error=True` "Unknown tool" |
+
+- 응답에 `ok`, `error_code` 같은 필드를 따로 두지 않는다. MCP 표준인 `is_error`를 쓴다.
+- `GEMINI_EMBED_MODEL` 누락은 `rag.search()`에서 외부 호출 예외 처리 범위 밖에서 발생해 `LLMCallError`가 되지 않는다. 환경 변수 오류가 모두 같은 결과가 되는 것은 아니다.
+
+### 9.11 Logging
+
+모든 로그는 stderr로 출력한다.
+
+| 출처 | 기록 |
+|---|---|
+| `mcp_server.py` | 정상 호출마다 한 줄. Tool 이름, 입력 요약(`post_id` 또는 Draft 길이), `search_truncated`, 결과 수, 실행 시간 |
+| `rag.search()` | 질문 길이, 반환 Chunk 수, 상위 5개 Chunk와 Score |
+| MCP SDK | 입력 검증 거부(필드 이름만), `ToolError` 실패, 예상하지 못한 예외의 traceback |
+
+```text
+INFO:     app.rag - 검색 query_chars=63 results=40 top=[#34-0 0.789, #3-0 0.741, #19-0 0.681, #22-0 0.679, #27-2 0.679]
+INFO:     app.mcp_server - tool=detect_duplicate title_chars=0 body_chars=59 search_truncated=False results=5 outcome=ok 547ms
+```
+
+- 직접 남기는 로그에는 Draft와 질문 원문을 넣지 않고 길이만 넣는다. 이 정책은 Day 3 질의응답의 `rag.search()` 로그에도 적용된다.
+- SDK가 남기는 오류 로그에 입력값이 포함될 가능성까지 막지는 않는다.
+- 파일 저장은 하지 않는다. Agent 실행 로그 저장(LMS §9)은 Day 5에서 정한다.
+
+### 9.12 한계
+
+- 새 Post·Comment는 `build_index` 재실행 전까지 `detect_duplicate`, `suggest_tags`에서 검색되지 않는다. `get_post`는 바로 보인다.
+- 검색용 텍스트 2,000자 이후의 내용은 검색에 반영되지 않는다. 긴 배경 설명은 핵심 질문을 희석한다.
+- 같은 텍스트에 Gemini가 매번 같은 Vector를 돌려주는지는 확인하지 않았다. 결과는 같은 Query Vector와 같은 Index를 전제로 결정적이다.
+- 0.60과 N=5, 3은 Draft 11개로 정한 경험적 초기값이다. Embedding 모델, Chunk 정책, Seed가 바뀌면 다시 측정한다.
+- `suggest_tags`는 게시판에 없는 Tag를 추천하지 못하고, 장르 Tag가 섞일 수 있다.
 
 ---
 
@@ -1068,6 +1310,13 @@ source_ids를 Context의 Post ID와 대조 → 제목은 DB 값 → 응답
 | 종료 조건 | 미확정 |
 | 오류 처리 방식 | 미확정 |
 | Logging | 미확정 |
+
+Day 4 MCP 설계에서 Day 5로 넘긴 사항이다.
+
+- 중복 여부 판단, 새 Post 또는 Comment 작성 추천, 요약, 개선 제목, 최종 Tag 선택은 Agent가 맡는다(ADR-0003).
+- `detect_duplicate`의 빈 결과나 `search_truncated: true`를 "Duplicate Post 없음"으로 단정하지 않는다.
+- 긴 Draft는 배경 설명이 Embedding을 희석하므로, Agent가 핵심 질문을 뽑아 Tool에 넘기는 방식을 검토한다.
+- Agent가 MCP Server에 연결하는 방식(stdio subprocess 또는 in-process `Client(server)`)과 상세 화면 AI 요약 버튼의 호출 경로를 정한다.
 
 ### 10.6 Integration Scenario
 
@@ -1210,6 +1459,22 @@ AI 도우미 화면은 실제 서버와 Gemini API에 연결한 headless Chrome�
 | Error Response | Tool 실패 시 오류 반환 |
 | Logging | Tool 호출 내역 확인 가능 |
 
+Day 4 MCP 테스트(`tests/test_mcp.py`, 28개)다. `tests/test_mcp.py`는 in-process `Client(server)`로 실제 MCP 메시지를 주고받고, 기존처럼 임시 SQLite와 가짜 Gemini Client를 쓴다. 가짜 Embedding은 방향이 다른 Vector로 Score를 정해 둔다.
+
+| 대상 | 검증 항목 |
+|---|---|
+| Tool 목록 | 3개 Tool의 이름, 입력 Schema(제약 포함), Output Schema |
+| `get_post` | 원본 Post·Tag·Comment, 없는 ID `ToolError`, 0 이하 ID 거부, Gemini 호출 없음 |
+| Draft 입력 | 빈 `body`·공백만 있는 `body`·길이 초과 거부, `title` 생략 허용 |
+| 검색용 텍스트 | 제목 줄 생략, 2,000자 자르기와 `search_truncated` |
+| `detect_duplicate` | Post별 최고 Score, 같은 Post 한 번만, 0.60 미만 제외·0.60 포함, 최대 5개, 반올림, 빈 결과 |
+| `suggest_tags` | 상위 Post 최대 3개, Score 합 정렬, Post 하나는 Tag에 한 번만, 동점 시 처음 나온 순서, 최대 5개, `post_ids`, Tag 없는 Post, 빈 결과 |
+| 오류 | 빈 Index·모델 불일치, Embedding 최종 실패 시 `ToolError` |
+| `rag.search(k=None)` | 전체 Chunk를 Score 내림차순으로 반환, 기본 k=3 유지 |
+| 회귀 | 기존 55개 테스트 |
+
+실제 stdio 경로(subprocess, `.env` 로딩, 종료)는 `scripts/check_mcp.py`로 실제 DB와 Gemini API에 연결해 수동 확인했다. Protocol `2026-07-28`로 연결됐고, 3개 Tool과 실패 경로 2개(없는 ID, 공백 본문)가 기대대로 응답했으며 stdout 오염 없이 Server 로그가 stderr로 나왔다. 결과는 README에 기록했다. 자동 테스트에서 실제 DB를 초기화하는 `scripts.seed`는 쓰지 않는다.
+
 ### 11.5 Agent
 
 | 대상 | 기대 동작 |
@@ -1263,5 +1528,6 @@ ruff format --check
 |---|---|
 | [ADR-0001](./adr/0001-post-comment-append-only.md) | Post와 Comment는 수정 및 삭제하지 않는다. |
 | [ADR-0002](./adr/0002-tags-stored-as-strings-in-post-tags.md) | Tag는 별도 Master Table 없이 post_tags에 문자열로 저장한다. |
+| [ADR-0003](./adr/0003-mcp-tools-delegate-generation-to-agent.md) | MCP Tool은 생성형 LLM을 호출하지 않고, 생성과 판단은 Agent가 맡는다. |
 
 주요 설계 결정의 선택 근거, 대안 및 Trade-off는 ADR에서 관리한다.
