@@ -1,8 +1,10 @@
 # 중복 판정은 duplicate/similar/none 3단계로 둔다
 
-- 상태: 확정
+- 상태: 부분 대체 ([ADR-0042](0042-duplicate-threshold-075.md))
 - 날짜: 2026-12-14
 - 관련: [설계](../design.md), [ADR-0013](0013-mcp-tool-registry.md)
+
+> 2026-12-16: 60쌍 eval 확장 후 duplicate threshold를 0.80에서 0.75로 조정했다(ADR-0042). similar 0.70과 3단계 구조는 유지한다.
 
 ## Context
 

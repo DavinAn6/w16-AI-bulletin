@@ -653,7 +653,7 @@ python scripts/check_docs.py
 | `handlers._fallback_tags(title, body, limit)` | 제목·본문 | 태그 목록 | 기존 태그 빈도 매칭 |
 | `handlers.search_posts(args)` | query(선택)·keyword·tag·days·include_ai_tags·limit | mode·결과 목록 | query 있으면 `retriever.search`, 없으면 `repo.list_posts_filtered`. search mode는 top1-margin 미만 제외 |
 | `handlers.get_post(args)` | post_id | 글+댓글 | 없으면 `POST_NOT_FOUND` |
-| `handlers.detect_duplicate(args)` | 제목·본문 | level·후보 | 0.80/0.70 3단계 |
+| `handlers.detect_duplicate(args)` | 제목·본문 | level·후보 | 0.75/0.70 3단계 |
 | `handlers._parse_tags(raw)` | LLM 출력 | 태그 목록 | JSON/배열 |
 | `handlers.suggest_tags(args)` | 제목·본문 | `tags`, `source` | LLM 실패 시 기존 태그 fallback |
 | `handlers._parse_draft(raw)` | LLM 출력 | `(title, body)` | JSON 검증, 200/5000자 상한 |

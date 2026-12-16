@@ -32,6 +32,7 @@
 - [x] LLM_FAILED 분리 (provider 오류 → tool/Agent 502, 일반 tool 예외는 TOOL_FAILED 500)
 - [x] 한영 태그 alias map (`TAG_ALIASES`) + 후보 문서(`docs/tag-alias-candidates.md`) + alias 인식 필터
 - [x] eval 확장: 검색 60문항(30/30), duplicate 60쌍(20/20/20), 태그 품질 10문항, Agent 실패 유형 분류
+- [x] duplicate threshold 재검토 (0.80 → 0.75, similar 0.70 유지)
 - [x] 통합 시나리오: 글 작성 → "AI로 점검" → 중복/제목/태그 제안
 - [x] 일반 Agent tool 결과 → sources/related/max_score + 근거 없음 거부
 - [x] AI 도우미 "글 요약" 후보 선택 UI
@@ -58,7 +59,6 @@
 | Intent classifier/router | 모델 라우팅 표가 생기면 | 지금은 단일 모델·tool 7개, 추가 LLM 호출 이득 작음 | [Day 5 설계 메모](plans/day5-agent-design.md) |
 | Multi-model StepPolicy | 모델 2개 이상 + eval 표 | 현재 default/None policy만 구현 | [ADR-0031](adr/0031-day5-default-model-seam.md) |
 | 리랭커 | top-3 오탐이 늘거나 hit@3 하락 | 현재 hit@3 11/11, 오탐 1건 | [ADR-0012](adr/0012-dense-only-ranking.md) |
-| duplicate threshold 재검토 | 긴 글에서 duplicate recall 하락 | 60쌍 확장에서 0.80 recall 0.600, 긴 글 구간 패러프레이즈가 낮게 나옴 | [ADR-0023](adr/0023-duplicate-levels.md) |
 | Hierarchical parent-child 전환 | 긴 글 비중↑ 또는 context 부족 반복 | 실험은 chunk@3/context@3 동일, 청크 +48%·인덱싱 +21% | [ADR-0038](adr/0038-chunking-strategy-experiment.md) |
 | Semantic chunking 재시도 | 더 나은 splitter/문서 구조 | 단순 centroid threshold는 느리고 긴 글 recall 하락 | [ADR-0038](adr/0038-chunking-strategy-experiment.md) |
 | 소스 정밀도 평가 (avoid) | 혼동 질문 발견 | 지금은 hit@3만 보고 오탐은 안 본다 | — |

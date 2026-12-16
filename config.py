@@ -28,7 +28,7 @@ AUTO_TAG = os.getenv("AUTO_TAG", "1") == "1"
 TOP_K = int(os.getenv("TOP_K", "3"))
 MIN_SIMILARITY = float(os.getenv("MIN_SIMILARITY", "0.55"))
 # 중복 의심 경고 기준 (Dense 코사인)
-DUPLICATE_THRESHOLD = float(os.getenv("DUPLICATE_THRESHOLD", "0.80"))
+DUPLICATE_THRESHOLD = float(os.getenv("DUPLICATE_THRESHOLD", "0.75"))
 # 유사 글 기준 (duplicate 미만 ~ similar)
 SIMILAR_THRESHOLD = float(os.getenv("SIMILAR_THRESHOLD", "0.70"))
 # direct/case 분류를 별도 호출로 할지: auto | on | off

@@ -662,7 +662,7 @@
   - threshold 0.78: 0.933 / 0.700 / 0.800
   - threshold 0.80: 0.923 / 0.600 / 0.727
   - threshold 0.82: 1.000 / 0.450 / 0.621
-  - **발견**: 새 긴 다주제 글의 한 구간을 패러프레이즈한 duplicate 쌍이 0.69~0.77로 낮게 나왔다. 후보 top에는 모두 올랐지만 전체 글 유사도가 희석됨. 3단계 0.80/0.70 정책은 유지하고 긴 글 기준 threshold 재검토를 백로그에 추가.
+  - **발견**: 새 긴 다주제 글의 한 구간을 패러프레이즈한 duplicate 쌍이 0.69~0.77로 낮게 나왔다. 후보 top에는 모두 올랐지만 전체 글 유사도가 희석됨. 후속 재검토에서 0.75/0.70으로 조정 (아래 섹션).
 - **태그 품질 eval 10문항** (`eval/tag_questions.json`, `scripts/eval_tag.py`)
   - `suggest_tags` 실제 LLM 결과를 expected/acceptable/must_not으로 채점
   - full coverage 5/10, avg coverage 0.775, avg precision 0.520, must_not 0, source llm 10 / fallback 0
@@ -671,6 +671,22 @@
   - `classify_failures`: `tool_selection` / `status_mismatch` / `missing_sources` / `missing_evidence` / `exception`
   - live Agent eval 5/5 통과, 66.8초 (실패 유형 없음)
 - 테스트 8개 추가 (eval 데이터 정합성 4, 태그 지표 2, Agent 실패 분류 2), 전체 **385개 통과**, 문서 **193개 OK**
+
+### duplicate threshold 재검토: 0.80 → 0.75 (2026-12-16)
+
+- 60쌍 점수·threshold별 오류 분석
+  - short(<1,500자) duplicate 15/15가 0.80에서 12/15, 0.75에서 15/15
+  - long(>1,500자) duplicate 5쌍은 0.80에서 0/5, 0.75에서 2/5 (0.7607, 0.7723)
+  - similar FP: 0.80 1건 → 0.75 2건 (추가 0.7652; 기존 FP 0.8153)
+  - none FP: 모든 후보 threshold에서 0건 (none 최고 0.5134)
+- 후보 threshold 비교
+  - 0.75: precision 0.895, recall 0.850, F1 0.872
+  - 0.78: 0.933 / 0.700 / 0.800
+  - 0.80: 0.923 / 0.600 / 0.727
+  - 0.82: 1.000 / 0.450 / 0.621
+- 글 길이별 동적 threshold(short 0.78 / long 0.74 등)는 최고 F1 0.842로 전역 0.75보다 낮고 복잡해 제외
+- 결정: `DUPLICATE_THRESHOLD` 기본값 0.80 → **0.75**, `SIMILAR_THRESHOLD` 0.70 유지 ([ADR-0042](adr/0042-duplicate-threshold-075.md)). ADR-0023은 부분 대체.
+- 테스트 1개 추가(경계 0.75), 전체 **386개 통과**, 문서 **193개 OK**
 
 ### AI 태그 파생 데이터 (2026-12-12)
 

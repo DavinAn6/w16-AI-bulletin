@@ -935,3 +935,27 @@ def test_search_posts_tag_alias_matches_post_and_comment_chunks(db, monkeypatch)
 
     assert [item["post_id"] for item in browse["result"]["results"]] == [post["id"]]
     assert [item["post_id"] for item in search["result"]["results"]] == [post["id"]]
+
+
+def test_detect_duplicate_boundary_at_075(monkeypatch):
+    monkeypatch.setattr(config, "DUPLICATE_THRESHOLD", 0.75)
+    monkeypatch.setattr(config, "SIMILAR_THRESHOLD", 0.70)
+    monkeypatch.setattr(
+        handlers.retriever,
+        "search",
+        lambda query, k: [
+            {
+                "post_id": "p1",
+                "title": "경계 글",
+                "score": 0.75,
+                "source_type": "post",
+                "text": "본문",
+            }
+        ],
+    )
+
+    result = registry.run("detect_duplicate", {"title": "새 글", "body": "내용"})
+
+    assert result["result"]["level"] == "duplicate"
+    assert result["result"]["threshold"] == 0.75
+    assert result["result"]["similar_threshold"] == 0.70

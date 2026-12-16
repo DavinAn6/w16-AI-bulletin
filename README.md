@@ -26,7 +26,7 @@
 | Embedding | `bge-m3` (1024차원) |
 | 검색 | Dense (코사인) |
 | Tool | in-process registry + MCP adapter (8개) |
-| Test | pytest (385개) |
+| Test | pytest (386개) |
 
 ## 실행
 
@@ -61,7 +61,7 @@ ollama pull bge-m3
 ## 테스트
 
 ```bash
-.venv/bin/pytest -q     # 385 passed
+.venv/bin/pytest -q     # 386 passed
 ```
 
 테스트마다 임시 SQLite 파일을 쓰고 끝나면 사라진다. 실제 `board.db`는 바뀌지 않는다.
@@ -135,7 +135,7 @@ ai-board-helper/
 │   ├── load.py            날짜 shift + DB 적재
 │   └── posts.json         seed 57개 (3,000자 이상 긴 글 5개 포함)
 ├── static/                목록·상세·작성·도우미 (common.js 공용)
-├── tests/                 385개
+├── tests/                 386개
 └── docs/                  설계 · 함수 흐름 · 아키텍처 · ADR · 검증 · 백로그
 ```
 
@@ -242,7 +242,7 @@ seed 57개는 **LLM 생성 + 수동 보강 후 검수**했고(긴 다주제 글 
 - 로그: 최근 100건 + JSONL(redaction/rotation), `GET /api/tools/logs?trace_id=...`
 - `search_posts`는 두 모드다. `query`가 있으면 Dense 의미 검색, 없으면 `tag`·`days`·`keyword` 중 최소 하나로 최신순 조회 (`score=null`).
 - `get_post`는 full을 반환하고, Agent context 제한은 `agent/context.py`가 LLM messages에 넣기 전에 적용한다 ([ADR-0022](docs/adr/0022-agent-context-limit.md)).
-- `detect_duplicate`는 `duplicate`(>=0.80)·`similar`(0.70~0.80)·`none`(<0.70) 3단계다. `candidates`는 항상 반환하고, duplicate/similar일 때 보여준다 ([ADR-0023](docs/adr/0023-duplicate-levels.md)).
+- `detect_duplicate`는 `duplicate`(>=0.75)·`similar`(0.70~0.75)·`none`(<0.70) 3단계다. `candidates`는 항상 반환하고, duplicate/similar일 때 보여준다 ([ADR-0023](docs/adr/0023-duplicate-levels.md), [ADR-0042](docs/adr/0042-duplicate-threshold-075.md)).
 - `suggest_tags`는 LLM 우선, 실패/빈 결과면 기존 태그 빈도 fallback. `source`로 구분한다 ([ADR-0024](docs/adr/0024-suggest-tags-fallback.md)).
 - `compose_draft`는 `search_posts` → top 글 `get_post` → LLM 초안 → `suggest_tags`로 `{title, body, tags}`만 반환한다. 저장·발행하지 않는다 ([ADR-0039](docs/adr/0039-compose-draft-tool.md)).
 - 태그 정규화는 `normalize_tags`(trim·#·공백·소문자·중복·5개) 후 `TAG_ALIASES` 매핑을 적용한다. 기존 글 태그는 마이그레이션하지 않고 검색 필터만 alias 그룹으로 매칭한다 ([ADR-0041](docs/adr/0041-tag-alias-map.md), [후보 문서](docs/tag-alias-candidates.md)).
@@ -475,7 +475,7 @@ LLM이 `스레드풀`, `최적부분구조`, `networkdebugging`, `http2`, `hitk`
 - threshold 0.75: precision 0.895, recall 0.850, F1 0.872, similar FP 2, none FP 0
 - threshold 0.82: precision 1.000, recall 0.450, F1 0.621, similar FP 0, none FP 0
 
-60쌍 확장 후 새 긴 글의 구간을 패러프레이즈한 duplicate 쌍들이 0.69~0.77로 낮게 나와 0.80 recall이 0.600으로 떨어졌다. 후보 top에는 모두 올랐지만, 긴 다주제 글에서는 전체 글 유사도가 희석되는 경향이 있다. 현재 정책은 **3단계(duplicate 0.80, similar 0.70)**를 유지하고, 긴 글 기준 threshold 재검토는 백로그에 둔다 ([ADR-0023](docs/adr/0023-duplicate-levels.md)).
+60쌍 확장 후 새 긴 글의 구간을 패러프레이즈한 duplicate 쌍들이 0.69~0.77로 낮게 나와 0.80 recall이 0.600으로 떨어졌다. 후보 top에는 모두 올랐지만, 긴 다주제 글에서는 전체 글 유사도가 희석되는 경향이 있다. 재검토 결과 **duplicate 0.75 / similar 0.70**으로 조정했다: recall 0.850, F1 0.872, similar FP 2, none FP 0 ([ADR-0042](docs/adr/0042-duplicate-threshold-075.md)).
 
 ### 청크 패키징 A/B
 
@@ -514,7 +514,7 @@ LLM이 `스레드풀`, `최적부분구조`, `networkdebugging`, `http2`, `hitk`
 | [설계](docs/design.md) | 현재 기준 요약 (범위·구조·API·계획) |
 | [함수 흐름](docs/function_flow.md) | 요청·배치별 호출 순서와 함수 카탈로그 |
 | [아키텍처](docs/architecture.md) | Mermaid 다이어그램 |
-| [ADR](docs/adr/) | 결정의 정본 41개 (대체 포함, 대안·트레이드오프) |
+| [ADR](docs/adr/) | 결정의 정본 42개 (대체 포함, 대안·트레이드오프) |
 | [용어집](GLOSSARY.md) | 같은 것을 같은 단어로 |
 | [검증 기록](docs/verification.md) | 날짜별 테스트·수치 |
 | [태그 alias 후보](docs/tag-alias-candidates.md) | 사람이 검토할 태그 alias 후보 로그 |
@@ -523,7 +523,7 @@ LLM이 `스레드풀`, `최적부분구조`, `networkdebugging`, `http2`, `hitk`
 
 ## 검증 요약
 
-- 테스트 **385개** 통과
+- 테스트 **386개** 통과
 - Tool 8개: 스키마 검증·구조화 에러·호출 로그·schema contract 테스트
 - Agent: native function calling selector, intent 기반 `RequestRouter`, `writing_check`·`post_summary` workflow, 공통 envelope
 - Agent 안전장치: run-level `CallLedger`(성공 반복 skip, 오류 1회 재시도), tool별 8000자 + global 24000자 context 예산
@@ -539,6 +539,7 @@ LLM이 `스레드풀`, `최적부분구조`, `networkdebugging`, `http2`, `hitk`
 - 태그 alias: `TAG_ALIASES` 수동 사전 + 후보 문서. `tag=임베딩`이 `embedding`/`embeddings` 글 8개를 찾고, alias 인식 필터가 기존 저장 태그도 매칭
 - LLM 오류 분리: provider 오류를 `llm.LLMError`로 감싸 tool/Agent에서 `LLM_FAILED` 502로 반환, 일반 tool 예외는 `TOOL_FAILED` 500 유지
 - eval 확장: 검색 60문항(30/30) hit@3 43/43·threshold 0.55 오류 0, duplicate 60쌍(20/20/20), 태그 품질 10문항(coverage 0.775·precision 0.520·must_not 0), Agent 실패 유형 분류
+- duplicate threshold: 60쌍 재검토로 duplicate 0.80→0.75 조정 (recall 0.600→0.850, F1 0.727→0.872, similar FP 2, none FP 0)
 - AI 태그 6개: 생성·저장·표시 분리·AI 태그 필터·실패 허용
 - `search_posts`: `tag` 필터 (`#OS` → `os`), `days=7` 기간 필터, `include_ai_tags`
 - `weekly_report`: 최근 7일 글·댓글 수 + 상위 태그
@@ -578,7 +579,7 @@ LLM이 `스레드풀`, `최적부분구조`, `networkdebugging`, `http2`, `hitk`
 - Tool core는 in-process registry이고, MCP 경계는 HTTP JSON-RPC adapter다. Streamable HTTP/SSE·stdio·세션·인증은 아직 없다
 - 조회 API는 메모리 최근 100건만 본다. JSONL 파일은 남지만 API가 파일을 읽지는 않는다. 다중 프로세스는 별도 writer가 필요
 - `LOG_VERBOSE=1`은 원문 preview를 남기므로 로컬 디버깅에서만 사용
-- `suggest_title`·`suggest_tags`는 LLM 출력 품질에 의존한다. `suggest_tags` fallback은 문자 그대로 등장하는 기존 태그만 잡고, `detect_duplicate`의 0.80/0.70은 45쌍으로 정한 경고 기준이며 60쌍 확장에서 긴 글 duplicate recall 하락을 확인했다
+- `suggest_title`·`suggest_tags`는 LLM 출력 품질에 의존한다. `suggest_tags` fallback은 문자 그대로 등장하는 기존 태그만 잡고, `detect_duplicate`의 0.75/0.70은 60쌍 eval로 조정한 경고 기준이다. 긴 글 구간 패러프레이즈는 여전히 일부만 duplicate로 잡힌다
 - 기존 글의 태그 표시는 canonical로 마이그레이션하지 않았다. 검색 필터만 alias 그룹으로 매칭하므로 화면에는 `embeddings`/`db` 같은 예전 표기가 남을 수 있다
 - `/api/tools*`, `/mcp`, `/api/agent/run`, `/api/agent/runs`는 **localhost 전제**이며 인증이 없다. 외부 노출 시 reverse proxy 인증·HTTPS·`debug=False`가 필요하다 ([ADR-0026](docs/adr/0026-http-localhost-only.md))
 - `search_posts.days`는 **글 작성일** 기준이며 최근 N일(24시간×N)이다. 달력상 “어제”와 댓글 작성일 기준 검색은 별도 기능
