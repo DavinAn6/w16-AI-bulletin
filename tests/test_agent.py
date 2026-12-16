@@ -6,7 +6,7 @@ from types import SimpleNamespace
 import mongomock
 import pytest
 
-from app import create_app, rag
+from app import create_app, rag, retrieval
 from app.agent import runner
 from app.mcp import client
 from app.mcp.tools import ToolService
@@ -55,7 +55,7 @@ def setup(monkeypatch):
         yield SimpleNamespace(call_tool=call)
 
     monkeypatch.setattr(client, 'connect', connect)
-    monkeypatch.setattr(rag, 'search_chunks', lambda *args: [
+    monkeypatch.setattr(retrieval, 'search_chunks', lambda *args: [
         dict(post_id=key, title='관련 글', score=.85) for key in (ID, SECOND)])
     web = create_app({'TESTING': True}, database=db, ai=ai).test_client()
     return web, ai, db
@@ -128,7 +128,7 @@ def test_disallowed_action_and_foreign_id(setup):
 
 def test_no_candidates(setup, monkeypatch):
     web, ai, db = setup
-    monkeypatch.setattr(rag, 'search_chunks', lambda *args: [])
+    monkeypatch.setattr(retrieval, 'search_chunks', lambda *args: [])
     result = invoke(web, **DRAFT)
     assert result['suggestion']['duplicate'] == 'unknown'
     assert result['used_tools'] == ['rag_search', 'suggest_tags']
@@ -159,7 +159,7 @@ def test_agent_stdio(monkeypatch):
     path = Path(__file__).with_name('mcp_fixture_server.py')
     connect = client.connect
     monkeypatch.setattr(client, 'connect', lambda: connect(path))
-    monkeypatch.setattr(rag, 'search_chunks', lambda *args: [dict(post_id=ID, title='요리', score=.9)])
+    monkeypatch.setattr(retrieval, 'search_chunks', lambda *args: [dict(post_id=ID, title='요리', score=.9)])
     result = asyncio.run(runner.run(mongomock.MongoClient().test, FakeAI(), DRAFT.copy()))
     assert result['used_tools'] == ['rag_search', 'get_post', 'suggest_tags']
     assert result['suggestion']['tags']

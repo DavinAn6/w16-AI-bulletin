@@ -6,7 +6,7 @@ import mongomock
 import pytest
 from pymongo.errors import ConnectionFailure
 
-from app import posts, rag
+from app import posts, retrieval
 from app.llm import AIError
 from app.mcp.tools import ToolService
 from scripts.check_mcp import check
@@ -52,12 +52,12 @@ def test_search_filters_and_literal_keyword(setup):
 def test_tags_deduplicate_posts_threshold_and_existing(setup, monkeypatch):
     db, post, service = setup
     other = posts.create_post(db, {'title': '다른 글', 'body': '내용', 'author': 'a', 'tags': ['건조']})
-    monkeypatch.setattr(rag, 'search_chunks', lambda *a: [
+    monkeypatch.setattr(retrieval, 'search_chunks', lambda *a: [
         {'post_id': post['id'], 'score': .9}, {'post_id': post['id'], 'score': .8},
         {'post_id': other['id'], 'score': .5}])
     result = service.call('suggest_tags', {'title': '수건', 'body': '냄새', 'existing_tags': ['수건']})
     assert result['data']['tags'] == ['세탁']
-    monkeypatch.setattr(rag, 'search_chunks', lambda *a: [])
+    monkeypatch.setattr(retrieval, 'search_chunks', lambda *a: [])
     assert service.call('suggest_tags', {'title': 't', 'body': 'b'})['data']['tags'] == []
 
 
@@ -69,7 +69,7 @@ def test_tag_lookup_batches_posts_and_preserves_ranking(setup, monkeypatch):
     chunks = [{'post_id': other['id'], 'score': .95},
               {'post_id': post['id'], 'score': .8},
               {'post_id': post['id'], 'score': .7}]
-    monkeypatch.setattr(rag, 'search_chunks', lambda *args: chunks)
+    monkeypatch.setattr(retrieval, 'search_chunks', lambda *args: chunks)
     find = Mock(wraps=db.posts.find)
     monkeypatch.setattr(db.posts, 'find', find)
     args = {'title': '세탁', 'body': '질문'}

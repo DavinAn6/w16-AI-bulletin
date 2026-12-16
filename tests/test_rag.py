@@ -6,7 +6,8 @@ from bson import ObjectId
 
 from app import create_app
 from app.llm import AIError, token_encoding
-from app.rag import answer_question, build_context, search_chunks
+from app.rag import answer_question, build_context
+from app.retrieval import BoardRetriever, search_chunks
 
 ID = str(ObjectId())
 OTHER_ID = str(ObjectId())
@@ -143,11 +144,11 @@ def test_api_rejects_invalid_question_before_ai_call(question):
 def test_api_returns_answer_and_keeps_search_failures_distinct(monkeypatch):
     ai = FakeAI()
     client = create_app({'TESTING': True}, database=mongomock.MongoClient().test, ai=ai).test_client()
-    monkeypatch.setattr('app.rag.search_chunks', lambda *args, **kwargs: [chunk()])
+    monkeypatch.setattr('app.retrieval.search_chunks', lambda *args, **kwargs: [chunk()])
     assert client.post('/api/rag/ask', json={'question': '수건 건조'}).json['references'][0]['post_id'] == ID
     def fail(*args, **kwargs):
         raise AIError('검색 서비스에 연결할 수 없습니다.', 503)
-    monkeypatch.setattr('app.rag.search_chunks', fail)
+    monkeypatch.setattr('app.retrieval.search_chunks', fail)
     response = client.post('/api/rag/ask', json={'question': '수건 건조'})
     assert response.status_code == 503
     assert 'insufficient_evidence' not in response.json
@@ -157,8 +158,8 @@ def test_langchain_retriever_returns_documents_and_chain_preserves_response(monk
     from langchain_core.documents import Document
     from langchain_core.retrievers import BaseRetriever
     from langchain_core.runnables import Runnable
-    from app.rag import BoardRetriever, build_rag_chain
-    monkeypatch.setattr('app.rag.search_chunks', lambda *args: [chunk()])
+    from app.rag import build_rag_chain
+    monkeypatch.setattr('app.retrieval.search_chunks', lambda *args: [chunk()])
     ai = FakeAI()
     retriever = BoardRetriever(db=object(), ai=ai)
     assert isinstance(retriever, BaseRetriever)

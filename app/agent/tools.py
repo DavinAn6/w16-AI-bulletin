@@ -4,7 +4,7 @@ import time
 
 from anyio.to_thread import run_sync
 
-from app import rag
+from app import rag, retrieval
 from app.llm import AIError
 
 MAX_TOOLS = 5
@@ -51,8 +51,8 @@ class Toolbox:
                 data = await blocking(rag.ask, self.db, args['question'], self.ai)
                 step['result'] = [r['post_id'] for r in data['references']]
             elif name == 'rag_search':
-                chunks = await blocking(rag.search_chunks, self.db, args['question'], self.ai)
-                data = [c for c in chunks if c['score'] >= rag.MIN_SCORE]
+                chunks = await blocking(retrieval.search_chunks, self.db, args['question'], self.ai)
+                data = [c for c in chunks if c['score'] >= retrieval.MIN_SCORE]
                 for chunk in data:
                     self.candidates.setdefault(chunk['post_id'], chunk['title'])
                 step['result'] = [c['post_id'] for c in data]

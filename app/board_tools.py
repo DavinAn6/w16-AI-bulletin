@@ -3,7 +3,7 @@ import re
 from collections import defaultdict
 from datetime import datetime, timezone
 
-from app import posts, rag
+from app import posts, retrieval
 from app.errors import ValidationError
 from app.validators import clean_tags
 
@@ -46,10 +46,10 @@ def search_posts(db, *, keyword=None, tags=None, date_from=None, date_to=None, l
 def suggest_tags(db, title, body, ai_provider, existing_tags=None):
     # 검색 입력은 RAG의 1000자 제한에 맞춘다. 태그 생성을 위한 LLM 호출은 없다.
     question = (title + '\n' + body)[:1000]
-    chunks = rag.search_chunks(db, question, ai_provider())
+    chunks = retrieval.search_chunks(db, question, ai_provider())
     scores = {}
     for chunk in chunks:
-        if chunk['score'] >= rag.MIN_SCORE:
+        if chunk['score'] >= retrieval.MIN_SCORE:
             identifier = chunk['post_id']
             scores[identifier] = max(scores.get(identifier, 0), chunk['score'])
     weights = defaultdict(float)

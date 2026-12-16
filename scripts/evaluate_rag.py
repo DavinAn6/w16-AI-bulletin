@@ -12,7 +12,8 @@ if str(ROOT) not in sys.path:
 
 from app.db import connect_database
 from app.llm import AIService, AIError
-from app.rag import BoardRetriever, answer_question, TOP_K, MIN_SCORE, CONTEXT_TOKENS
+from app.rag import answer_question, CONTEXT_TOKENS
+from app.retrieval import BoardRetriever, TOP_K, MIN_SCORE
 
 CASES = [
     {'question': '전자레인지 없이 프라이팬 하나로 만들 수 있는 간단한 저녁 메뉴와 방법을 알려줘.',

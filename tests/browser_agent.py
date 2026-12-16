@@ -9,7 +9,7 @@ from playwright.sync_api import sync_playwright
 from werkzeug.serving import make_server
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from app import create_app, rag
+from app import create_app, rag, retrieval
 from app.mcp import client
 from scripts.seed import seed_posts
 from test_agent import FakeAI, ID
@@ -25,7 +25,7 @@ def check():
     fixture = Path(__file__).with_name('mcp_fixture_server.py')
     with make_server('127.0.0.1', 0, web) as server, sync_playwright() as pw, (
         patch.object(client, 'connect', lambda: connect(fixture))
-    ), patch.object(rag, 'search_chunks', return_value=[dict(post_id=ID, title='요리', score=.9)]), (
+    ), patch.object(retrieval, 'search_chunks', return_value=[dict(post_id=ID, title='요리', score=.9)]), (
         patch.object(rag, 'ask', return_value=rag.insufficient())
     ):
         Thread(target=server.serve_forever, daemon=True).start()

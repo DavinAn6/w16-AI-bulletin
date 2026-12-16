@@ -49,7 +49,8 @@ MONGODB_DB=living_qa
 | `app/errors.py` | HTTP에 의존하지 않는 입력 오류·게시글 없음 예외 정의 |
 | `app/__init__.py` | Flask 앱 구성, 공통 예외를 HTTP 상태와 JSON 오류로 변환 |
 | `app/summary.py` | 요약 지침, 입력 6000토큰 제한과 출력 600토큰 설정 |
-| `app/rag.py` | 검색·context 구성, RAG 지침과 출처 스키마, 답변 검증, LangChain 체인 |
+| `app/retrieval.py` | Atlas 벡터 검색, 활성 색인 필터, 검색 기준과 LangChain BoardRetriever |
+| `app/rag.py` | context 구성, RAG 지침과 출처 스키마, 답변 검증, LangChain 체인 |
 | `app/llm.py` | 모델 클라이언트, 범용 텍스트·구조화 응답·embedding 호출, 외부 API 오류 처리 |
 | `app/indexing.py` | 문서 분할, embedding 색인 생성, 활성 버전 전환과 실패 복구 |
 | `app/validators.py` | 게시글 작성·조건 검색·태그 추천에 공통으로 쓰는 태그 검증과 중복 제거 |
@@ -213,7 +214,7 @@ RAG의 출처 선택지와 출력 1200토큰 제한은 `rag.py`에서 정합니�
 }
 ```
 
-`app/rag.py`는 `ready` 게시글의 활성 세대 목록으로 Atlas 검색을 사전 필터링합니다. 비활성 chunk가 검색 후보를 소진하지 않도록 하며, 결과에도 원본 글 버전·색인 상태·embedding 모델을 다시 검사합니다. `numCandidates=100`, 최대 5개 chunk를 사용하고 embedding 벡터 자체는 반환하지 않습니다. 관련 글이 적으면 5개를 억지로 채우지 않습니다.
+`app/retrieval.py`는 `ready` 게시글의 활성 세대 목록으로 Atlas 검색을 사전 필터링합니다. 비활성 chunk가 검색 후보를 소진하지 않도록 하며, 결과에도 원본 글 버전·색인 상태·embedding 모델을 다시 검사합니다. `numCandidates=100`, 최대 5개 chunk를 사용하고 embedding 벡터 자체는 반환하지 않습니다. 관련 글이 적으면 5개를 억지로 채우지 않습니다.
 
 검색 최소 점수는 **0.65**입니다. seed 평가에서 관련 질문의 최고점은 0.7952·0.8430·0.8747, 근거 없는 질문은 0.6377·0.6431이었습니다. 점수는 정답 확률이 아니며 이 기준은 작은 seed 평가에 맞춘 초기값입니다. 통과한 결과도 AI가 질문의 조건과 핵심에 답할 수 있는지 판단하고, 답이 없으면 거절합니다. 자동 테스트는 높은 유사도에서도 AI가 근거 부족으로 판단하는 경우를 포함합니다.
 
