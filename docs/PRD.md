@@ -12,7 +12,7 @@
 | Day 2 | Gemini API 연결 및 RAG Index 생성 | 구현 완료 |
 | Day 3 | RAG 검색(Retrieval), 답변 생성(Generation), AI 도우미 화면 | 구현 완료 |
 | Day 4 | MCP Server와 Tool 3개 (`get_post`, `detect_duplicate`, `suggest_tags`) | 구현 완료 |
-| Day 5 | Agent 및 통합 시나리오 | 요구사항 정의 완료, 세부 설계 및 구현 예정 |
+| Day 5 | Agent와 4가지 요청 유형, AI로 점검·AI 요약·AI 도우미 연결, 통합 시나리오 | 설계 확정, 구현 예정 |
 
 ## 목차
 
@@ -63,6 +63,8 @@
 | Pagination | 수십 개 규모의 Post |
 | 키워드 검색 UI | 통합 시나리오에 필요하지 않음. `search_posts` Tool도 구현하지 않음 (§9.3) |
 | 생성형 MCP Tool (`summarize_thread`, `create_post_draft`) | 생성은 Agent가 담당 ([ADR-0003](./adr/0003-mcp-tools-delegate-generation-to-agent.md)) |
+| Agent 요청 유형 중 운영자 보조, 주간 리포트 | 기존 Tool로 처리할 수 없고, LMS 최소 4가지 유형으로 충분 (§10.3) |
+| Agent의 Post·Comment 자동 저장 | Agent는 제안만 하고 저장은 사용자가 기존 저장 버튼으로 한다 |
 | ORM 및 추가 Service Layer | 현재 규모에서 불필요한 추상화 |
 
 ---
@@ -81,7 +83,7 @@
 | Embedding | Gemini API (`google-genai`) |
 | Vector Search | NumPy |
 | MCP | MCP Python SDK v2 (`mcp==2.3.0`), stdio |
-| Agent | Python 직접 구현 |
+| Agent | Python 직접 구현, Gemini Native Function Calling (수동 실행) |
 
 ### 2.2 Development
 
@@ -145,7 +147,21 @@ flowchart LR
 
 `rag.py`는 FastAPI에 의존하지 않는다. 오류는 예외로 알리고, `main.py`가 HTTP Status로 바꾼다.
 
-Day 4에 추가할 MCP 경로는 §9.2를 참고한다. MCP Server는 FastAPI를 거치지 않고 `db.py`와 `rag.search()`를 직접 사용하며, `rag.py`의 예외는 `mcp_server.py`가 `ToolError`로 바꾼다.
+Day 4에 추가한 MCP 경로는 §9.2를 참고한다. MCP Server는 FastAPI를 거치지 않고 `db.py`와 `rag.search()`를 직접 사용하며, `rag.py`의 예외는 `mcp_server.py`가 `ToolError`로 바꾼다.
+
+Day 5에 추가할 Agent 경로다. 세부 흐름은 §10.2를 참고한다.
+
+```mermaid
+flowchart LR
+    Browser["브라우저<br/>작성 · 상세 · AI 도우미"] -->|POST /api/agent/run| API["FastAPI<br/>app/main.py"]
+    API --> Agent["app/agent.py<br/>유형 결정 · 실행 · 검증"]
+    Agent -->|분류 · 판단 · 최종 생성| LLM["app/llm.py → Gemini API"]
+    Agent -->|question| RAG["rag.answer()"]
+    Agent -->|"MCP Client (stdio)"| MCP["MCP Server<br/>app/mcp_server.py"]
+    Agent -->|실행 기록| Log[("logs/agent.log")]
+```
+
+Agent는 `question`을 `rag.answer()`로 직접 처리하고, 나머지 유형은 실행마다 MCP Server를 자식 프로세스로 띄워 Tool을 호출한다.
 
 ### 3.2 Module Responsibilities
 
@@ -154,13 +170,15 @@ Day 4에 추가할 MCP 경로는 §9.2를 참고한다. MCP Server는 FastAPI를
 | `app/main.py` | FastAPI 앱 생성, Routing, 요청 검증, 정적 파일 서빙 |
 | `app/db.py` | DB 연결, SQL 실행, 데이터 접근, Tag 정규화 |
 | `app/schema.sql` | Database Schema 정의 |
-| `app/llm.py` | Gemini Client, 텍스트 생성, Embedding 생성 및 검증. Day 3: 구조화 출력 설정 추가 |
+| `app/llm.py` | Gemini Client, 텍스트 생성, Embedding 생성 및 검증. Day 3: 구조화 출력 설정 추가. Day 5: Function Calling용 응답 객체를 돌려주는 호출 추가 예정 |
 | `app/rag.py` | RAG Document 변환, Chunk 분할, RAG Index 생성. Day 3: 검색(`search()`), 답변 생성(`answer()`). Day 4: `search(k=None)` 전체 Chunk 반환 |
 | `app/mcp_server.py` | Day 4: MCP Server, Tool 3개, 입력 검증, `ToolError` 변환, 호출 로그 |
+| `app/agent.py` | Day 5 예정: 요청 유형 결정, 유형별 실행, `duplicate_check` Loop, 결과 검증, Tool Trace, 실행 로그 |
 | `app/static/` | Frontend 화면 및 API 호출 |
 | `scripts/seed.py` | DB 초기화 및 Seed Data 적재 |
 | `scripts/build_index.py` | RAG Index 전체 재생성 |
 | `scripts/check_mcp.py` | 실제 stdio로 MCP Server를 실행해 Tool 목록과 호출 확인 |
+| `scripts/check_agent.py` | Day 5 예정: 실제 stdio와 Gemini로 Agent 테스트 질문 실행 |
 | `scripts/check_llm.py` | Gemini 모델 ID 확인 및 생성 호출 확인 |
 | `tests/` | 기능 및 동작 검증 |
 
@@ -209,6 +227,7 @@ w16-AI-bulletin/
 │   ├── llm.py           Gemini API 호출과 Embedding 검증·정규화
 │   ├── rag.py           Document 변환, Chunk 분할, Index 생성
 │   ├── mcp_server.py    MCP Server와 Tool
+│   ├── agent.py         Agent (Day 5 예정)
 │   ├── schema.sql       게시판 및 RAG Index 테이블
 │   └── static/
 │       ├── index.html / index.js  목록
@@ -221,6 +240,7 @@ w16-AI-bulletin/
 │   ├── seed.py          Seed Data 적재
 │   ├── check_llm.py     Gemini 모델 확인과 생성 테스트
 │   ├── check_mcp.py     MCP stdio 호출 확인
+│   ├── check_agent.py   Agent 실제 실행 확인 (Day 5 예정)
 │   └── build_index.py   RAG Index 전체 재생성
 ├── data/
 │   ├── seed_posts.json  Seed Data 원본
@@ -230,7 +250,10 @@ w16-AI-bulletin/
 │   ├── test_api.py      게시판 API 테스트
 │   ├── test_rag.py      RAG Index 테스트
 │   ├── test_rag_ask.py  RAG 질의응답 테스트
-│   └── test_mcp.py      MCP Tool 테스트
+│   ├── test_mcp.py      MCP Tool 테스트
+│   └── test_agent.py    Agent 테스트 (Day 5 예정)
+├── logs/
+│   └── agent.log        Agent 실행 로그 (실행 시 생성, Day 5 예정)
 ├── docs/
 │   ├── PRD.md
 │   ├── adr/             설계 결정 기록
@@ -243,7 +266,7 @@ w16-AI-bulletin/
 └── pyproject.toml
 ```
 
-`bulletin.db`는 실행 시 생성하며 Git에서 제외한다.
+`bulletin.db`와 `logs/`는 실행 시 생성하며 Git에서 제외한다.
 
 ---
 
@@ -383,9 +406,9 @@ Web API, Seed Script, MCP Tool, Agent에서 동일한 규칙을 적용한다.
 | POST | `/api/posts` | Post 작성 | 201 |
 | POST | `/api/posts/{id}/comments` | Comment 작성 | 201 |
 | POST | `/api/rag/ask` | RAG 질의응답 | 200 |
-| POST | `/api/agent/run` | Agent 실행 | 미확정 |
+| POST | `/api/agent/run` | Agent 실행 | 200 |
 
-`/api/rag/ask`는 §5.6에 정의한다. Agent Endpoint의 세부 Request와 Response 구조는 미확정이다.
+`/api/rag/ask`는 §5.6에, `/api/agent/run`은 §10.10에 정의한다.
 
 ### 5.2 GET /api/posts
 
@@ -588,7 +611,7 @@ RAG 오류의 `detail`은 문자열이다. 원인별 메시지는 §8.11을 따�
 
 별도의 Error Response 형식이나 Exception Handler는 도입하지 않는다.
 
-MCP Tool의 오류 응답은 §9.10에 정의한다. Agent의 오류 응답 방식은 별도로 정의한다.
+MCP Tool의 오류 응답은 §9.10에 정의한다. Agent는 처리된 실패도 200 실행 결과로 반환하며 §10.9를 따른다([ADR-0004](./adr/0004-agent-returns-failures-as-run-records.md)).
 
 ---
 
@@ -599,11 +622,11 @@ MCP Tool의 오류 응답은 §9.10에 정의한다. Agent의 오류 응답 방�
 | 화면 | 파일 | 현재 구현 | 예정 |
 |---|---|---|---|
 | 목록 | `index.html`, `index.js` | Post 목록 및 Tag Filter | — |
-| 상세 | `post.html`, `post.js` | 본문, Comment 조회 및 작성 | AI 요약 |
-| 작성 | `new.html`, `new.js` | Post 작성 | AI로 점검 |
-| AI 도우미 | `assistant.html`, `assistant.js` | RAG 질문, 답변, 근거 부족 안내, Source 표시 | — |
+| 상세 | `post.html`, `post.js` | 본문, Comment 조회 및 작성 | AI 요약 (Day 5) |
+| 작성 | `new.html`, `new.js` | Post 작성 | AI로 점검, 제안 적용 (Day 5) |
+| AI 도우미 | `assistant.html`, `assistant.js` | RAG 질문, 답변, 근거 부족 안내, Source 표시 | Agent 자유 입력으로 전환 (Day 5) |
 
-AI 요약 및 AI로 점검의 세부 UI와 동작 방식은 미확정이다.
+Day 5 화면 변경은 §10.12에 정의한다. AI 도우미가 Agent로 전환돼도 `/api/rag/ask` API는 유지한다.
 
 ### 6.2 Screen Layout
 
@@ -621,14 +644,14 @@ AI 요약 및 AI로 점검의 세부 UI와 동작 방식은 미확정이다.
 <a href="./assets/screen-detail.png"><img src="./assets/screen-detail.png" alt="게시글 상세 화면. 목록으로 돌아가는 링크, 제목과 본문, 태그, 댓글 목록과 작성 폼이 보인다." width="480"></a>
 
 - Comment가 없으면 빈 목록을 숨긴다.
-- AI 요약 결과 표시 방식은 미확정이다.
+- AI 요약 버튼과 결과 표시는 §10.12를 따른다.
 
 #### 작성 화면
 
 <a href="./assets/screen-new.png"><img src="./assets/screen-new.png" alt="글쓰기 화면. 작성자, 제목, 본문과 쉼표로 구분하는 태그 입력란, 저장과 취소 버튼이 보인다." width="480"></a>
 
 - Tag는 쉼표로 구분하여 입력한다.
-- AI로 점검의 결과 표시 방식은 미확정이다.
+- AI로 점검 버튼, 결과 표시, 제안 적용은 §10.12를 따른다.
 
 #### AI 도우미 화면
 
@@ -1247,7 +1270,7 @@ INFO:     app.mcp_server - tool=detect_duplicate title_chars=0 body_chars=59 sea
 
 - 직접 남기는 로그에는 Draft와 질문 원문을 넣지 않고 길이만 넣는다. 이 정책은 Day 3 질의응답의 `rag.search()` 로그에도 적용된다.
 - SDK가 남기는 오류 로그에 입력값이 포함될 가능성까지 막지는 않는다.
-- 파일 저장은 하지 않는다. Agent 실행 로그 저장(LMS §9)은 Day 5에서 정한다.
+- MCP Server 로그는 파일로 저장하지 않는다. Agent 실행 로그 저장(LMS §9)은 §10.11을 따른다.
 
 ### 9.12 한계
 
@@ -1261,64 +1284,348 @@ INFO:     app.mcp_server - tool=detect_duplicate title_chars=0 body_chars=59 sea
 
 ## 10. Agent Specification
 
-> LMS 필수 요구사항을 정의한다. 세부 판단 및 실행 로직은 미확정이다.
+> Day 5에 설계를 확정했다. 구현과 검증 결과는 구현 후 반영한다. 응답 상태 정책은 [ADR-0004](./adr/0004-agent-returns-failures-as-run-records.md)를 따른다.
 
 ### 10.1 Objective
 
-사용자의 자연어 요청을 이해하고 필요한 RAG 또는 MCP Tool을 선택하여 최종 결과를 생성한다.
+사용자의 자연어 요청 또는 화면 버튼 요청을 받아 요청 유형을 정하고, 필요한 RAG 또는 MCP Tool을 실행한 뒤 그 결과를 근거로 최종 결과를 생성한다. Tool은 데이터 조회와 검색만 하고, 중복 판단·추천·요약·제목·최종 Tag 생성은 Agent가 맡는다(ADR-0003).
 
 ### 10.2 Processing Flow
 
 <a href="./assets/agent-flow.png"><img src="./assets/agent-flow.png" alt="Agent가 요청을 분류하고 필요한 작업을 판단한다. Tool을 실행해 결과를 확인하고 추가 작업이 필요하면 반복한다. 완료 또는 종료 조건 충족 시 최종 답변을 반환한다." width="560"></a>
 
+```text
+POST /api/agent/run
+  ├ Field 조합 검증 ─────────────────────────── 실패 시 422
+  ├ run_id 생성, 실행 시작 로그
+  ├ 요청 유형 결정
+  │   ├ type 있음 (화면 버튼) → type_source = ui
+  │   └ message (자유 입력) → 분류 호출 → type_source = llm
+  │        ├ unsupported                → 200 unsupported
+  │        ├ Draft 유형인데 Draft 없음  → 200 needs_input
+  │        └ summarize인데 Post ID 불명 → 200 needs_input
+  ├ MCP가 필요한 유형이면 stdio Client 1개를 열고 실행이 끝날 때까지 재사용
+  ├ 유형별 경로 실행 (단순 경로 또는 Loop, §10.3)
+  │   └ 모든 Tool 호출은 공통 호출 함수를 거친다: Trace 기록, 로그, 실패 분류
+  ├ 최종 생성 (유형별 Schema, Tool 없음) → 검증
+  └ 200 응답 + 실행 종료 로그
+```
+
 ### 10.3 Request Types
 
-다음 요청 유형 중 최소 4가지를 지원한다.
+LMS 후보 6개 중 4개를 지원한다. 중복 확인과 글쓰기 보조가 함께 요청되면 `duplicate_check`로 분류한다.
 
-| 요청 유형 | 예시 |
+| 유형 | 의미 | 진입 화면 | 실행 경로 | MCP | Generation 호출 |
+|---|---|---|---|---|---|
+| `question` | 게시판 근거 질문 답변 | AI 도우미 | 단순: `rag.answer()` | X | 0~1 |
+| `summarize` | Post 본문과 Comment 요약 | 상세, AI 도우미 | 단순: `get_post` → 생성 | O | 1 |
+| `writing_help` | Draft의 제목과 Tag 추천 | AI 도우미 | 단순: `suggest_tags` → 생성 | O | 1 |
+| `duplicate_check` | Draft를 새 Post로 올려도 되는지 점검 | 작성, AI 도우미 | Loop (§10.7) | O | 예상 3~6 |
+
+- 자유 입력 요청은 위 호출 수에 분류 호출 1회가 더해진다.
+- `question`은 `rag.answer()`의 검색, Threshold, 생성, Source 검증을 그대로 사용한다. Threshold를 넘는 Chunk가 없으면 생성 호출이 없다.
+- `duplicate_check`만 Loop로 실행한다. 검색 결과를 보고 어느 후보를 읽을지 판단해야 하는 유일한 유형이다. 나머지 유형은 실행할 Tool이 정해져 있어 모델의 Tool 선택 단계를 두지 않는다.
+- 단순 경로와 Loop는 같은 Tool 호출 함수, Trace, 로그, 오류 처리를 사용한다.
+
+| 제외 유형 | 이유 |
 |---|---|
-| 게시판 질문 답변 | 프로세스와 스레드의 차이를 설명한 글을 찾아줘 |
-| 중복 Post 확인 | 이 질문을 새 글로 올려도 될까? |
-| 글쓰기 보조 | 제목과 Tag를 추천해줘 |
-| Comment 요약 | 이 Post의 댓글 흐름을 정리해줘 |
-| 운영자 보조 | 논쟁이 심한 댓글이 있는지 봐줘 |
-| 주간 리포트 | 이번 주 많이 나온 주제를 알려줘 |
+| 운영자 보조 | 논쟁 판단을 위한 Comment 집계 Tool이 없다 |
+| 주간 리포트 | 기간별 집계 Tool이 없다 |
+
+제외 유형 요청은 `unsupported`로 안내하고 Tool을 호출하지 않는다.
 
 ### 10.4 Functional Requirements
 
-| 기능 | 요구사항 |
-|---|---|
-| Request Classification | 사용자 요청 유형 분류 |
-| Tool Selection | 필요한 RAG 또는 MCP Tool 선택 |
-| Tool Execution | RAG 또는 MCP Tool 최소 1회 이상 호출 |
-| Iteration Limit | 최대 반복 횟수 설정 |
-| Loop Prevention | 동일 Tool 무한 반복 방지 |
-| Failure Handling | Tool 실패 이유를 최종 답변에 반영 |
-| Tool Trace | 최종 답변에 사용한 Tool 목록 표시 |
-| Execution Log | Agent 실행 과정 기록 |
+| 기능 | LMS 요구사항 | 대응 |
+|---|---|---|
+| Request Classification | 사용자 요청 유형 분류 | 화면 버튼은 유형을 직접 전달, 자유 입력은 LLM 분류 (§10.6) |
+| Tool Selection | 필요한 RAG 또는 MCP Tool 선택 | 유형별 경로 선택, `duplicate_check`는 모델이 Native Function Calling으로 Tool과 조회 대상 선택 |
+| Tool Execution | RAG 또는 MCP Tool 최소 1회 이상 호출 | 지원 유형은 모두 Tool 실행 경로를 가진다. 필수 호출은 코드가 확인한다 |
+| Iteration Limit | 최대 반복 횟수 설정 | 모델 판단 라운드 6회, Tool 실행 7회 |
+| Loop Prevention | 동일 Tool 무한 반복 방지 | Call Key(Tool 이름 + 인자)당 1회 실행 |
+| Failure Handling | Tool 실패 이유를 최종 답변에 반영 | `status`, `message`, Trace의 `error`에 실제 실패 이유 보존 (§10.9) |
+| Tool Trace | 최종 답변에 사용한 Tool 목록 표시 | 실제 실행 기록으로 `tools` 구성 |
+| Execution Log | Agent 실행 과정 로그 저장 | `logs/agent.log` 파일 기록 (§10.11) |
 
 ### 10.5 Technical Specification
 
 | 항목 | 결정 |
 |---|---|
-| Implementation | Python 직접 구현 |
-| Agent Framework | 사용하지 않음 |
-| 지원 요청 유형 | 미확정 |
-| 요청 분류 방식 | 미확정 |
-| Tool 선택 방식 | 미확정 |
-| 최대 반복 횟수 | 미확정 |
-| 종료 조건 | 미확정 |
-| 오류 처리 방식 | 미확정 |
-| Logging | 미확정 |
+| Implementation | Python 직접 구현. Agent Framework 사용하지 않음 |
+| 모듈 | `app/agent.py`. 모델 응답 객체가 필요한 호출은 `llm.py`에 함수를 추가하고 기존 `generate()`는 유지 |
+| Tool 호출 표현 | Gemini Native Function Calling, 수동 실행. 자동 함수 실행은 쓰지 않음 |
+| History | 모델 응답 `Content`를 원본 그대로 `contents`에 이어 붙인다. Gemini 3 계열의 thought signature를 보존하기 위해서다 |
+| 최종 생성 | Loop가 끝난 뒤 Tool 없이 유형별 Schema를 지정해 1회 호출. 응답 텍스트를 Pydantic으로 직접 검증 (§8.10과 같은 방식) |
+| MCP 연결 | 실행마다 stdio 자식 프로세스 1개. MCP를 쓰는 유형에서만 연다. 측정한 연결·종료 비용은 약 1초 |
+| 실행 경계 | FastAPI Route는 동기 `def`, 내부에서 `asyncio.run()`으로 Agent 실행 |
+| 테스트 연결 | 자동 테스트는 in-process `Client(server)`로 교체 |
+| 상태 | 실행 State는 HTTP 요청 하나에 속한 지역 변수. 대화 Memory는 없음 |
 
-Day 4 MCP 설계에서 Day 5로 넘긴 사항이다.
+- `google-genai==3.9.0`과 `gemini-3.5-flash-lite`에서 수동 Function Calling 왕복을 확인했다(2026-12-16). MCP `list_tools()`의 `input_schema`를 `FunctionDeclaration.parameters_json_schema`에 그대로 넣어 동작했다.
+- 동기 Gemini 호출은 그 요청의 Event Loop를 막고 실행 시간 동안 Worker Thread 하나를 점유한다. 그만큼 동시 처리 가능한 요청 수가 줄어든다. 현재 규모에서는 이 구조를 유지하고 비동기 전환은 하지 않는다.
 
-- 중복 여부 판단, 새 Post 또는 Comment 작성 추천, 요약, 개선 제목, 최종 Tag 선택은 Agent가 맡는다(ADR-0003).
-- `detect_duplicate`의 빈 결과나 `search_truncated: true`를 "Duplicate Post 없음"으로 단정하지 않는다.
-- 긴 Draft는 배경 설명이 Embedding을 희석하므로, Agent가 핵심 질문을 뽑아 Tool에 넘기는 방식을 검토한다.
-- Agent가 MCP Server에 연결하는 방식(stdio subprocess 또는 in-process `Client(server)`)과 상세 화면 AI 요약 버튼의 호출 경로를 정한다.
+### 10.6 요청 유형 결정과 입력 정보
 
-### 10.6 Integration Scenario
+**화면 버튼**: 요청에 `type`과 구조화된 입력(`draft` 또는 `post_id`)이 함께 온다. 분류 호출을 하지 않는다.
+
+**자유 입력**: 분류 호출 1회로 유형을 정한다.
+
+```json
+{"type": "question | duplicate_check | writing_help | summarize | unsupported", "has_draft": true}
+```
+
+| 유형 | 입력 정보를 얻는 방법 | 없을 때 |
+|---|---|---|
+| `question` | 입력 문장을 그대로 질문으로 사용 | — |
+| `duplicate_check`, `writing_help` | 입력 문장 전체를 Draft 본문으로 사용. 제목은 빈 값 | `has_draft`가 `false`면 `needs_input` |
+| `summarize` | 코드가 정규식으로 Post ID 추출 | 0개 또는 2개 이상이면 `needs_input` |
+
+- 필요한 정보가 없으면 추측하지 않고 `needs_input`으로 안내한다. Tool을 호출하지 않는다.
+- Draft 본문에서 요청 문장만 따로 떼어 내지 않는다. 떼어 내는 일 자체가 LLM의 추측이 되기 때문이다. LMS 예시 입력 전체로 검색했을 때 #34가 1위였다(§9.8).
+- `has_draft`는 입력에 점검할 내용이 들어 있는지에 대한 LLM 판단이다. "이 질문 올려도 될까요?"처럼 요청만 있는 경우를 거른다.
+- Post ID는 게시글 식별자로 쓰인 표현만 인정한다: `#34`, `34번 글`, `34번 게시글`, `게시글 34`, `글 34`. "3단계에서 34초", "34번 댓글"은 인정하지 않는다. LLM이 Post ID를 추출하지 않는다.
+
+### 10.7 duplicate_check Loop
+
+**모델에게 선언하는 Tool**
+
+| Tool | 모델에게 보이는 인자 | 실제 MCP 호출 인자 |
+|---|---|---|
+| `detect_duplicate` | 없음 | 원본 Draft (`title`, `body`) |
+| `suggest_tags` | 없음 | 원본 Draft (`title`, `body`) |
+| `get_post` | `post_id` (MCP `input_schema` 그대로) | 모델이 고른 `post_id` |
+
+Draft를 받는 두 Tool은 인자 없이 선언하고 Agent가 원본 Draft를 채운다. 사전 실험에서 Draft에 제목이 없는데도 모델이 제목을 지어내 `detect_duplicate`에 넘겼다. 모델은 언제 어떤 Tool을 부를지만 정하고 Draft 내용은 바꿀 수 없다.
+
+**실행 규칙**
+
+| 규칙 | 내용 |
+|---|---|
+| 여러 호출 | 한 응답의 Function Call을 순서대로 처리하고, 같은 개수와 순서로 Function Response를 돌려준다. 거부한 호출에도 `{"error": "rejected: <이유>"}`를 돌려준다 |
+| `get_post` 대상 | 이번 실행에서 성공한 `detect_duplicate`의 후보 ID만 허용한다. 검색 전이나 검색 실패 후에는 모두 거부한다 |
+| Call Key | Tool 이름 + 정규화한 인자. 실행마다 1회만 시도하고, 실패해도 재시도하지 않는다. 같은 Key 요청은 거부하고 이전 결과를 참고하라고 알린다 |
+| 모델 판단 라운드 | 최대 6회. 분류 호출과 최종 생성은 세지 않는다 |
+| Tool Budget | 실행한 시도(성공, 실패)만 세며 최대 7회. 거부는 세지 않는다 |
+| 필수 호출 | `detect_duplicate` 항상, `suggest_tags` 항상, `get_post`는 후보가 1개 이상이면 성공 1건 |
+| 보완 호출 | Loop가 끝난 뒤 빠진 필수 호출을 코드가 실행한다. `get_post`는 성공한 조회가 없는 동안 읽지 않은 후보를 Score 순으로 조회한다. Trace에 `by: agent_code`로 구분한다 |
+
+- 필수 여부는 "시도했는가"로 판단해 보완 호출 여부를 정하고, 응답 `status`는 "성공했는가"로 정한다.
+- Budget 7은 검색 1 + 후보 최대 5 + Tag 1이다. Call Key 규칙과 후보 ID 제한 때문에 보완 호출을 포함해도 7을 넘을 수 없다. Budget 검사는 규칙이 바뀌었을 때의 마지막 방어선이다.
+- `suggest_tags`는 후보가 0개여도 호출한다. 현재는 두 Tool의 기준값이 같아 결과도 빈 목록이 되지만, 생략하면 `DUPLICATE_MIN_SCORE`와 `TAG_MIN_SCORE`가 같다는 전제에 코드가 묶인다.
+- 긴 Draft도 원본 그대로 넘긴다. 핵심 질문 추출은 효과를 측정하지 않았고 질문이 빠지거나 바뀔 위험이 있어 도입하지 않는다. `search_truncated`가 `true`면 응답과 화면에 표시한다.
+
+### 10.8 중복 판단과 추천
+
+최종 생성에서 모델은 **상세 조회에 성공한 Post마다** 비교 결과를 만든다. 중복 판단 Label은 코드가 계산한다. 결론 문장 하나만 생성하면 Label과 근거가 어긋나도 검증할 수 없기 때문이다. 사전 실험에서 같은 자료를 두고 "중복 아님"과 "#34를 먼저 참고"라는 서로 다른 판단이 나왔다.
+
+```json
+{
+  "comparisons": [{"post_id": 34, "same_core_question": "yes", "evidence": "..."}],
+  "recommendation": "comment_on_existing",
+  "target_post_id": 34,
+  "recommendation_reason": "...",
+  "suggested_title": "...",
+  "suggested_tags": ["context-switch", "thread"]
+}
+```
+
+| `same_core_question` | 의미 |
+|---|---|
+| `yes` | Draft의 핵심 질문이 그 Post와 같다 |
+| `partly` | Draft의 핵심 질문 중 일부만 그 Post와 같다 |
+| `no` | 주제가 겹쳐도 묻는 것이 다르다 |
+
+**Label 계산 (`assessment`)**
+
+| 조건 | Label |
+|---|---|
+| 검색 성공, 후보 0개 | `not_found` |
+| 후보 1개 이상, 조회 성공 0건 | `unknown` |
+| 비교 결과에 `yes`가 있음 | `likely` |
+| `yes`가 없고 `partly`가 있음 | `partial` |
+| 모두 `no` | `not_found` |
+
+`not_found`는 "검색과 확인한 Post 안에서 Duplicate Post를 찾지 못했다"는 뜻이다. 게시판에 Duplicate Post가 없다는 보장이 아니다.
+
+**검증 규칙**
+
+- `comparisons`의 `post_id` 집합은 상세 조회에 성공한 Post ID 집합과 같아야 한다. 누락, 중복, 조회하지 않은 ID가 있으면 LLM 출력 오류로 처리한다. 비교 결과 하나가 빠지면 Label 계산이 틀려지므로 Day 3 Source 검증(§8.11)보다 엄격하게 적용한다.
+- 모델이 고르는 추천은 `comment_on_existing`과 `new_post` 중 하나다.
+- `comment_on_existing`의 `target_post_id`는 조회에 성공했고 비교 결과가 `yes` 또는 `partly`인 Post여야 한다. 아니면 LLM 출력 오류다.
+- Label이 `unknown`이면 코드가 추천을 `withheld`로 정한다. 중복을 확인하지 못한 상태에서 새 Post 작성을 권하지 않기 위해서다.
+- 제목은 앞뒤 공백을 지운 뒤 1~100자여야 하고, 어기면 LLM 출력 오류다. Tag는 `db.normalize_tags()` 후 앞에서 5개까지 남기고 20자를 넘는 Tag는 버린다.
+- 관련 Post의 ID, 제목, Score는 Tool 결과 값을 쓴다. 검증 범위는 "조회한 Post인가"까지이며, 판단 내용이 옳은지는 검증하지 않는다.
+
+### 10.9 응답 상태와 오류 처리
+
+| status | 의미 |
+|---|---|
+| `ok` | 필수 Tool이 모두 성공하고 결과를 생성했다 |
+| `partial` | 결과는 있지만 일부 Tool이 실패했다 |
+| `failed` | 결과를 만들지 못했다. 그때까지의 Trace는 유지한다 |
+| `needs_input` | 실행에 필요한 정보가 없다. Tool을 호출하지 않았다 |
+| `unsupported` | 지원하지 않는 요청 유형이다 |
+
+**duplicate_check 상황별 결과**
+
+| 상황 | status | 최종 생성 | 결과 |
+|---|---|---|---|
+| 필수 Tool 모두 성공 | `ok` | O | 통합 시나리오 6항목 |
+| 검색 성공, 후보 0개 | `ok` | O | `assessment: not_found` |
+| `detect_duplicate` 실패 | `failed` | X | `suggest_tags`도 호출하지 않는다 (같은 Embedding 사용) |
+| 일부 상세 조회 실패 | `partial` | O | 읽은 Post로 판단, 읽지 못한 후보 표시 |
+| 후보 ≥1, 상세 조회 성공 0건 | `partial` | O | `assessment: unknown`, `recommendation: withheld` |
+| `suggest_tags` 실패 | `partial` | O | `existing_tags: []`, Tag는 Draft로만 생성 |
+| MCP 연결 실패, 분류·최종 생성 실패, 비교 결과 검증 실패 | `failed` | — | `result: null` |
+
+모델이 후보 일부만 골라 읽은 경우는 정상(`ok`)이다. `partial`은 실패가 있었을 때만 쓴다.
+
+**HTTP Status**: 처리된 실패를 포함한 모든 실행 결과는 200이다. 입력 검증 실패는 422, 예상하지 못한 예외는 500이다. 실패한 실행의 Tool Trace를 사용자에게 보여 주기 위해 `/api/rag/ask`(§5.8)의 502·503 관례와 다르게 정했다(ADR-0004).
+
+**오류 메시지 정제**
+
+| 오류 | 사용자 응답 | `logs/agent.log` | 콘솔 |
+|---|---|---|---|
+| MCP `is_error` (ToolError, 입력 검증) | Tool 메시지 그대로 | 오류 유형과 메시지 | 같음 |
+| `rag.answer()` 예외, Gemini 호출·출력 오류 | 고정 문구 (§8.11 문구 재사용) | 오류 유형 | 원인. 출력 오류는 원본 응답 포함 |
+| MCP 연결 실패 | "게시판 Tool에 연결하지 못했습니다." | 오류 유형 | traceback |
+| 그 밖의 예외 | "처리 중 오류가 발생했습니다." (500) | 오류 유형 | traceback |
+
+MCP Server 안에서 발생한 예상하지 못한 예외는 SDK가 "Error executing tool <name>"으로 정제해 전달하고, traceback은 자식 프로세스의 stderr에 남는다(§9.10).
+
+### 10.10 POST /api/agent/run
+
+**Request**
+
+```json
+{"type": "duplicate_check", "draft": {"title": "", "body": "프로세스와 스레드 차이를 ..."}}
+{"type": "summarize", "post_id": 34}
+{"message": "#34 게시글 댓글 흐름 정리해 줘"}
+```
+
+| 모드 | Field | 422 조건 |
+|---|---|---|
+| 화면 버튼 | `type` = `duplicate_check` 또는 `writing_help` + `draft` | `draft` 누락, 다른 Field 포함 |
+| 화면 버튼 | `type` = `summarize` + `post_id` | `post_id` 누락, 다른 Field 포함 |
+| 자유 입력 | `message` | 다른 Field 포함 |
+
+| Field | Validation |
+|---|---|
+| `draft.title` | 앞뒤 공백 제거 후 0~100자. 생략 시 `""` |
+| `draft.body` | 앞뒤 공백 제거 후 1~5,000자 |
+| `post_id` | 1 이상 정수 |
+| `message` | 앞뒤 공백 제거 후 1~500자 |
+
+`question` 유형은 화면 버튼으로 받지 않는다. 자유 입력이나 기존 `/api/rag/ask`를 사용한다.
+
+**Response**
+
+```json
+{
+  "run_id": "a42f9c01",
+  "type": "duplicate_check",
+  "type_source": "ui",
+  "status": "ok",
+  "result": {},
+  "message": null,
+  "tools": [
+    {"name": "detect_duplicate", "kind": "mcp", "by": "model", "args": null, "outcome": "ok", "error": null},
+    {"name": "get_post", "kind": "mcp", "by": "model", "args": {"post_id": 34}, "outcome": "ok", "error": null},
+    {"name": "suggest_tags", "kind": "mcp", "by": "agent_code", "args": null, "outcome": "ok", "error": null}
+  ]
+}
+```
+
+| Field | 의미 | null인 경우 |
+|---|---|---|
+| `run_id` | 실행 ID. 로그와 연결 | — |
+| `type` | 요청 유형 | 분류 실패, `unsupported` |
+| `type_source` | `ui` 또는 `llm` | — |
+| `result` | 유형별 결과 | `failed`, `needs_input`, `unsupported` |
+| `message` | 사용자 안내 문구 | `ok` |
+| `tools` | Tool Trace. 실행 순서대로 | — |
+| `tools[].kind` | `mcp` 또는 `rag` | — |
+| `tools[].by` | `model`(모델이 요청) 또는 `agent_code`(코드가 실행) | — |
+| `tools[].args` | `post_id` 같은 인자 | Draft를 받는 Tool. Draft 원문은 다시 싣지 않는다 |
+| `tools[].outcome` | `ok`, `error`, `rejected` | — |
+| `tools[].error` | 실패·거부 이유 | `outcome`이 `ok` |
+
+**유형별 `result`**
+
+```jsonc
+// duplicate_check
+{
+  "assessment": "likely | partial | not_found | unknown",
+  "related_posts": [{"id": 34, "title": "...", "score": 0.789,
+                     "read_status": "read | failed | not_read",
+                     "same_core_question": "yes | partly | no | null", "evidence": "... | null"}],
+  "recommendation": "comment_on_existing | new_post | withheld",
+  "target_post_id": 34,
+  "recommendation_reason": "...",
+  "suggested_title": "...",
+  "suggested_tags": ["..."],
+  "existing_tags": [{"name": "thread", "post_ids": [34, 3]}],
+  "search_truncated": false
+}
+// summarize
+{"post": {"id": 34, "title": "..."}, "summary": "...", "comment_count": 3}
+// writing_help
+{"suggested_title": "...", "suggested_tags": ["..."], "existing_tags": [{"name": "...", "post_ids": [1]}]}
+// question: rag.answer() 반환값 그대로 (§5.6의 answer, insufficient_evidence, sources)
+```
+
+- `summarize`는 Post 본문과 Comment를 함께 요약한다. Comment가 없어도 본문을 요약하고 Comment가 없다는 사실을 알린다.
+- `writing_help`의 제목과 Tag 검증은 §10.8과 같다.
+
+### 10.11 Execution Log
+
+| 항목 | 정책 |
+|---|---|
+| 저장 | `logs/agent.log`. `logging.FileHandler`, 콘솔에도 같은 내용 출력 |
+| 형식 | `key=value` 한 줄. 모든 줄에 `run=<run_id>` |
+| Git | `logs/`는 `.gitignore`에 추가 |
+| 회전 | 하지 않는다 |
+| MCP Server 로그 | 자식 프로세스의 stderr로 콘솔에만 출력. 파일에는 Agent 기록만 남긴다 |
+
+| 시점 | 기록 |
+|---|---|
+| 시작 | 요청 유형, `type_source`, 입력 길이 |
+| Tool 시도 | 단계, Tool 이름, `by`, 결과(`ok`, `error`, `rejected`), 대상 Post ID 또는 Draft 길이, 오류 유형, 실행 시간 |
+| LLM 호출 | 용도(분류, 판단 라운드, 최종 생성), 결과, 실행 시간 |
+| 종료 | `status`, 종료 이유, 라운드 수, Tool 실행 수, 총 실행 시간 |
+
+```text
+INFO:     app.agent - run=a42f9c01 event=start type=duplicate_check source=ui title_chars=0 body_chars=59
+INFO:     app.agent - run=a42f9c01 step=1 tool=detect_duplicate by=model outcome=ok results=5 620ms
+INFO:     app.agent - run=a42f9c01 step=2 tool=get_post by=model post_id=34 outcome=ok 3ms
+INFO:     app.agent - run=a42f9c01 event=end status=ok stop_reason=model_done rounds=4 tools=4 7120ms
+```
+
+위는 형식 예시다. Draft, 질문, Post 본문 원문과 Prompt, API Key는 기록하지 않는다(§9.11).
+
+### 10.12 UI
+
+| 화면 | 변경 |
+|---|---|
+| 작성 | "AI로 점검" 버튼으로 `duplicate_check` 실행, 결과 영역, "제목 적용"·"Tag 적용" 버튼 |
+| 상세 | "AI 요약" 버튼으로 현재 Post의 `summarize` 실행 |
+| AI 도우미 | 자유 입력을 `/api/agent/run`으로 전송, 유형별 결과 표시. `question`은 기존 답변·Source 표시를 재사용 |
+
+**작성 화면 규칙**
+
+- AI 점검 버튼은 `type="button"`이다. 저장 버튼은 `button[type="submit"]`으로 찾는다. AI 점검은 Post를 저장하지 않는다.
+- 요청 중에는 제목·본문 입력과 버튼을 비활성화하고, 요청이 끝나면 성공 여부와 관계없이 복구한다.
+- 점검할 때의 제목·본문을 보관한다. 이후 입력이 달라지면 "점검 후 내용이 바뀌었어요" 안내를 표시한다. "제목 적용"은 보관값도 함께 바꿔 안내가 뜨지 않게 한다. Tag는 점검 입력이 아니므로 바꿔도 안내하지 않는다.
+- 제목이 비어 있어도 점검할 수 있다. 저장에는 기존 제목 검증(§5.7)이 그대로 적용된다.
+- 관련 Post는 응답의 ID와 제목으로 `post.html?id=` 링크를 만들고 `read_status`를 함께 표시한다.
+
+**공통**
+
+- 결과 문장과 제목은 `textContent`로 표시한다.
+- Tool Trace를 표시하고 `agent_code` 호출과 실패·거부 호출을 구분한다.
+- `partial`, `failed`, `needs_input`, `unsupported`는 `message`를 표시한다.
+
+### 10.13 Integration Scenario
 
 사용자가 작성하려는 Post를 AI로 점검하고, 관련 정보를 바탕으로 작성 여부를 판단할 수 있어야 한다.
 
@@ -1334,14 +1641,23 @@ Day 4 MCP 설계에서 Day 5로 넘긴 사항이다.
 
 **Required Output**
 
-| 항목 | 내용 |
-|---|---|
-| Duplicate Assessment | 기존 Post와의 중복 가능성 |
-| Related Posts | 관련 Post 목록 |
-| Recommendation | 새 Post 또는 기존 Post의 Comment 작성 제안 |
-| Suggested Title | 개선된 제목 |
-| Suggested Tags | 추천 Tag |
-| Tool Trace | 사용한 Tool 목록 |
+| 항목 | 내용 | `result` Field |
+|---|---|---|
+| Duplicate Assessment | 기존 Post와의 중복 가능성 | `assessment`, `related_posts[].same_core_question` |
+| Related Posts | 관련 Post 목록 | `related_posts` |
+| Recommendation | 새 Post 또는 기존 Post의 Comment 작성 제안 | `recommendation`, `target_post_id` |
+| Suggested Title | 개선된 제목 | `suggested_title` |
+| Suggested Tags | 추천 Tag | `suggested_tags` |
+| Tool Trace | 사용한 Tool 목록 | `tools` |
+
+### 10.14 한계
+
+- 중복 판단과 추천 품질은 모델에 의존한다. 같은 자료로 판단이 달라질 수 있다.
+- 비교 결과를 엄격하게 검증하므로 모델이 조회한 Post를 빠뜨리면 `failed`가 된다. 실패 빈도는 실제 모델 반복 실행으로 확인한다.
+- 검색은 Draft 앞 2,000자만 사용하고 핵심 질문을 따로 추출하지 않는다(§9.12).
+- `build_index` 재실행 전의 새 Post·Comment는 후보에 나오지 않는다. 상세 조회는 최신 원본을 읽는다.
+- `has_draft`는 LLM 판단이라 틀릴 수 있다.
+- 동기 Gemini 호출이 실행 동안 Worker Thread를 점유한다.
 
 ---
 
@@ -1488,6 +1804,39 @@ Day 4 MCP 테스트(`tests/test_mcp.py`, 28개)다. `tests/test_mcp.py`는 in-pr
 | Tool Trace | 사용한 Tool 목록 표시 |
 | Execution Log | Agent 실행 과정 확인 가능 |
 
+아래는 Day 5 검증 계획이다. 결과는 구현 후 기록한다.
+
+자동 테스트(`tests/test_agent.py`)는 가짜 Gemini Client가 정해 둔 Function Call 순서와 최종 응답을 돌려주고, MCP는 in-process `Client(server)`, DB는 임시 SQLite를 사용한다. Loop 정책은 실제 모델로 재현하기 어려워 이 방식으로 검증한다.
+
+| 대상 | 검증 항목 |
+|---|---|
+| 요청 검증 | Field 조합별 422, `message` 길이 |
+| 유형 결정 | 버튼 유형은 분류 호출 없음, 자유 입력 분류 분기, `unsupported`, `has_draft: false`의 `needs_input` |
+| Post ID | 인정 패턴, 식별자가 아닌 숫자, 0개·2개 이상의 `needs_input` |
+| 단순 경로 | `question`이 `rag.answer()` 결과를 그대로 담음, `summarize` Comment 0개에서도 본문 요약, `writing_help` 제목·Tag 검증 |
+| Function Calling | 한 응답의 여러 Call 순차 처리, Function Response 개수·순서 일치 |
+| 거부 | 같은 Call Key, 후보 밖 ID, 검색 전 `get_post` |
+| 상한 | 라운드 6회 도달 시 종료, Tool Budget |
+| 보완 호출 | 빠진 필수 호출을 `agent_code`로 실행, 조회 성공 0건일 때 다음 후보 조회 |
+| 상태 정책 | §10.9 표의 모든 행 (후보 없음, 검색 실패, 일부·전체 조회 실패, `suggest_tags` 실패, 연결 실패) |
+| 판단 검증 | Label 계산, 비교 결과 누락·중복·미조회 ID, 잘못된 추천 대상, `unknown`의 `withheld`, `search_truncated` 전달 |
+| Trace·로그 | 실제 실행 기록과 `tools` 일치, `logs/agent.log`에 `run_id`별 기록, 원문 미기록, 오류 메시지 정제 |
+| 저장 분리 | Agent 실행 후 Post·Comment 수 변화 없음 |
+| 회귀 | 기존 테스트 전체, `/api/rag/ask` |
+
+실제 stdio와 Gemini 연결은 `scripts/check_agent.py`로 확인한다. 테스트 질문은 다음과 같다.
+
+| # | 유형 | 입력 |
+|---:|---|---|
+| 1 | `question` | 문맥 교환 비용이 왜 스레드가 더 싸요? |
+| 2 | `duplicate_check` | LMS 예시 입력 (§10.13) |
+| 3 | `writing_help` | B+ Tree 리프 노드의 연결 구조와 범위 검색 성능이 궁금합니다. 제목과 태그 추천해 줘 |
+| 4 | `summarize` | #34 게시글 댓글 흐름 정리해 줘 |
+| 5 | 근거 부족 | 서울 딸기 농장 비료 종류 알려줘 |
+| 6 | `needs_input` | 이 글 댓글 요약해 줘 |
+
+LMS 예시 입력은 5회 반복 실행해 `assessment`와 `recommendation`의 분포를 기록한다. 판단이 달라질 수 있어 통과 기준이 아니라 관찰 기록으로 남긴다.
+
 ### 11.6 Integration
 
 | 대상 | 기대 동작 |
@@ -1498,6 +1847,10 @@ Day 4 MCP 테스트(`tests/test_mcp.py`, 28개)다. `tests/test_mcp.py`는 in-pr
 | AI Recommendation | 중복 판단, 제목 및 Tag 추천 |
 | Citation | 관련 Post 및 사용한 Tool 표시 |
 | Post Creation | AI 제안을 참고한 Post 작성 |
+| 저장 분리 | AI로 점검만으로는 Post가 생기지 않음 |
+| 오래된 결과 | 점검 후 제목·본문을 고치면 안내 표시, 제목 적용은 안내 없음 |
+| AI 요약 | 상세 화면에서 현재 Post 본문과 Comment 요약 |
+| AI 도우미 | 4가지 유형과 `needs_input` 표시, `question`의 Source 링크 |
 
 ### 11.7 Final Acceptance Criteria
 
@@ -1529,5 +1882,6 @@ ruff format --check
 | [ADR-0001](./adr/0001-post-comment-append-only.md) | Post와 Comment는 수정 및 삭제하지 않는다. |
 | [ADR-0002](./adr/0002-tags-stored-as-strings-in-post-tags.md) | Tag는 별도 Master Table 없이 post_tags에 문자열로 저장한다. |
 | [ADR-0003](./adr/0003-mcp-tools-delegate-generation-to-agent.md) | MCP Tool은 생성형 LLM을 호출하지 않고, 생성과 판단은 Agent가 맡는다. |
+| [ADR-0004](./adr/0004-agent-returns-failures-as-run-records.md) | Agent는 처리된 실패도 HTTP 200 실행 기록으로 반환한다. |
 
 주요 설계 결정의 선택 근거, 대안 및 Trade-off는 ADR에서 관리한다.

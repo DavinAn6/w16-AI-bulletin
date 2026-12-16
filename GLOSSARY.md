@@ -53,5 +53,27 @@ Draft와 의미가 가까워 검색된 기존 Post. 유사하다고 해서 중�
 _Avoid_: 중복 후보, 중복 글
 
 **Duplicate Post (중복 게시글)**:
-Draft와 핵심 질문이 같은 기존 Post. 그 Post에 답이 달렸는지와는 무관하다. 주제가 같아도 묻는 것이 다르면 중복이 아니다.
+Draft와 핵심 질문이 같은 기존 Post. 그 Post에 답이 달렸는지와는 무관하다. 주제가 같아도 묻는 것이 다르면 중복이 아니다. Draft에 핵심 질문이 여러 개이고 그중 일부만 같으면 부분 중복이다.
 _Avoid_: 비슷한 글, 관련 글
+
+**Duplicate Assessment (중복 판단)**:
+Draft와 실제로 원문을 확인한 Similar Post를 비교해 내린 중복 가능성 결론. 원문을 확인하지 못했으면 판단할 수 없음으로 남기고, 찾지 못했다는 결론도 게시판에 Duplicate Post가 없다는 보장이 아니다.
+_Avoid_: 중복 점수, 중복 확률
+
+**Recommendation (추천 행동)**:
+Duplicate Assessment를 바탕으로 사용자에게 제안하는 다음 행동. 새 Post 작성, 기존 Post에 Comment 작성, 판단할 수 없을 때의 보류 중 하나다.
+_Avoid_: 결론, 판정
+
+## Agent
+
+**Request Type (요청 유형)**:
+Agent가 한 번의 요청에서 수행할 작업의 종류. 질문 답변, 중복 확인, 글쓰기 보조, 요약 네 가지이며, 화면 버튼이 직접 정하거나 자유 입력을 분류해 정한다.
+_Avoid_: intent, 카테고리
+
+**Agent Run (Agent 실행)**:
+요청 하나를 받아 Request Type을 정하고 Tool을 실행해 결과를 돌려주기까지의 한 번의 처리. 실패한 경우를 포함해 고유한 실행 ID를 가진다.
+_Avoid_: 세션, 대화
+
+**Tool Trace (사용 Tool 목록)**:
+Agent Run에서 실제로 실행하거나 거부한 Tool 호출의 기록을 사용자에게 보여 주는 것. 모델이 말한 내용이 아니라 실제 실행 결과로 만든다.
+_Avoid_: 실행 로그, 호출 내역
