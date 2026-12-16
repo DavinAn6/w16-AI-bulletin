@@ -8,7 +8,7 @@ from openai import OpenAI, APIConnectionError, APITimeoutError, APIStatusError, 
 from requests.exceptions import RequestException
 from langchain_openai import ChatOpenAI, OpenAIEmbeddings
 
-from app.db import load_settings
+from app.config import DEFAULT_EMBEDDING_MODEL, DEFAULT_MODEL, load_settings
 
 logger = logging.getLogger(__name__)
 os.environ.setdefault('TIKTOKEN_CACHE_DIR', str(Path(__file__).resolve().parents[1] / '.cache' / 'tiktoken'))
@@ -35,8 +35,8 @@ class AIService:
         self._api_key = settings.get('OPENAI_API_KEY')
         if not self._api_key:
             raise AIError('서버에 OpenAI API 키가 설정되지 않았습니다.', 503)
-        self.model = settings.get('OPENAI_MODEL') or 'gpt-6-luna'
-        self.embedding_model = settings.get('OPENAI_EMBEDDING_MODEL') or 'text-embedding-3-small'
+        self.model = settings.get('OPENAI_MODEL') or DEFAULT_MODEL
+        self.embedding_model = settings.get('OPENAI_EMBEDDING_MODEL') or DEFAULT_EMBEDDING_MODEL
         self.dimensions = 1536
 
     def _validate_embedding_model(self):

@@ -14,7 +14,8 @@ from pymongo import ASCENDING
 from pymongo.errors import PyMongoError
 from pymongo.operations import SearchIndexModel
 
-from app.db import connect_database, load_settings
+from app.config import vector_index_name
+from app.db import connect_database
 from app.indexing import index_post
 from app.llm import AIError, AIService
 from app.errors import ValidationError
@@ -68,7 +69,7 @@ def main():
             counts[result['status']] += 1
             print(f"Post {post['_id']}: {result['status']}", flush=True)
         print('Index results: ' + json.dumps(dict(counts)), flush=True)
-        ready = ensure_vector_index(db, load_settings().get('VECTOR_INDEX_NAME') or 'post_chunks_vector',
+        ready = ensure_vector_index(db, vector_index_name(),
                                     ai.dimensions, max(0, args.wait_seconds))
         return 0 if ready and not counts['failed'] and not counts['pending'] else 1
     except ValidationError as error:

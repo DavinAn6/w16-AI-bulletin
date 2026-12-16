@@ -1,15 +1,8 @@
-import os
-from pathlib import Path
 from urllib.parse import quote_plus
 
-from dotenv import dotenv_values
 from pymongo import MongoClient
 
-
-def load_settings():
-    values = dict(dotenv_values(Path(__file__).resolve().parents[1] / '.env', interpolate=False))
-    values.update(os.environ)
-    return values
+from app.config import DEFAULT_DB, load_settings
 
 
 def connect_database():
@@ -24,4 +17,4 @@ def connect_database():
     if '<db_password>' in uri and values.get('MONGODB_PASSWORD'):
         uri = uri.replace('<db_password>', quote_plus(values['MONGODB_PASSWORD']))
     client = MongoClient(uri, tz_aware=True, serverSelectionTimeoutMS=10000, connectTimeoutMS=10000)
-    return client, client[values.get('MONGODB_DB') or 'living_qa']
+    return client, client[values.get('MONGODB_DB') or DEFAULT_DB]

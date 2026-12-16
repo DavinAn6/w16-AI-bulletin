@@ -40,6 +40,8 @@ MONGODB_DB=living_qa
 
 | 파일 | 책임 |
 | --- | --- |
+| `app/config.py` | 프로젝트 루트의 `.env`와 프로세스 환경 변수 병합(환경 변수 우선), DB·모델·벡터 인덱스 기본값 관리 |
+| `app/db.py` | MongoDB URI의 자격 증명 인코딩·치환과 DB 연결 |
 | `app/routes.py` | HTTP 요청·JSON 해석, 서비스 호출, 응답 상태와 헤더 구성 |
 | `app/board_service.py` | 글·댓글 저장 후 색인 갱신, 요약 캐시 조회·저장 등 게시판 작업 흐름 |
 | `app/posts.py` | 게시글·댓글 입력 검증, MongoDB CRUD, API용 데이터 직렬화 |

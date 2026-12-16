@@ -7,7 +7,7 @@ from langchain_core.prompts import ChatPromptTemplate
 from langchain_core.retrievers import BaseRetriever
 from langchain_core.runnables import RunnableLambda, RunnableParallel, RunnablePassthrough
 
-from app.db import load_settings
+from app.config import vector_index_name
 from app.llm import AIError, token_encoding
 from app.posts import text_field
 
@@ -20,7 +20,7 @@ INSUFFICIENT = '게시판에서 이 질문에 답할 충분한 근거를 찾지 
 
 def search_chunks(db, question, ai):
     question = text_field({'question': question}, 'question', 1000)
-    name = load_settings().get('VECTOR_INDEX_NAME') or 'post_chunks_vector'
+    name = vector_index_name()
     indexes = list(db.post_chunks.list_search_indexes(name))
     if not indexes or not indexes[0].get('queryable') or indexes[0].get('status') != 'READY':
         raise AIError('게시판 검색 인덱스가 준비되지 않았습니다. 서버에서 재색인 상태를 확인해 주세요.', 503)

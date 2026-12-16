@@ -3,7 +3,8 @@ from uuid import uuid4
 import pytest
 
 from app import create_app
-from app.db import connect_database, load_settings
+from app.config import vector_index_name
+from app.db import connect_database
 from app.indexing import active_chunks
 from app.llm import AIService
 
@@ -54,7 +55,7 @@ def test_live_vector_index_can_query_active_seed(request):
         assert post is not None and post['index_status'] == 'ready'
         chunk = list(active_chunks(db, str(post['_id'])))[0]
         results = list(db.post_chunks.aggregate([
-            {'$vectorSearch': {'index': load_settings().get('VECTOR_INDEX_NAME') or 'post_chunks_vector',
+            {'$vectorSearch': {'index': vector_index_name(),
                                'path': 'embedding', 'queryVector': chunk['embedding'], 'numCandidates': 100, 'limit': 5}},
             {'$lookup': {'from': 'posts', 'localField': 'post_id', 'foreignField': '_id', 'as': 'post'}},
             {'$match': {'$expr': {'$eq': ['$source_version', {'$arrayElemAt': ['$post.index_version', 0]}]}}},
