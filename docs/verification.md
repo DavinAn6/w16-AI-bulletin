@@ -627,6 +627,26 @@
 - 테스트 7개 추가 (LLM wrapper 3, registry 2, tool API 1, agent API 1)
 - 전체 **372개 통과**, 문서 **188개 OK**
 
+### 태그 alias map + alias 인식 필터 (2026-12-16)
+
+- `tags.py`에 사람이 관리하는 `TAG_ALIASES` 추가
+  - 한영 대응 예: `임베딩`→`embedding`, `운영체제`→`os`, `문맥 교환`→`context-switching`
+  - 표기 변형 예: `embeddings`→`embedding`, `db`→`database`, `context switching`→`context-switching`
+  - `normalize_tags()`가 기본 정규화 후 alias 적용, 그 다음 중복 제거·최대 5개
+- 후보 문서 `docs/tag-alias-candidates.md` 추가
+  - accepted/pending/rejected와 근거 기록, 런타임에는 읽지 않음
+  - pending 예: `teamwork`/`collaboration`, `scheduler`/`scheduling`, `code_review`/`codequality`/`quality_assurance`
+  - rejected 예: `process`/`thread`, `cache`/`redis`
+- alias 인식 검색 필터
+  - `tag_variants()`가 canonical+alias 그룹을 만들고 `list_posts_filtered`·`count_posts`·`all_chunks`가 `IN (...)`으로 매칭
+  - 기존 글 태그는 마이그레이션하지 않음. `tag_counts()`는 alias를 canonical로 합산
+- live 확인 (현재 DB 57글)
+  - `tag=임베딩` / `tag=embedding` → 8개 글
+  - `tag=운영체제` → 13개 글, `tag=문맥 교환` → 6개 글
+  - `tag=db` / `tag=database` → 2개 글
+  - canonical 태그 종류 76 → 74 (`embeddings`/`embedding`, `db`/`database` 합산)
+- 테스트 5개 추가 + 기존 태그 기대값 갱신, 전체 **377개 통과**, 문서 **189개 OK**
+
 ### AI 태그 파생 데이터 (2026-12-12)
 
 - `posts.tags`는 작성자 표시용으로 그대로 유지

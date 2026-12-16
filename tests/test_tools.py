@@ -921,3 +921,17 @@ def test_registry_maps_llm_embed_error_to_llm_failed(monkeypatch):
 
     assert result["ok"] is False
     assert result["error"]["code"] == "LLM_FAILED"
+
+
+def test_search_posts_tag_alias_matches_post_and_comment_chunks(db, monkeypatch):
+    post = add_post("임베딩 글", ["embedding"], [1.0, 0.0])
+    monkeypatch.setattr(llm, "embed", lambda texts: [[1.0, 0.0] for _ in texts])
+
+    browse = registry.run("search_posts", {"tag": "임베딩", "limit": 3})
+    search = registry.run(
+        "search_posts",
+        {"query": "임베딩", "tag": "임베딩", "limit": 3},
+    )
+
+    assert [item["post_id"] for item in browse["result"]["results"]] == [post["id"]]
+    assert [item["post_id"] for item in search["result"]["results"]] == [post["id"]]

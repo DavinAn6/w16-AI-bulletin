@@ -13,6 +13,9 @@ _Avoid_: reply, 답글
 **Tag (태그)** — Post의 주제를 나타내는 짧은 키워드. 저장 시 소문자로 정규화된다.
 _Avoid_: category, label
 
+**Tag alias** — 같은 뜻의 다른 태그 표기를 canonical 태그로 연결하는 사전 항목. 사람이 `TAG_ALIASES`에 승인해 넣는다.
+_Avoid_: 태그 자동 번역, 동의어 자동 병합
+
 ## RAG
 
 **Chunk (청크)** — RAG 검색 단위로 자른 텍스트 조각. Post 또는 Comment에서 파생된다.

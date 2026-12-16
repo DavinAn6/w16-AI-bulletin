@@ -26,7 +26,7 @@
 | Embedding | `bge-m3` (1024차원) |
 | 검색 | Dense (코사인) |
 | Tool | in-process registry + MCP adapter (8개) |
-| Test | pytest (372개) |
+| Test | pytest (377개) |
 
 ## 실행
 
@@ -61,7 +61,7 @@ ollama pull bge-m3
 ## 테스트
 
 ```bash
-.venv/bin/pytest -q     # 372 passed
+.venv/bin/pytest -q     # 377 passed
 ```
 
 테스트마다 임시 SQLite 파일을 쓰고 끝나면 사라진다. 실제 `board.db`는 바뀌지 않는다.
@@ -133,7 +133,7 @@ ai-board-helper/
 │   ├── load.py            날짜 shift + DB 적재
 │   └── posts.json         seed 57개 (3,000자 이상 긴 글 5개 포함)
 ├── static/                목록·상세·작성·도우미 (common.js 공용)
-├── tests/                 372개
+├── tests/                 377개
 └── docs/                  설계 · 함수 흐름 · 아키텍처 · ADR · 검증 · 백로그
 ```
 
@@ -243,7 +243,7 @@ seed 57개는 **LLM 생성 + 수동 보강 후 검수**했고(긴 다주제 글 
 - `detect_duplicate`는 `duplicate`(>=0.80)·`similar`(0.70~0.80)·`none`(<0.70) 3단계다. `candidates`는 항상 반환하고, duplicate/similar일 때 보여준다 ([ADR-0023](docs/adr/0023-duplicate-levels.md)).
 - `suggest_tags`는 LLM 우선, 실패/빈 결과면 기존 태그 빈도 fallback. `source`로 구분한다 ([ADR-0024](docs/adr/0024-suggest-tags-fallback.md)).
 - `compose_draft`는 `search_posts` → top 글 `get_post` → LLM 초안 → `suggest_tags`로 `{title, body, tags}`만 반환한다. 저장·발행하지 않는다 ([ADR-0039](docs/adr/0039-compose-draft-tool.md)).
-- 태그 정규화는 `normalize_tags`(trim·#·공백·소문자·중복·5개)만 쓴다. 한영 alias map은 보류한다 ([ADR-0025](docs/adr/0025-tag-normalization-alias.md)).
+- 태그 정규화는 `normalize_tags`(trim·#·공백·소문자·중복·5개) 후 `TAG_ALIASES` 매핑을 적용한다. 기존 글 태그는 마이그레이션하지 않고 검색 필터만 alias 그룹으로 매칭한다 ([ADR-0041](docs/adr/0041-tag-alias-map.md), [후보 문서](docs/tag-alias-candidates.md)).
 - `search_posts`와 `detect_duplicate`는 분리 유지. 설명에 서로의 용도가 아님을 명시한다.
 - 게시글 상세의 **AI 요약** 버튼은 `summarize_thread(post_id, scope="all")`을 호출한다.
 
@@ -492,15 +492,16 @@ source fail: 0 | refusal fail: 0 | must_not fail: 0
 | [설계](docs/design.md) | 현재 기준 요약 (범위·구조·API·계획) |
 | [함수 흐름](docs/function_flow.md) | 요청·배치별 호출 순서와 함수 카탈로그 |
 | [아키텍처](docs/architecture.md) | Mermaid 다이어그램 |
-| [ADR](docs/adr/) | 결정의 정본 40개 (대체 포함, 대안·트레이드오프) |
+| [ADR](docs/adr/) | 결정의 정본 41개 (대체 포함, 대안·트레이드오프) |
 | [용어집](GLOSSARY.md) | 같은 것을 같은 단어로 |
 | [검증 기록](docs/verification.md) | 날짜별 테스트·수치 |
+| [태그 alias 후보](docs/tag-alias-candidates.md) | 사람이 검토할 태그 alias 후보 로그 |
 | [Day 5 설계 메모](docs/plans/day5-agent-design.md) | Agent 설계 결정과 남은 작업 |
 | [백로그](docs/backlog.md) | 조건이 되면 할 일과 비범위 |
 
 ## 검증 요약
 
-- 테스트 **372개** 통과
+- 테스트 **377개** 통과
 - Tool 8개: 스키마 검증·구조화 에러·호출 로그·schema contract 테스트
 - Agent: native function calling selector, intent 기반 `RequestRouter`, `writing_check`·`post_summary` workflow, 공통 envelope
 - Agent 안전장치: run-level `CallLedger`(성공 반복 skip, 오류 1회 재시도), tool별 8000자 + global 24000자 context 예산
@@ -513,6 +514,7 @@ source fail: 0 | refusal fail: 0 | must_not fail: 0
 - write AI 초안: `compose_draft`가 `search_posts`→`get_post`→LLM→`suggest_tags`로 `{title, body, tags}`만 반환, 저장 없음
 - AI 도우미 답변: `tools_used`/`tools_failed`를 답변 아래 meta line으로 표시
 - 후보 `comment_count`: `search_posts` query/browse·`detect_duplicate`·`post_summary` 후보·Evidence sources·AI 도우미/글쓰기 후보 UI에 댓글 수 표시
+- 태그 alias: `TAG_ALIASES` 수동 사전 + 후보 문서. `tag=임베딩`이 `embedding`/`embeddings` 글 8개를 찾고, alias 인식 필터가 기존 저장 태그도 매칭
 - LLM 오류 분리: provider 오류를 `llm.LLMError`로 감싸 tool/Agent에서 `LLM_FAILED` 502로 반환, 일반 tool 예외는 `TOOL_FAILED` 500 유지
 - AI 태그 6개: 생성·저장·표시 분리·AI 태그 필터·실패 허용
 - `search_posts`: `tag` 필터 (`#OS` → `os`), `days=7` 기간 필터, `include_ai_tags`
@@ -523,7 +525,7 @@ source fail: 0 | refusal fail: 0 | must_not fail: 0
 - 제목 명시 요약: `scope=post/comments/all`로 본문·댓글·전체 요약, `sources`는 해당 글
 - 요약 범위 밖 섹션 제거: 댓글 요약 요청에 `[글 요약]`이 섞여도 댓글만 반환
 - 모듈 경계 테스트: `flask`→`app.py`, `sqlite3`→`repo.py`, `openai`→`llm.py`
-- `scripts/check_docs.py`: 깨진 링크 0, 함수 카탈로그 188개 일치
+- `scripts/check_docs.py`: 깨진 링크 0, 함수 카탈로그 189개 일치
 - seed 57개 / 댓글 75개 / 청크 195개
 - 도메인 질문: "문맥 교환 비용" → `mode=answer`, 출처 2개
 - 관련 질문: "O(nlogn) 알고리즘 알려줘" → `mode=partial`, 출처 2개, related 3개
@@ -554,7 +556,7 @@ source fail: 0 | refusal fail: 0 | must_not fail: 0
 - 조회 API는 메모리 최근 100건만 본다. JSONL 파일은 남지만 API가 파일을 읽지는 않는다. 다중 프로세스는 별도 writer가 필요
 - `LOG_VERBOSE=1`은 원문 preview를 남기므로 로컬 디버깅에서만 사용
 - `suggest_title`·`suggest_tags`는 LLM 출력 품질에 의존한다. `suggest_tags` fallback은 문자 그대로 등장하는 기존 태그만 잡고, `detect_duplicate`의 0.80/0.70은 45쌍 eval로 정한 경고 기준임
-- 한영 태그 alias는 없다. `임베딩`과 `embedding`, `운영체제`와 `os`는 서로 다른 태그다
+- 기존 글의 태그 표시는 canonical로 마이그레이션하지 않았다. 검색 필터만 alias 그룹으로 매칭하므로 화면에는 `embeddings`/`db` 같은 예전 표기가 남을 수 있다
 - `/api/tools*`, `/mcp`, `/api/agent/run`, `/api/agent/runs`는 **localhost 전제**이며 인증이 없다. 외부 노출 시 reverse proxy 인증·HTTPS·`debug=False`가 필요하다 ([ADR-0026](docs/adr/0026-http-localhost-only.md))
 - `search_posts.days`는 **글 작성일** 기준이며 최근 N일(24시간×N)이다. 달력상 “어제”와 댓글 작성일 기준 검색은 별도 기능
 - `search_posts`의 query 없는 browse 모드는 최신순이고 `score=null`이다. `offset` 페이지네이션은 아직 없다

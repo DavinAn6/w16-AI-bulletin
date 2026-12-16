@@ -58,3 +58,18 @@ def test_tag_counts(db):
     _seed("B", ["rag"], 1)
 
     assert repo.tag_counts() == Counter({"rag": 2, "os": 1})
+
+
+def test_tag_counts_merges_aliases(db):
+    import json
+    import repo
+
+    first = _seed("canonical", ["embedding"], 1)
+    second = _seed("old alias", ["embedding"], 1)
+    with repo.db() as conn:
+        conn.execute(
+            "UPDATE posts SET tags = ? WHERE id = ?",
+            (json.dumps(["embeddings"]), second),
+        )
+
+    assert repo.tag_counts() == Counter({"embedding": 2})

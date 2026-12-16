@@ -12,7 +12,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import config
-from tags import normalize_tags
+from tags import TAG_ALIASES, normalize_tags, tag_variants
 
 SCHEMA_PATH = Path(__file__).with_name("schema.sql")
 
@@ -75,16 +75,23 @@ def list_posts_filtered(
     )
     where, params = [], []
     if tag:
+        variants = tag_variants(tag)
+        marks = ",".join("?" for _ in variants)
         if include_ai_tags:
             where.append(
-                "(EXISTS (SELECT 1 FROM json_each(p.tags) WHERE value = ?) "
-                "OR EXISTS (SELECT 1 FROM post_ai_tags ai "
-                "WHERE ai.post_id = p.id AND ai.tag = ?))"
+                f"(EXISTS (SELECT 1 FROM json_each(p.tags) "
+                f"WHERE json_each.value IN ({marks})) "
+                f"OR EXISTS (SELECT 1 FROM post_ai_tags ai "
+                f"WHERE ai.post_id = p.id AND ai.tag IN ({marks})))"
             )
-            params.extend([tag, tag])
+            params.extend(variants)
+            params.extend(variants)
         else:
-            where.append("EXISTS (SELECT 1 FROM json_each(p.tags) WHERE json_each.value = ?)")
-            params.append(tag)
+            where.append(
+                f"EXISTS (SELECT 1 FROM json_each(p.tags) "
+                f"WHERE json_each.value IN ({marks}))"
+            )
+            params.extend(variants)
     if days is not None:
         cutoff = (datetime.now(timezone.utc) - timedelta(days=days)).isoformat(
             timespec="seconds"
@@ -117,7 +124,8 @@ def tag_counts():
     with db() as conn:
         rows = conn.execute("SELECT tags FROM posts").fetchall()
     for row in rows:
-        counts.update(json.loads(row["tags"] or "[]"))
+        for tag in json.loads(row["tags"] or "[]"):
+            counts[TAG_ALIASES.get(tag, tag)] += 1
     return counts
 
 
@@ -128,10 +136,13 @@ def count_posts(tag=None):
 
     with db() as conn:
         if tag:
+            variants = tag_variants(tag)
+            marks = ",".join("?" for _ in variants)
             row = conn.execute(
                 "SELECT COUNT(*) AS n FROM posts p WHERE EXISTS "
-                "(SELECT 1 FROM json_each(p.tags) WHERE json_each.value = ?)",
-                (tag,),
+                f"(SELECT 1 FROM json_each(p.tags) "
+                f"WHERE json_each.value IN ({marks}))",
+                variants,
             ).fetchone()
         else:
             row = conn.execute("SELECT COUNT(*) AS n FROM posts").fetchone()
@@ -252,6 +263,9 @@ def replace_chunks(post_id, chunks):
 
 def all_chunks(tag=None, days=None, include_ai_tags=False, keyword=None):
     clauses, params = [], []
+    if tag is not None:
+        normalized = normalize_tags([tag])
+        tag = normalized[0] if normalized else None
 
     if keyword:
         clauses.append(
@@ -260,16 +274,23 @@ def all_chunks(tag=None, days=None, include_ai_tags=False, keyword=None):
         )
         params.extend([keyword, keyword])
     if tag is not None:
+        variants = tag_variants(tag)
+        marks = ",".join("?" for _ in variants)
         if include_ai_tags:
             clauses.append(
-                "(EXISTS (SELECT 1 FROM json_each(p.tags) WHERE value = ?) "
-                "OR EXISTS (SELECT 1 FROM post_ai_tags ai "
-                "WHERE ai.post_id = p.id AND ai.tag = ?))"
+                f"(EXISTS (SELECT 1 FROM json_each(p.tags) "
+                f"WHERE json_each.value IN ({marks})) "
+                f"OR EXISTS (SELECT 1 FROM post_ai_tags ai "
+                f"WHERE ai.post_id = p.id AND ai.tag IN ({marks})))"
             )
-            params.extend([tag, tag])
+            params.extend(variants)
+            params.extend(variants)
         else:
-            clauses.append("EXISTS (SELECT 1 FROM json_each(p.tags) WHERE value = ?)")
-            params.append(tag)
+            clauses.append(
+                f"EXISTS (SELECT 1 FROM json_each(p.tags) "
+                f"WHERE json_each.value IN ({marks}))"
+            )
+            params.extend(variants)
     if days is not None:
         cutoff = (datetime.now(timezone.utc) - timedelta(days=days)).isoformat(
             timespec="seconds"

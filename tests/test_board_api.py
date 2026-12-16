@@ -20,7 +20,7 @@ def test_create_post_returns_201_with_id(client):
     post = make_post(client)
     assert post["id"]
     assert post["title"] == "프로세스와 스레드 차이"
-    assert post["tags"] == ["os", "프로세스"]  # 태그는 정규화되어 저장된다
+    assert post["tags"] == ["os", "process"]  # alias 사전까지 적용되어 저장된다
     assert post["created_at"]
 
 

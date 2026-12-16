@@ -30,6 +30,7 @@
 - [x] 제목 없는 글 요약: `search_posts` 후보 → `needs_choice` → 사용자 선택 → `summarize_thread`
 - [x] 후보에 `comment_count` 포함
 - [x] LLM_FAILED 분리 (provider 오류 → tool/Agent 502, 일반 tool 예외는 TOOL_FAILED 500)
+- [x] 한영 태그 alias map (`TAG_ALIASES`) + 후보 문서(`docs/tag-alias-candidates.md`) + alias 인식 필터
 - [x] 통합 시나리오: 글 작성 → "AI로 점검" → 중복/제목/태그 제안
 - [x] 일반 Agent tool 결과 → sources/related/max_score + 근거 없음 거부
 - [x] AI 도우미 "글 요약" 후보 선택 UI
@@ -58,7 +59,6 @@
 | 리랭커 | top-3 오탐이 늘거나 hit@3 하락 | 현재 hit@3 11/11, 오탐 1건 | [ADR-0012](adr/0012-dense-only-ranking.md) |
 | Hierarchical parent-child 전환 | 긴 글 비중↑ 또는 context 부족 반복 | 실험은 chunk@3/context@3 동일, 청크 +48%·인덱싱 +21% | [ADR-0038](adr/0038-chunking-strategy-experiment.md) |
 | Semantic chunking 재시도 | 더 나은 splitter/문서 구조 | 단순 centroid threshold는 느리고 긴 글 recall 하락 | [ADR-0038](adr/0038-chunking-strategy-experiment.md) |
-| alias map | 한영 표기 차이로 검색 miss가 반복 | 사전 coverage·동음이의어·구 한계 | [ADR-0025](adr/0025-tag-normalization-alias.md) |
 | eval 50문항+ | 임계값 과적합 우려 | 현재 42문항 (tune 23 + held-out 19) | [ADR-0008](adr/0008-rag-answer-policy.md) |
 | 소스 정밀도 평가 (avoid) | 혼동 질문 발견 | 지금은 hit@3만 보고 오탐은 안 본다 | — |
 | 생성 품질 eval (LLM judge) | 답변 품질 문제 발견 | 결정적 answer eval은 있지만 말투·귀속 자동 채점은 없다 | [ADR-0010](adr/0010-answer-voice-attribution.md) |
@@ -74,6 +74,7 @@
 | 달력 날짜 필터 | "어제"를 정확히 지정해야 함 | 현재 `days`는 최근 N일 | [ADR-0021](adr/0021-search-posts-modes.md) |
 | duplicate eval 확장 | 라벨 45쌍은 작음 | threshold 재측정 | [ADR-0023](adr/0023-duplicate-levels.md) |
 | 태그 품질 eval | fallback/LLM 태그 품질 검증 필요 | 지금은 수동 확인 | [ADR-0024](adr/0024-suggest-tags-fallback.md) |
+| 태그 alias 자동 제안 스크립트 | 태그 종류가 많아져 수동 탐색이 어려울 때 | 지금은 76개·수동 사전 + 후보 문서로 충분 | [ADR-0041](adr/0041-tag-alias-map.md) |
 | HTTP 인증/token | 외부 MCP/원격 배포 필요 | localhost 전제, 인증 없음 | [ADR-0026](adr/0026-http-localhost-only.md) |
 | Ollama integration pytest | 실제 모델 회귀를 CI에서 | 느리고 flaky, 현재 eval 스크립트로 대체 | [ADR-0028](adr/0028-test-strategy-schema-contract.md) |
 | Agent 요청 유형 규칙 분류 | LLM만으로 불안정 | 현재 설계 메모의 열린 결정 | [ADR-0029](adr/0029-day5-design-first.md) |

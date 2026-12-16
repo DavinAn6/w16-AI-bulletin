@@ -21,7 +21,7 @@
 | `config.py` | `.env` 로딩, LLM·RAG·청킹·패키징 설정 |
 | `llm.py` | `chat()`/`embed()` 단일 통로, mock, thinking 제어 |
 | `repo.py` | 모든 SQL, DB 연결(WAL/busy_timeout), 마이그레이션, AI 태그 |
-| `tags.py` | 태그 정규화(trim·# 제거·소문자·중복 제거·최대 5) |
+| `tags.py` | 태그 정규화 + alias 사전(`TAG_ALIASES`) + alias 그룹 |
 | `rag/document.py` | 글/댓글 → `[제목][태그][본문]`, `[글: 제목][댓글 작성자]` |
 | `rag/chunker.py` | 운영 청킹: 문단·문장 경계, 마지막 문장 overlap, 강제 분할 |
 | `rag/chunkers.py` | 실험용 fixed/semantic/hierarchical 청킹 |
@@ -115,7 +115,7 @@ app.api_get_post(post_id)
 app.api_create_post()
 ├─ 입력 검증                        title/body 필수, tags는 문자열 배열
 ├─ repo.create_post()
-│  ├─ tags.normalize_tags()        trim → # 제거 → 소문자 → 중복 제거 → 최대 5
+│  ├─ tags.normalize_tags()        trim → # 제거 → 소문자 → alias → 중복 제거 → 최대 5
 │  └─ db()
 └─ rag.indexer.submit(post_id)     ← 지금은 동기, 나중에 큐 enqueue 자리
    └─ index_post(post_id)
@@ -453,16 +453,16 @@ python scripts/check_docs.py
 | `repo.init_db()` | — | — | WAL + 스키마 + `source_type`/`comment_id` 마이그레이션 |
 | `repo.now()` | — | ISO UTC | — |
 | `repo._post(row)` | Row | dict | tags JSON 파싱 |
-| `repo.list_posts_filtered(limit, offset, tag, days, include_ai_tags, keyword)` | 필터 | 글 목록 | 최신순, 태그·기간·키워드 |
+| `repo.list_posts_filtered(limit, offset, tag, days, include_ai_tags, keyword)` | 필터 | 글 목록 | 최신순, 태그·기간·키워드, 태그는 alias 그룹 IN |
 | `repo.list_posts(limit, offset, tag)` | 정수, 태그 | 글 목록 | `list_posts_filtered` 위임 |
-| `repo.tag_counts()` | — | `Counter` | 작성자 태그 빈도 |
-| `repo.count_posts(tag)` | 태그 | 정수 | 태그 정규화 |
+| `repo.tag_counts()` | — | `Counter` | 작성자 태그 빈도, alias는 canonical로 합산 |
+| `repo.count_posts(tag)` | 태그 | 정수 | 태그 정규화 + alias 그룹 IN |
 | `repo.get_post(post_id)` | ID | 글+댓글 / None | — |
 | `repo.create_post(title, body, author, tags)` | 글 | dict | 태그 정규화 |
 | `repo.title_exists(title)` | 제목 | bool | seed 중복 판정 |
 | `repo.add_comment(post_id, author, body)` | 댓글 | dict / None | 글 없으면 None |
 | `repo.replace_chunks(post_id, chunks)` | 청크 | — | delete+insert, 멱등 |
-| `repo.all_chunks(tag, days, include_ai_tags, keyword)` | 태그·기간·키워드 | 청크 목록 | 작성자/AI 태그, 기간, title/body 포함 |
+| `repo.all_chunks(tag, days, include_ai_tags, keyword)` | 태그·기간·키워드 | 청크 목록 | 작성자/AI 태그(alias 그룹), 기간, title/body 포함 |
 | `repo.chunks_for_post(post_id)` | 글 ID | 청크 목록 | chunk_index 순 |
 | `repo.weekly_stats(days)` | 기간 | 글·댓글 수, top tags | `Counter` |
 | `repo.replace_ai_tags(post_id, tags, model)` | 글·태그 | — | delete+insert, 정규화 |
@@ -489,7 +489,8 @@ python scripts/check_docs.py
 
 | 함수 | 입력 | 출력 | 비고 |
 |---|---|---|---|
-| `tags.normalize_tags(tags)` | 태그 목록 | 정규화 목록 | 최대 5 |
+| `tags.normalize_tags(tags)` | 태그 목록 | 정규화 목록 | 기본 정규화 → alias → 최대 5 |
+| `tags.tag_variants(tag)` | 태그 | alias 그룹 목록 | canonical + 같은 canonical을 가리키는 alias |
 | `document.build_post_text(post)` | 글 | `[제목][태그][본문]` | — |
 | `document.build_comment_text(post, comment)` | 글·댓글 | 텍스트 / None | 15자 미만 None |
 | `chunker.split_sentences(text)` | 텍스트 | 문장 목록 | 문단 → 문장 |

@@ -1,8 +1,10 @@
 # 태그 정규화는 현재 규칙을 유지하고 alias map은 보류한다
 
-- 상태: 확정
+- 상태: 부분 대체 ([ADR-0041](0041-tag-alias-map.md))
 - 날짜: 2026-12-14
 - 관련: [설계](../design.md), [ADR-0002](0002-tags-free-text-normalization.md), [ADR-0024](0024-suggest-tags-fallback.md)
+
+> 2026-12-16: 한국어 태그 검색 miss가 확인되어 `TAG_ALIASES` 수동 사전과 alias 인식 검색 필터를 도입했다 (ADR-0041). 기존 글 태그는 마이그레이션하지 않고 검색 필터만 alias 그룹을 매칭한다.
 
 ## Context
 

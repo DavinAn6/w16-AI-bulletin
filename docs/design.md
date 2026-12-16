@@ -29,7 +29,7 @@
 | 검색 계약 | `search_posts` 의미 검색 + 조건 조회 | [0021](adr/0021-search-posts-modes.md) |
 | 중복 판정 | duplicate/similar/none 3단계 (0.80/0.70) | [0023](adr/0023-duplicate-levels.md) |
 | 태그 제안 | LLM + 기존 태그 fallback | [0024](adr/0024-suggest-tags-fallback.md) |
-| 태그 정규화 | normalize_tags 유지, alias 보류 | [0025](adr/0025-tag-normalization-alias.md) |
+| 태그 정규화 | normalize_tags + 수동 alias 사전 + alias 인식 필터 | [0025](adr/0025-tag-normalization-alias.md), [0041](adr/0041-tag-alias-map.md) |
 | HTTP 노출 | localhost 전제, 인증 보류 | [0026](adr/0026-http-localhost-only.md) |
 | 글 요약 | 제목 명시 시 본문/댓글/전체 | [0014](adr/0014-named-post-summary.md) |
 | AI 태그 | 표시 태그와 분리한 파생 테이블 | [0015](adr/0015-ai-tags-derived.md) |
@@ -93,7 +93,7 @@ scripts/backfill_ai_tags.py  AI 태그 재생성
 seed/generate.py       LLM으로 seed 생성
 seed/load.py           날짜 shift + 적재
 static/                목록·상세·작성·도우미 (common.js 공용)
-tests/                 372개
+tests/                 377개
 docs/                  설계 · 함수 흐름 · 아키텍처 · ADR · 검증 · 백로그
 ```
 
