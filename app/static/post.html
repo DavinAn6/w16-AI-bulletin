@@ -28,6 +28,14 @@
       <p id="post-body" class="body post-body"></p>
     </article>
 
+    <section id="summary-section" class="agent-section" hidden>
+      <div class="form">
+        <button type="button" id="summary-button">AI 요약</button>
+      </div>
+      <p id="summary-error" class="error" hidden></p>
+      <div id="summary-result"></div>
+    </section>
+
     <section id="comment-section" hidden>
       <h2 class="section-label">댓글 <span id="comment-count" class="badge"></span></h2>
       <ul id="comment-list" class="card comment-list"></ul>
@@ -46,6 +54,7 @@
   </main>
 
   <script src="common.js"></script>
+  <script src="agent.js"></script>
   <script src="post.js"></script>
 </body>
 </html>

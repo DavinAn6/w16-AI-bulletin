@@ -19,32 +19,23 @@
 
   <main>
     <h1 class="post-heading">AI 도우미</h1>
-    <p class="lead">게시판에 올라온 글을 근거로 답하고, 참고한 게시글을 함께 보여줘요.</p>
+    <p class="lead">게시판 질문 답변, 글 중복 확인, 제목·태그 추천, 게시글 요약을 도와줘요. 요청을 보고 필요한 작업을 골라 실행해요.</p>
 
     <form id="ask-form" class="card form">
       <p id="error" class="error" hidden></p>
-      <label>질문
-        <textarea name="question" rows="4" required maxlength="500" placeholder="예: 문맥 교환 비용이 왜 스레드가 더 싼가요?"></textarea>
+      <label>요청
+        <textarea name="message" rows="4" required maxlength="500" placeholder="예: 문맥 교환 비용이 왜 스레드가 더 싼가요? / #34 댓글 흐름 정리해 줘"></textarea>
       </label>
       <div class="actions">
-        <button type="submit">질문하기</button>
+        <button type="submit">보내기</button>
       </div>
     </form>
 
-    <section id="result" hidden>
-      <h2 class="section-label">답변</h2>
-      <div class="card">
-        <p id="insufficient" class="notice" hidden>게시판에서 충분한 근거를 찾지 못했어요. 아래 답변은 근거가 부족하거나 일부만 답한 내용이에요.</p>
-        <p id="answer" class="body"></p>
-      </div>
-      <div id="source-section" hidden>
-        <h2 class="section-label">참고 게시글 <span id="source-count" class="badge"></span></h2>
-        <ul id="source-list" class="source-list"></ul>
-      </div>
-    </section>
+    <section id="result" class="agent-section" hidden></section>
   </main>
 
   <script src="common.js"></script>
+  <script src="agent.js"></script>
   <script src="assistant.js"></script>
 </body>
 </html>

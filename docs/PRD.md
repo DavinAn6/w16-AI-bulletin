@@ -12,7 +12,7 @@
 | Day 2 | Gemini API 연결 및 RAG Index 생성 | 구현 완료 |
 | Day 3 | RAG 검색(Retrieval), 답변 생성(Generation), AI 도우미 화면 | 구현 완료 |
 | Day 4 | MCP Server와 Tool 3개 (`get_post`, `detect_duplicate`, `suggest_tags`) | 구현 완료 |
-| Day 5 | Agent와 4가지 요청 유형, AI로 점검·AI 요약·AI 도우미 연결, 통합 시나리오 | 설계 확정, 구현 예정 |
+| Day 5 | Agent와 4가지 요청 유형, AI로 점검·AI 요약·AI 도우미 연결, 통합 시나리오 | 구현 완료 |
 
 ## 목차
 
@@ -170,15 +170,15 @@ Agent는 `question`을 `rag.answer()`로 직접 처리하고, 나머지 유형�
 | `app/main.py` | FastAPI 앱 생성, Routing, 요청 검증, 정적 파일 서빙 |
 | `app/db.py` | DB 연결, SQL 실행, 데이터 접근, Tag 정규화 |
 | `app/schema.sql` | Database Schema 정의 |
-| `app/llm.py` | Gemini Client, 텍스트 생성, Embedding 생성 및 검증. Day 3: 구조화 출력 설정 추가. Day 5: Function Calling용 응답 객체를 돌려주는 호출 추가 예정 |
+| `app/llm.py` | Gemini Client, 텍스트 생성, Embedding 생성 및 검증. Day 3: 구조화 출력 설정 추가. Day 5: Function Calling용 `generate_with_tools()` 추가 |
 | `app/rag.py` | RAG Document 변환, Chunk 분할, RAG Index 생성. Day 3: 검색(`search()`), 답변 생성(`answer()`). Day 4: `search(k=None)` 전체 Chunk 반환 |
 | `app/mcp_server.py` | Day 4: MCP Server, Tool 3개, 입력 검증, `ToolError` 변환, 호출 로그 |
-| `app/agent.py` | Day 5 예정: 요청 유형 결정, 유형별 실행, `duplicate_check` Loop, 결과 검증, Tool Trace, 실행 로그 |
+| `app/agent.py` | Day 5: 요청 유형 결정, 유형별 실행, `duplicate_check` Loop, 결과 검증, Tool Trace, 실행 로그 |
 | `app/static/` | Frontend 화면 및 API 호출 |
 | `scripts/seed.py` | DB 초기화 및 Seed Data 적재 |
 | `scripts/build_index.py` | RAG Index 전체 재생성 |
 | `scripts/check_mcp.py` | 실제 stdio로 MCP Server를 실행해 Tool 목록과 호출 확인 |
-| `scripts/check_agent.py` | Day 5 예정: 실제 stdio와 Gemini로 Agent 테스트 질문 실행 |
+| `scripts/check_agent.py` | Day 5: 실제 stdio와 Gemini로 Agent 테스트 질문 실행 |
 | `scripts/check_llm.py` | Gemini 모델 ID 확인 및 생성 호출 확인 |
 | `tests/` | 기능 및 동작 검증 |
 
@@ -227,20 +227,21 @@ w16-AI-bulletin/
 │   ├── llm.py           Gemini API 호출과 Embedding 검증·정규화
 │   ├── rag.py           Document 변환, Chunk 분할, Index 생성
 │   ├── mcp_server.py    MCP Server와 Tool
-│   ├── agent.py         Agent (Day 5 예정)
+│   ├── agent.py         Agent
 │   ├── schema.sql       게시판 및 RAG Index 테이블
 │   └── static/
 │       ├── index.html / index.js  목록
 │       ├── post.html / post.js    상세
 │       ├── new.html / new.js      작성
 │       ├── assistant.html / assistant.js  AI 도우미
+│       ├── agent.js              Agent 호출과 결과 표시 (작성·상세·AI 도우미 공통)
 │       ├── common.js             공통 API 호출
 │       └── style.css             공통 스타일
 ├── scripts/
 │   ├── seed.py          Seed Data 적재
 │   ├── check_llm.py     Gemini 모델 확인과 생성 테스트
 │   ├── check_mcp.py     MCP stdio 호출 확인
-│   ├── check_agent.py   Agent 실제 실행 확인 (Day 5 예정)
+│   ├── check_agent.py   Agent 실제 실행 확인
 │   └── build_index.py   RAG Index 전체 재생성
 ├── data/
 │   ├── seed_posts.json  Seed Data 원본
@@ -251,9 +252,9 @@ w16-AI-bulletin/
 │   ├── test_rag.py      RAG Index 테스트
 │   ├── test_rag_ask.py  RAG 질의응답 테스트
 │   ├── test_mcp.py      MCP Tool 테스트
-│   └── test_agent.py    Agent 테스트 (Day 5 예정)
+│   └── test_agent.py    Agent 테스트
 ├── logs/
-│   └── agent.log        Agent 실행 로그 (실행 시 생성, Day 5 예정)
+│   └── agent.log        Agent 실행 로그 (실행 시 생성)
 ├── docs/
 │   ├── PRD.md
 │   ├── adr/             설계 결정 기록
@@ -619,12 +620,14 @@ MCP Tool의 오류 응답은 §9.10에 정의한다. Agent는 처리된 실패�
 
 ### 6.1 Screen Overview
 
-| 화면 | 파일 | 현재 구현 | 예정 |
-|---|---|---|---|
-| 목록 | `index.html`, `index.js` | Post 목록 및 Tag Filter | — |
-| 상세 | `post.html`, `post.js` | 본문, Comment 조회 및 작성 | AI 요약 (Day 5) |
-| 작성 | `new.html`, `new.js` | Post 작성 | AI로 점검, 제안 적용 (Day 5) |
-| AI 도우미 | `assistant.html`, `assistant.js` | RAG 질문, 답변, 근거 부족 안내, Source 표시 | Agent 자유 입력으로 전환 (Day 5) |
+| 화면 | 파일 | 구현 |
+|---|---|---|
+| 목록 | `index.html`, `index.js` | Post 목록 및 Tag Filter |
+| 상세 | `post.html`, `post.js` | 본문, Comment 조회 및 작성. Day 5: AI 요약 |
+| 작성 | `new.html`, `new.js` | Post 작성. Day 5: AI로 점검, 제안 적용 |
+| AI 도우미 | `assistant.html`, `assistant.js` | Day 3: RAG 질문과 답변. Day 5: Agent 자유 입력으로 전환 |
+
+Agent 결과 표시는 세 화면이 `agent.js`를 함께 쓴다.
 
 Day 5 화면 변경은 §10.12에 정의한다. AI 도우미가 Agent로 전환돼도 `/api/rag/ask` API는 유지한다.
 
@@ -1284,7 +1287,7 @@ INFO:     app.mcp_server - tool=detect_duplicate title_chars=0 body_chars=59 sea
 
 ## 10. Agent Specification
 
-> Day 5에 설계를 확정했다. 구현과 검증 결과는 구현 후 반영한다. 응답 상태 정책은 [ADR-0004](./adr/0004-agent-returns-failures-as-run-records.md)를 따른다.
+> Day 5에 설계하고 구현했다. 검증 결과는 §11.5~11.6에 있다. 응답 상태 정책은 [ADR-0004](./adr/0004-agent-returns-failures-as-run-records.md)를 따른다.
 
 ### 10.1 Objective
 
@@ -1352,7 +1355,7 @@ LMS 후보 6개 중 4개를 지원한다. 중복 확인과 글쓰기 보조가 �
 | 항목 | 결정 |
 |---|---|
 | Implementation | Python 직접 구현. Agent Framework 사용하지 않음 |
-| 모듈 | `app/agent.py`. 모델 응답 객체가 필요한 호출은 `llm.py`에 함수를 추가하고 기존 `generate()`는 유지 |
+| 모듈 | `app/agent.py`. Function Calling은 응답 객체를 돌려주는 `llm.generate_with_tools()`를 쓰고, 분류·요약·최종 생성은 기존 `llm.generate()`를 쓴다 |
 | Tool 호출 표현 | Gemini Native Function Calling, 수동 실행. 자동 함수 실행은 쓰지 않음 |
 | History | 모델 응답 `Content`를 원본 그대로 `contents`에 이어 붙인다. Gemini 3 계열의 thought signature를 보존하기 위해서다 |
 | 최종 생성 | Loop가 끝난 뒤 Tool 없이 유형별 Schema를 지정해 1회 호출. 응답 텍스트를 Pydantic으로 직접 검증 (§8.10과 같은 방식) |
@@ -1363,6 +1366,7 @@ LMS 후보 6개 중 4개를 지원한다. 중복 확인과 글쓰기 보조가 �
 
 - `google-genai==3.9.0`과 `gemini-3.5-flash-lite`에서 수동 Function Calling 왕복을 확인했다(2026-12-16). MCP `list_tools()`의 `input_schema`를 `FunctionDeclaration.parameters_json_schema`에 그대로 넣어 동작했다.
 - 동기 Gemini 호출은 그 요청의 Event Loop를 막고 실행 시간 동안 Worker Thread 하나를 점유한다. 그만큼 동시 처리 가능한 요청 수가 줄어든다. 현재 규모에서는 이 구조를 유지하고 비동기 전환은 하지 않는다.
+- MCP Client 블록 밖으로 나간 예외는 Client 내부 TaskGroup이 `ExceptionGroup`으로 감싼다. LLM 호출·출력 오류는 Client를 닫기 전에 잡아 실행 결과(`failed`)로 바꾼다.
 
 ### 10.6 요청 유형 결정과 입력 정보
 
@@ -1658,6 +1662,7 @@ INFO:     app.agent - run=a42f9c01 event=end status=ok stop_reason=model_done ro
 - `build_index` 재실행 전의 새 Post·Comment는 후보에 나오지 않는다. 상세 조회는 최신 원본을 읽는다.
 - `has_draft`는 LLM 판단이라 틀릴 수 있다.
 - 동기 Gemini 호출이 실행 동안 Worker Thread를 점유한다.
+- `duplicate_check` 한 번에 생성 호출이 4~5회 든다. Gemini 무료 등급의 분당 생성 요청 한도(15회)에서는 분당 3회 정도만 점검할 수 있다.
 
 ---
 
@@ -1804,9 +1809,7 @@ Day 4 MCP 테스트(`tests/test_mcp.py`, 28개)다. `tests/test_mcp.py`는 in-pr
 | Tool Trace | 사용한 Tool 목록 표시 |
 | Execution Log | Agent 실행 과정 확인 가능 |
 
-아래는 Day 5 검증 계획이다. 결과는 구현 후 기록한다.
-
-자동 테스트(`tests/test_agent.py`)는 가짜 Gemini Client가 정해 둔 Function Call 순서와 최종 응답을 돌려주고, MCP는 in-process `Client(server)`, DB는 임시 SQLite를 사용한다. Loop 정책은 실제 모델로 재현하기 어려워 이 방식으로 검증한다.
+자동 테스트(`tests/test_agent.py`, 56개)는 가짜 Gemini Client가 정해 둔 Function Call 순서와 최종 응답을 돌려주고, MCP는 in-process `Client(server)`, DB는 임시 SQLite를 사용한다. Loop 정책은 실제 모델로 재현하기 어려워 이 방식으로 검증한다.
 
 | 대상 | 검증 항목 |
 |---|---|
@@ -1837,6 +1840,22 @@ Day 4 MCP 테스트(`tests/test_mcp.py`, 28개)다. `tests/test_mcp.py`는 in-pr
 
 LMS 예시 입력은 5회 반복 실행해 `assessment`와 `recommendation`의 분포를 기록한다. 판단이 달라질 수 있어 통과 기준이 아니라 관찰 기록으로 남긴다.
 
+**실행 결과 (2026-12-16, 기본 Seed, `gemini-3.5-flash-lite`)**
+
+| # | 분류 | status | 사용한 Tool | 결과 |
+|---:|---|---|---|---|
+| 1 | `question` | ok | `rag.answer` | 참고 게시글 #34 |
+| 2 | `duplicate_check` | ok | `detect_duplicate`, `suggest_tags`, `get_post`(#34), `get_post`(#3). 모두 모델 선택 | `likely`, #34에 Comment 추천 |
+| 3 | `writing_help` | ok | `suggest_tags` | 제목과 Tag 추천 |
+| 4 | `summarize` | ok | `get_post`(#34) | 본문과 Comment 요약 |
+| 5 | `question` | ok | `rag.answer` | 최고 Score 0.588, 생성 없이 근거 부족 |
+| 6 | `summarize` | needs_input | 없음 | Post ID 요청 |
+
+- 처음에는 3번이 `has_draft: false`로 판단돼 `needs_input`이 됐다. 분류 Prompt에 판단 기준과 `writing_help`·`duplicate_check` 대비 예시를 넣은 뒤, 분류 사례 8개를 각각 3회 실행해 24회 모두 기대 유형으로 분류됐다. 3번은 브라우저 확인에서 `writing_help`로 실행됐다.
+- LMS 예시 반복 5회: 모두 `ok`, `likely`, `comment_on_existing`(#34), 읽은 Post #34·#3. 실행당 판단 라운드 3회, Tool 실행 4회, 생성 호출 4회, 10~17초.
+- Post별 비교는 실행마다 달라질 수 있다. #3을 한 실행에서는 `no`, 다른 실행에서는 `partly`로 판단했고, Label은 두 번 모두 `likely`였다.
+- 연속 실행 중 Gemini 무료 등급 분당 생성 요청 한도(15회)를 넘어 429가 났다. 반복 실행은 25초 간격을 둔다.
+
 ### 11.6 Integration
 
 | 대상 | 기대 동작 |
@@ -1851,6 +1870,19 @@ LMS 예시 입력은 5회 반복 실행해 `assessment`와 `recommendation`의 �
 | 오래된 결과 | 점검 후 제목·본문을 고치면 안내 표시, 제목 적용은 안내 없음 |
 | AI 요약 | 상세 화면에서 현재 Post 본문과 Comment 요약 |
 | AI 도우미 | 4가지 유형과 `needs_input` 표시, `question`의 Source 링크 |
+
+실제 서버와 Gemini API에 연결한 headless Chrome에서 확인했다. 저장 확인은 `POST /api/posts`를 브라우저에서 가로채 요청 내용만 기록했다.
+
+| 대상 | 확인 결과 |
+|---|---|
+| AI로 점검 | LMS 예시 입력(제목 없음)으로 6항목 표시. 요청 중 제목·본문·두 버튼 잠금 후 복구 |
+| 저장 분리 | AI 점검 전후 Post 수 같음 |
+| 제안 적용 | 제목·Tag 입력란 반영, 제목 적용 후 오래된 결과 안내 없음 |
+| 오래된 결과 | 점검 후 본문 수정 시 안내 표시 |
+| Post Creation | 적용한 제목·Tag로 `POST /api/posts` 요청 후 상세 화면 이동 |
+| AI 요약 | #34 본문과 Comment 3개 요약, Tool `get_post(#34)` 표시 |
+| AI 도우미 | 질문(Source 링크 #34), 제목·Tag 추천, `needs_input` 안내 |
+| 모바일 폭 (390px) | 점검 결과가 있는 작성 화면에서 가로 넘침 없음 |
 
 ### 11.7 Final Acceptance Criteria
 

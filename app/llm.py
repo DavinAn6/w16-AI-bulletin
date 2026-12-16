@@ -62,6 +62,27 @@ def generate(
     return response.text
 
 
+def generate_with_tools(
+    contents: list[types.Content],
+    system: str,
+    declarations: list[types.FunctionDeclaration],
+) -> types.GenerateContentResponse:
+    """Tool 선언과 대화 기록(contents)을 보내고 응답 객체를 그대로 돌려준다(Function Calling).
+
+    generate()처럼 텍스트만 돌려주면 모델이 요청한 function_call과, 다음 요청에 그대로
+    돌려보내야 하는 원본 Content(thought signature 포함)를 잃는다.
+    Tool 실행은 SDK가 아니라 호출하는 쪽(Agent)이 직접 한다.
+    """
+    return get_client().models.generate_content(
+        model=env("GEMINI_CHAT_MODEL"),
+        contents=contents,
+        config=types.GenerateContentConfig(
+            system_instruction=system,
+            tools=[types.Tool(function_declarations=declarations)],
+        ),
+    )
+
+
 def embed(texts: list[str], task_type: str) -> np.ndarray:
     """텍스트 목록을 Embedding으로 바꿔 (len(texts), 768) 행렬로 돌려준다. 각 행은 길이 1이다.
 

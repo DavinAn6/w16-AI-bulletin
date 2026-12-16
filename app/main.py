@@ -1,14 +1,21 @@
+import asyncio
 import logging
 import sqlite3
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import Depends, FastAPI, HTTPException
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, StringConstraints, field_validator
+from pydantic import (
+    BaseModel,
+    Field,
+    StringConstraints,
+    field_validator,
+    model_validator,
+)
 
-from app import db, rag
+from app import agent, db, rag
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 
@@ -82,6 +89,36 @@ class Question(BaseModel):
     question: text(500)
 
 
+class Draft(BaseModel):
+    # 저장 전 초안이라 제목은 비워도 된다. 길이 기준은 MCP Tool의 Draft와 같다(PRD §9.6).
+    title: Annotated[str, StringConstraints(strip_whitespace=True, max_length=100)] = ""
+    body: text(5000)
+
+
+class AgentRequest(BaseModel):
+    type: Literal["duplicate_check", "writing_help", "summarize"] | None = None
+    draft: Draft | None = None
+    post_id: Annotated[int, Field(ge=1)] | None = None
+    message: text(500) | None = None
+
+    @model_validator(mode="after")
+    def check_fields(self):
+        # 화면 버튼은 type과 그 유형에 필요한 값 하나만, 자유 입력은 message만 보낸다.
+        given = {
+            name
+            for name in ("draft", "post_id", "message")
+            if getattr(self, name) is not None
+        }
+        if self.type is None:
+            if given != {"message"}:
+                raise ValueError("type이 없으면 message만 보내야 합니다.")
+        else:
+            needed = "post_id" if self.type == "summarize" else "draft"
+            if given != {needed}:
+                raise ValueError(f"{self.type} 요청에는 {needed}만 보내야 합니다.")
+        return self
+
+
 @app.get("/api/posts")
 def list_posts(conn: Conn, tag: str | None = None):
     return db.list_posts(conn, tag)
@@ -129,6 +166,28 @@ def rag_ask(data: Question, conn: Conn):
         logger.warning("LLM 출력 오류: %s", error)
         raise HTTPException(
             status_code=502, detail="AI 응답을 처리하지 못했습니다."
+        ) from error
+
+
+@app.post("/api/agent/run")
+def agent_run(data: AgentRequest, conn: Conn):
+    # Tool 실패, AI 호출 실패처럼 처리한 실패는 agent가 200과 status로 돌려준다(ADR-0004).
+    # 동기 def Route는 Event Loop가 없는 Worker Thread에서 실행되므로 asyncio.run()을 쓸 수 있다.
+    # 실행이 끝날 때까지 이 Worker Thread를 점유한다.
+    try:
+        return asyncio.run(
+            agent.run(
+                conn,
+                request_type=data.type,
+                draft=data.draft.model_dump() if data.draft else None,
+                post_id=data.post_id,
+                message=data.message,
+            )
+        )
+    except Exception as error:
+        # 예상하지 못한 오류. 원인은 agent가 로그에 남겼고, 사용자에게는 정제한 문구만 보낸다.
+        raise HTTPException(
+            status_code=500, detail="처리 중 오류가 발생했습니다."
         ) from error
 
 

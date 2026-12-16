@@ -26,6 +26,7 @@ function render(post) {
   document.getElementById("comment-list").replaceChildren(...comments);
 
   document.getElementById("post").hidden = false;
+  document.getElementById("summary-section").hidden = false;
   document.getElementById("comment-section").hidden = false;
 }
 
@@ -63,6 +64,24 @@ commentForm.addEventListener("submit", async (event) => {
     showError(commentError, error.message);
   } finally {
     button.disabled = false;
+  }
+});
+
+// AI 요약: Agent(summarize)가 MCP get_post로 최신 본문과 댓글을 읽어 요약한다. 저장은 하지 않는다.
+const summaryButton = document.getElementById("summary-button");
+summaryButton.addEventListener("click", async () => {
+  const summaryError = document.getElementById("summary-error");
+  summaryButton.disabled = true;
+  summaryButton.textContent = "요약 중…";
+  hideError(summaryError);
+  try {
+    const data = await runAgent({ type: "summarize", post_id: Number(postId) });
+    renderAgentResult(document.getElementById("summary-result"), data);
+  } catch (error) {
+    showError(summaryError, error.message);
+  } finally {
+    summaryButton.disabled = false;
+    summaryButton.textContent = "AI 요약";
   }
 });
 

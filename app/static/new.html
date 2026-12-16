@@ -38,12 +38,19 @@
       </label>
       <div class="actions">
         <button type="submit">저장</button>
+        <button type="button" id="check-button" class="secondary">AI로 점검</button>
         <a class="button secondary" href="index.html">취소</a>
       </div>
     </form>
+
+    <section id="check-section" class="agent-section" hidden>
+      <p id="check-stale" class="notice" hidden>점검한 뒤에 제목이나 본문이 바뀌었어요. 아래 결과는 이전 내용 기준이에요.</p>
+      <div id="check-result"></div>
+    </section>
   </main>
 
   <script src="common.js"></script>
+  <script src="agent.js"></script>
   <script src="new.js"></script>
 </body>
 </html>
