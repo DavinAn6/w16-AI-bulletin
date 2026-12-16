@@ -54,6 +54,9 @@ MONGODB_DB=living_qa
 | `app/llm.py` | 모델 클라이언트, 범용 텍스트·구조화 응답·embedding 호출, 외부 API 오류 처리 |
 | `app/indexing.py` | 문서 분할, embedding 색인 생성, 활성 버전 전환과 실패 복구 |
 | `app/validators.py` | 게시글 작성·조건 검색·태그 추천에 공통으로 쓰는 태그 검증과 중복 제거 |
+| `app/agent/runner.py` | 요청 분류와 입력 준비, LangGraph 실행 및 MCP 세션 관리 |
+| `app/agent/response.py` | 댓글 요약·추천 결과 구성, 종료 사유와 오류를 API 응답으로 변환 |
+| `app/agent/run_log.py` | MongoDB 실행 이력 저장 및 저장 실패 경고 |
 | `app/board_tools.py` | 조건 검색, 유사 게시글 기반 태그 추천 |
 | `app/mcp/tools.py` | 서버 목록과 실행에 공통으로 쓰는 도구 등록표(`TOOLS`), 입력 정규화 함수·실행 함수 연결, AI 제공 함수 전달과 읽기 전용 여부 설정 |
 | `app/mcp/schemas.py` | 도구 설명과 입출력 JSON 스키마 |
@@ -294,6 +297,8 @@ LangGraph는 요청마다 `app/agent/state.py`의 `AgentState`를 새로 구성�
 요청당 도구 5회, 상세 조회 2회, 생성 모델 최대 4회, 실행 시간 60초로 제한합니다. 자동 재시도는 없습니다. 제한에 도달하면 추가 호출을 막고 실패 사유를 전달합니다. 이미 전달된 외부 요청은 시간 초과 이후에도 처리될 수 있습니다. 실행 상태는 메모리에만 유지합니다.
 
 응답은 `run_id`, `request_type`, `answer`, `references`, `suggestion`, `used_tools`, `errors`, `termination_reason`, `insufficient_evidence`를 포함합니다. 입력 부족은 `needs_input`으로 구분합니다. 추천 제목과 태그는 직접 선택해야 적용되며 저장은 사용자가 실행합니다.
+
+실행 이력 저장 중 MongoDB 오류가 발생하면 해당 기록이 누락될 수 있습니다. 서버에 실행 ID와 오류 유형을 경고로 남기고 원래 답변 또는 실패 사유를 그대로 반환합니다.
 
 MongoDB `ai_runs`에는 실행 ID, 요청 유형, 단계별 도구·인자·결과 요약·성공 여부·실패 이유·소요 시간, 종료 사유와 생성 시각을 기록합니다. 인자에 검색어와 초안이 포함될 수 있습니다. 토큰·비용 사용량은 기록하지 않습니다.
 

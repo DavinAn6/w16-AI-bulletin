@@ -1,16 +1,13 @@
 """요청별 메모리 상태와 단일 MCP 세션을 사용하는 LangGraph 실행기."""
 import asyncio
-from datetime import datetime, timezone
-from uuid import uuid4
 
 from langgraph.graph import StateGraph, START, END
 from langgraph.runtime import Runtime
 
-from app.agent import policy
+from app.agent import policy, response, run_log
 from app.agent.guards import StopRun, available_actions
 from app.agent.state import AgentState, ToolStep, initial_state
 from app.agent.tools import Toolbox, blocking
-from app.llm import AIError
 from app.mcp import client
 
 TIMEOUT = 60
@@ -25,8 +22,7 @@ async def required(state: AgentState, runtime: Runtime[Toolbox]):
         return {'steps': state['steps'], 'seen': state['seen'], 'final': answer}
     if kind == 'comment_summary':
         data = await tools.call(state, 'summarize_thread', post_id=request['post_id'])
-        note = '\n긴 글의 앞부분만 요약했어요.' if data['truncated'] else ''
-        return {'steps': state['steps'], 'seen': state['seen'], 'final': {'answer': data['summary'] + note}}
+        return {'steps': state['steps'], 'seen': state['seen'], 'final': response.summary(data)}
     title, body = request['title'], request['body']
     tag_args = dict(title=title, body=body, existing_tags=request['tags'])
     if kind == 'duplicate_check':
@@ -53,21 +49,9 @@ async def decide(state: AgentState, runtime: Runtime[Toolbox]):
     if action not in actions:
         raise StopRun('limit', '허용된 작업 범위 또는 실행 한도를 벗어나 중단했어요.')
     update = dict(remaining=state['remaining'] - 1, decision=decision)
-    if action != 'finish':
-        return update
-    refs = {p['id']: p['title'] for p in state['details']}
-    refs.update(state['candidates'])
-    suggestion = {'title': decision['title'].strip()[:200], 'tags': state['tags']}
-    if state['kind'] == 'duplicate_check':
-        suggestion.update(duplicate=decision['duplicate'] if state['details'] else 'unknown',
-                          action=decision['recommendation'] if state['details'] else 'create_post')
-    answer = decision['answer'].strip()
-    if not answer or not suggestion['title']:
-        raise StopRun('invalid_output', '점검 결과를 완성하지 못했어요.')
-    if state['kind'] == 'duplicate_check' and not state['details']:
-        answer = '비교할 유사 게시글을 찾지 못해 중복 여부를 판단하기 어려워요.'
-    return dict(update, final=dict(answer=answer, suggestion=suggestion,
-                                 references=[dict(post_id=k, title=v) for k, v in list(refs.items())[:3]]))
+    if action == 'finish':
+        update['final'] = response.suggestion_result(state, decision)
+    return update
 
 
 async def extra(state: AgentState, runtime: Runtime[Toolbox]):
@@ -99,17 +83,16 @@ def build_graph():
 GRAPH = build_graph()
 
 
-async def execute(request, tools, result, steps):
-    remaining = MAX_LLM
+async def classify(request, ai):
     if request['review']:
-        kind, draft = 'duplicate_check', ''
-    else:
-        intent = await blocking(policy.classify, tools.ai, request)
-        remaining -= 1
-        kind, draft = intent['request_type'], intent['draft'].strip()
-        if kind not in policy.TYPES:
-            raise StopRun('invalid_input', '요청 유형을 확인해 주세요.')
-    result['request_type'] = kind
+        return 'duplicate_check', '', MAX_LLM
+    intent = await blocking(policy.classify, ai, request)
+    if intent['request_type'] not in policy.TYPES:
+        raise StopRun('invalid_input', '요청 유형을 확인해 주세요.')
+    return intent['request_type'], intent['draft'].strip(), MAX_LLM - 1
+
+
+def prepare_request(request, kind, draft):
     if kind == 'comment_summary' and not request['post_id']:
         raise StopRun('needs_input', '요약할 게시글의 ID를 입력해 주세요.')
     if kind in ('writing_help', 'duplicate_check'):
@@ -118,8 +101,10 @@ async def execute(request, tools, result, steps):
         if not request.get('body'):
             raise StopRun('needs_input', '점검할 질문 초안이나 주제를 입력해 주세요.')
         request.setdefault('title', request['body'][:80].strip())
-    state = initial_state(request, kind, remaining, steps)
-    if kind == 'board_question':
+
+
+async def execute(state: AgentState, tools: Toolbox):
+    if state['kind'] == 'board_question':
         return await GRAPH.ainvoke(state, context=tools)
     async with client.connect() as session:
         tools.session = session
@@ -130,28 +115,16 @@ async def run(db, ai, data):
     request = policy.parse(data)
     tools = Toolbox(db, ai)
     steps: list[ToolStep] = []
-    result = dict(run_id=uuid4().hex, request_type=None, references=[], errors=[],
-                  suggestion=None, insufficient_evidence=False)
-    reason = 'completed'
+    kind = None
     try:
         async with asyncio.timeout(TIMEOUT):
-            state = await execute(request, tools, result, steps)
-            result.update(state['final'])
+            kind, draft, remaining = await classify(request, ai)
+            prepare_request(request, kind, draft)
+            state = await execute(initial_state(request, kind, remaining, steps), tools)
+            outcome = state['final']
     except Exception as error:
-        # MCP 세션 종료 시 AnyIO가 실행 예외를 그룹으로 감쌀 수 있다.
-        while isinstance(error, ExceptionGroup):
-            error = error.exceptions[0]
-        if isinstance(error, StopRun):
-            reason, message = error.reason, str(error)
-        elif isinstance(error, TimeoutError):
-            reason, message = 'timeout', '60초 안에 작업을 마치지 못했어요.'
-        elif isinstance(error, AIError):
-            reason, message = 'ai_error', str(error)
-        else:
-            reason, message = 'execution_error', 'Agent 실행에 실패했어요. 서버 연결을 확인해 주세요.'
-        result.update(answer=message, errors=[] if reason == 'needs_input' else [message])
-    result.update(termination_reason=reason, used_tools=[step['tool'] for step in steps])
-    db.ai_runs.insert_one(dict(run_id=result['run_id'], request_type=result['request_type'],
-                               steps=steps, termination_reason=reason, errors=result['errors'],
-                               created_at=datetime.now(timezone.utc)))
+        outcome = response.failure(error, TIMEOUT)
+
+    result = response.build(kind, steps, outcome)
+    run_log.save(db, result, steps)
     return result

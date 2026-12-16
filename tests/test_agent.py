@@ -5,6 +5,7 @@ from types import SimpleNamespace
 
 import mongomock
 import pytest
+from pymongo.errors import ConnectionFailure
 
 from app import create_app, rag, retrieval
 from app.agent import runner
@@ -113,6 +114,27 @@ def test_draft_from_message(setup, kind):
     ai.draft = '수건 빨래'
     result = invoke(web, message='수건 빨래 제목을 추천해 줘')
     assert result['request_type'] == kind and 'suggest_tags' in result['used_tools']
+
+
+@pytest.mark.parametrize('missing', [False, True])
+def test_log_failure_preserves_original_outcome(setup, monkeypatch, caplog, missing):
+    web, ai, db = setup
+    ai.kind = 'comment_summary'
+
+    def fail_write(record):
+        raise ConnectionFailure('private connection details')
+
+    monkeypatch.setattr(db.ai_runs, 'insert_one', fail_write)
+    result = invoke(web, message='댓글 요약', post_id='0' * 24 if missing else ID)
+    assert result['used_tools'] == ['summarize_thread']
+    if missing:
+        assert result['termination_reason'] == 'tool_error'
+        assert '찾을 수 없' in result['answer']
+    else:
+        assert result['termination_reason'] == 'completed'
+        assert result['answer'] == '댓글 요약 결과'
+    assert result['run_id'] in caplog.text
+    assert 'private connection details' not in caplog.text + str(result)
 
 
 def test_summary(setup):
