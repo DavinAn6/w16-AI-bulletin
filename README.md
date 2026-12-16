@@ -234,12 +234,14 @@ AI 응답은 JSON schema로 `answer`, `insufficient_evidence`, `citations`를 �
 | --- | --- | --- |
 | `search_posts` | 선택: `keyword`, `tags`, `date_from`, `date_to`, `limit`(기본 10, 1~50) | `posts` 배열 |
 | `get_post` | `post_id` | 본문·댓글을 포함한 게시글 |
-| `suggest_tags` | `title`, `body`, 선택: `existing_tags` | `tags` 배열, 최대 5개 |
+| `suggest_tags` | `title`, `body`, 선택: `existing_tags`, `candidates` | `tags` 배열, 최대 5개 |
 | `summarize_thread` | `post_id` | `summary`, `truncated`, `cached` |
 
 조건 검색은 제목·본문의 대소문자를 구분하지 않는 문자열 검색이며, 지정한 태그를 모두 가진 글을 최신순으로 반환합니다. 날짜는 생성일 기준 ISO 8601이고 양 끝을 포함합니다. 시간대 생략 시 UTC이며 날짜만 지정하면 해당 날짜 00:00 UTC입니다. 하루 전체를 조회하려면 종료 시각을 함께 지정합니다.
 
 태그 추천은 제목과 본문을 합친 앞 1000자를 기존 RAG 벡터 검색에 전달합니다. 점수 0.65 이상인 글의 태그에 유사도 점수를 합산하며 같은 글의 여러 chunk는 한 번만 반영합니다. 기존 입력 태그를 제외하고 점수순 최대 5개를 반환합니다. 관련 글이 없으면 빈 배열이며, 태그 생성 LLM 호출은 없습니다. 검색 embedding 비용은 발생할 수 있습니다. 작성 화면에서 원하는 태그를 개별 선택할 수 있습니다.
+
+중복 점검에서는 Agent가 첫 검색의 게시글 ID와 유사도만 `candidates`로 전달해 태그 추천 시 같은 초안을 다시 검색하지 않습니다. 각 후보는 `post_id`와 0~1의 `score`로 구성하며 최대 5개입니다. 빈 배열이면 추천도 빈 배열입니다. 후보를 생략하는 단독 호출과 글쓰기 보조에서는 직접 검색합니다.
 
 벡터 검색 후 후보 글의 ID와 태그만 MongoDB의 `$in` 조건으로 한 번에 조회합니다. 점수 기준을 충족하는 글이 없으면 추가 조회를 생략합니다.
 

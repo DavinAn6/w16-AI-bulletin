@@ -1,3 +1,5 @@
+import math
+
 from jsonschema import Draft202012Validator
 
 from app import posts
@@ -20,6 +22,13 @@ def tag_args(**args):
     args['title'] = posts.text_field(args, 'title', 200)
     args['body'] = posts.text_field(args, 'body', 20000)
     args['existing_tags'] = clean_tags(args.get('existing_tags', []))
+    if 'candidates' in args:
+        if any(not math.isfinite(c['score']) for c in args['candidates']):
+            raise ValidationError('유사도 점수가 올바르지 않습니다.')
+        args['candidates'] = [
+            {'post_id': str(posts.object_id(c['post_id'])), 'score': c['score']}
+            for c in args['candidates']
+        ]
     return args
 
 

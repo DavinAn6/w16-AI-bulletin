@@ -1,4 +1,5 @@
 """MCP 도구 설명과 입출력 JSON 스키마."""
+from app.retrieval import TOP_K
 
 STRING = {'type': 'string', 'minLength': 1}
 ID = dict(STRING, pattern='^[a-fA-F0-9]{24}$')
@@ -15,7 +16,14 @@ INPUTS = {
                             'limit': {'type': 'integer', 'minimum': 1, 'maximum': 50, 'default': 10}}),
     'get_post': schema({'post_id': ID}, ['post_id']),
     'suggest_tags': schema({'title': dict(STRING, maxLength=200), 'body': dict(STRING, maxLength=20000),
-                            'existing_tags': TAGS}, ['title', 'body']),
+                            'existing_tags': TAGS,
+                            'candidates': {
+                                'type': 'array', 'maxItems': TOP_K,
+                                'description': '같은 초안의 검색 후보. 생략하면 검색하고 빈 배열이면 추천하지 않는다.',
+                                'items': schema({'post_id': ID,
+                                                 'score': {'type': 'number', 'minimum': 0, 'maximum': 1}},
+                                                ['post_id', 'score']),
+                            }}, ['title', 'body']),
     'summarize_thread': schema({'post_id': ID}, ['post_id']),
 }
 DESCRIPTIONS = {

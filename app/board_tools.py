@@ -43,12 +43,13 @@ def search_posts(db, *, keyword=None, tags=None, date_from=None, date_to=None, l
         [('created_at', -1), ('_id', -1)]).limit(limit)]}
 
 
-def suggest_tags(db, title, body, ai_provider, existing_tags=None):
-    # 검색 입력은 RAG의 1000자 제한에 맞춘다. 태그 생성을 위한 LLM 호출은 없다.
-    question = (title + '\n' + body)[:1000]
-    chunks = retrieval.search_chunks(db, question, ai_provider())
+def suggest_tags(db, title, body, ai_provider, existing_tags=None, candidates=None):
+    # 빈 목록은 이미 검색했지만 관련 글이 없는 경우다.
+    if candidates is None:
+        question = (title + '\n' + body)[:1000]
+        candidates = retrieval.search_chunks(db, question, ai_provider())
     scores = {}
-    for chunk in chunks:
+    for chunk in candidates:
         if chunk['score'] >= retrieval.MIN_SCORE:
             identifier = chunk['post_id']
             scores[identifier] = max(scores.get(identifier, 0), chunk['score'])

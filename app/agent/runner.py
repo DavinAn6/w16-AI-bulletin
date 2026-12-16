@@ -25,11 +25,13 @@ async def required(state):
         note = '\n긴 글의 앞부분만 요약했어요.' if data['truncated'] else ''
         return dict(state, final={'answer': data['summary'] + note})
     title, body = request['title'], request['body']
+    tag_args = dict(title=title, body=body, existing_tags=request['tags'])
     if kind == 'duplicate_check':
-        await tools.call('rag_search', question=(title + '\n' + body)[:1000])
+        chunks = await tools.call('rag_search', question=(title + '\n' + body)[:1000])
+        tag_args['candidates'] = [{'post_id': c['post_id'], 'score': c['score']} for c in chunks]
         if tools.candidates:
             await tools.call('get_post', post_id=next(iter(tools.candidates)))
-    await tools.call('suggest_tags', title=title, body=body, existing_tags=request['tags'])
+    await tools.call('suggest_tags', **tag_args)
     return state
 
 

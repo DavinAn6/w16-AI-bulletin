@@ -49,6 +49,18 @@ def test_search_filters_and_literal_keyword(setup):
     assert service.call('search_posts', {'date_from': post['created_at'], 'date_to': post['created_at']})['data']['posts']
 
 
+def test_supplied_candidates_use_database_tags_without_ai(setup):
+    db, post, service = setup
+    service.ai_provider = lambda: pytest.fail('후보 재사용 시 AI 호출 금지')
+    args = dict(title='수건', body='건조', existing_tags=['수건'])
+    candidate = dict(post_id=post['id'], score=.9)
+    result = service.call('suggest_tags', dict(args, candidates=[candidate]))
+    assert result['data']['tags'] == ['세탁']
+    for invalid in [dict(candidate, score=1.1), dict(candidate, score=float('nan')),
+                    dict(candidate, post_id='invalid'), dict(candidate, tags=['임의 태그'])]:
+        assert service.call('suggest_tags', dict(args, candidates=[invalid]))['error']['code'] == 'invalid_input'
+
+
 def test_tags_deduplicate_posts_threshold_and_existing(setup, monkeypatch):
     db, post, service = setup
     other = posts.create_post(db, {'title': '다른 글', 'body': '내용', 'author': 'a', 'tags': ['건조']})

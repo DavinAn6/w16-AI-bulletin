@@ -67,6 +67,20 @@ def invoke(web, **data):
     return response.json
 
 
+@pytest.mark.parametrize('has_matches', [True, False])
+def test_review_searches_draft_once(setup, monkeypatch, has_matches):
+    from unittest.mock import Mock
+
+    web, ai, db = setup
+    chunks = [dict(post_id=ID, title='요리', score=.9)] if has_matches else []
+    search = Mock(return_value=chunks)
+    monkeypatch.setattr(retrieval, 'search_chunks', search)
+    result = invoke(web, **DRAFT)
+    search.assert_called_once()
+    assert bool(result['suggestion']['tags']) == has_matches
+    assert result['used_tools'][-1] == 'suggest_tags'
+
+
 def test_review_and_log(setup):
     web, ai, db = setup
     ai.actions = [('get_post', SECOND)]
