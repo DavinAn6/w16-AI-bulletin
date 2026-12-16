@@ -173,3 +173,24 @@ def test_agent_post_summary_returns_envelope(client, monkeypatch):
     run = agent.runlog.recent()[0]
     assert run["workflow"] == "post_summary"
     assert run["status"] == "partial"
+
+
+def test_agent_llm_failed_returns_llm_failed(client, monkeypatch):
+    import llm
+
+    def boom(*args, **kwargs):
+        raise llm.LLMError("provider down")
+
+    monkeypatch.setattr(llm, "chat_tools", boom)
+
+    res = client.post(
+        "/api/agent/run",
+        json={"intent": "auto", "question": "q"},
+    )
+
+    assert res.status_code == 502
+    data = res.get_json()
+    assert data["status"] == "error"
+    assert data["error"]["code"] == "LLM_FAILED"
+    run = agent.runlog.recent()[0]
+    assert run["status"] == "error"

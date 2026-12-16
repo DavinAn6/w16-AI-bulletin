@@ -895,3 +895,29 @@ def test_search_posts_includes_comment_count(db, monkeypatch):
     assert query["result"]["results"][0]["comment_count"] == 2
     assert browse["result"]["results"][0]["comment_count"] == 2
     assert duplicate["result"]["candidates"][0]["comment_count"] == 2
+
+
+def test_registry_maps_llm_chat_error_to_llm_failed(monkeypatch):
+    def boom(messages, **kwargs):
+        raise llm.LLMError("provider down")
+
+    monkeypatch.setattr(llm, "chat", boom)
+
+    result = registry.run("suggest_title", {"body": "본문"})
+
+    assert result["ok"] is False
+    assert result["error"]["code"] == "LLM_FAILED"
+    assert result["error"]["message"] == "LLM 호출에 실패했습니다."
+    assert registry.call_log()[-1]["error"] == "LLM_FAILED"
+
+
+def test_registry_maps_llm_embed_error_to_llm_failed(monkeypatch):
+    def boom(texts, **kwargs):
+        raise llm.LLMError("embedding down")
+
+    monkeypatch.setattr(llm, "embed", boom)
+
+    result = registry.run("search_posts", {"query": "RAG"})
+
+    assert result["ok"] is False
+    assert result["error"]["code"] == "LLM_FAILED"

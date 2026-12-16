@@ -29,6 +29,7 @@
 - [x] 최종 답변에 사용한 tool 목록 표시
 - [x] 제목 없는 글 요약: `search_posts` 후보 → `needs_choice` → 사용자 선택 → `summarize_thread`
 - [x] 후보에 `comment_count` 포함
+- [x] LLM_FAILED 분리 (provider 오류 → tool/Agent 502, 일반 tool 예외는 TOOL_FAILED 500)
 - [x] 통합 시나리오: 글 작성 → "AI로 점검" → 중복/제목/태그 제안
 - [x] 일반 Agent tool 결과 → sources/related/max_score + 근거 없음 거부
 - [x] AI 도우미 "글 요약" 후보 선택 UI
@@ -77,7 +78,6 @@
 | Ollama integration pytest | 실제 모델 회귀를 CI에서 | 느리고 flaky, 현재 eval 스크립트로 대체 | [ADR-0028](adr/0028-test-strategy-schema-contract.md) |
 | Agent 요청 유형 규칙 분류 | LLM만으로 불안정 | 현재 설계 메모의 열린 결정 | [ADR-0029](adr/0029-day5-design-first.md) |
 | 배포용 debug off | 외부 노출 | 현재 localhost `debug=True` | [ADR-0026](adr/0026-http-localhost-only.md) |
-| LLM_FAILED 분리 | Day 5 재시도에서 upstream/내부 오류 구분 필요 | 현재 `TOOL_FAILED` 500에 포함 | — |
 | 댓글 페이지네이션 | 댓글 수백 개 | 현재 전부 로드 | — |
 | 스트리밍 응답 | 체감 지연 | 현재 완성 후 반환 | — |
 | 세션/대화 기록 | 멀티턴 UI | 현재 단발 질문 | — |

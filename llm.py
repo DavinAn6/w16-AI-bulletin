@@ -3,7 +3,7 @@
 import hashlib
 import math
 
-from openai import OpenAI
+from openai import OpenAI, OpenAIError
 
 import config
 
@@ -16,6 +16,17 @@ def _get_client():
     if _client is None:
         _client = OpenAI(api_key=config.LLM_API_KEY, base_url=config.LLM_BASE_URL)
     return _client
+
+
+class LLMError(Exception):
+    """LLM 제공자/업스트림 오류. 원문 예외는 호출자에게 노출하지 않는다."""
+
+
+def _call(fn, *args, **kwargs):
+    try:
+        return fn(*args, **kwargs)
+    except OpenAIError as exc:
+        raise LLMError("LLM request failed") from exc
 
 
 def _l2(vec):
@@ -36,7 +47,8 @@ def embed(texts, *, model=None):
     if config.MOCK_LLM:
         return [_mock_vector(t) for t in texts]
 
-    resp = _get_client().embeddings.create(
+    resp = _call(
+        _get_client().embeddings.create,
         model=model or config.EMBED_MODEL,
         input=texts,
     )
@@ -51,7 +63,8 @@ def chat(messages, *, model=None, **kwargs):
         kwargs["reasoning_effort"] = "none"
 
     model = config.LLM_MODEL if model in (None, "default") else model
-    resp = _get_client().chat.completions.create(
+    resp = _call(
+        _get_client().chat.completions.create,
         model=model,
         messages=messages,
         **kwargs,
@@ -99,5 +112,5 @@ def chat_tools(messages, tools, *, model=None, allow_tools=True, **kwargs):
         kwargs["tools"] = tools
         kwargs["tool_choice"] = "auto"
 
-    resp = _get_client().chat.completions.create(**kwargs)
+    resp = _call(_get_client().chat.completions.create, **kwargs)
     return _assistant_message(resp.choices[0].message)

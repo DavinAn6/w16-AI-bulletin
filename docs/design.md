@@ -93,7 +93,7 @@ scripts/backfill_ai_tags.py  AI 태그 재생성
 seed/generate.py       LLM으로 seed 생성
 seed/load.py           날짜 shift + 적재
 static/                목록·상세·작성·도우미 (common.js 공용)
-tests/                 365개
+tests/                 372개
 docs/                  설계 · 함수 흐름 · 아키텍처 · ADR · 검증 · 백로그
 ```
 
@@ -150,7 +150,7 @@ post_ai_tags(post_id, tag, model, created_at)
 - 화면은 `sources`를 **답변 근거**, `sources`를 뺀 `related`를 **참고 게시글**로 나눠 보여준다
 - `cases`: direct가 아닌 관련 사례
 
-오류: 400(입력), 404(없는 글·tool), 500(tool 실행), 502(LLM 응답 형식·agent 실패), 501(미구현 workflow/route).
+오류: 400(입력), 404(없는 글·tool), 500(tool 실행), 502(LLM 연결·LLM 응답 형식·agent 실패), 501(미구현 workflow/route).
 
 ## 6. seed
 
@@ -193,7 +193,7 @@ post_ai_tags(post_id, tag, model, created_at)
 - 정의: `name`, `description`, `inputSchema` (JSON Schema 부분집합)
 - 검증: 필수·타입·문자열 길이·정수 범위·알 수 없는 인자. 미지 인자 오류에는 `allowed` 키 목록 ([ADR-0018](adr/0018-custom-tool-validation.md), [ADR-0027](adr/0027-strict-validation-allowed.md))
 - 응답: `{ok:true, tool, result}` 또는 `{ok:false, tool, error:{code,message,details}}`
-- 에러 코드: `UNKNOWN_TOOL`, `INVALID_ARGUMENTS`, `POST_NOT_FOUND`, `LLM_BAD_OUTPUT`, `TOOL_FAILED`
+- 에러 코드: `UNKNOWN_TOOL`, `INVALID_ARGUMENTS`, `POST_NOT_FOUND`, `LLM_BAD_OUTPUT`, `LLM_FAILED`, `TOOL_FAILED` ([ADR-0040](adr/0040-llm-failed.md))
 - 로그: deque(100) + stdout + redacted JSONL(`logs/tool_calls.jsonl`), `GET /api/tools/logs?trace_id=...`
 - 로그 redaction: `post_id`·`scope`·`days`·`limit`·`tag`만 값, `title`·`body`·`query`는 길이·해시. 결과는 키·개수만
 - MCP 경계: `tools/mcp.py`가 JSON-RPC `initialize`/`tools/list`/`tools/call`을 처리하고, core 응답을 `content`+`structuredContent`+`isError`로 변환 ([ADR-0019](adr/0019-mcp-adapter.md))

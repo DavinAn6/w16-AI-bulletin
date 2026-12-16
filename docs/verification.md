@@ -615,6 +615,18 @@
 - 테스트 1개 추가 + 기존 후보/근거/프론트 테스트 보강, JS 문법 검사 통과
 - 전체 **365개 통과**, 문서 **187개 OK**
 
+### LLM_FAILED 분리 (2026-12-16)
+
+- `llm.LLMError` + `llm._call`: `embed`/`chat`/`chat_tools`의 `openai.OpenAIError`를 `LLMError`로 감싸 provider 원문 예외를 노출하지 않음
+- `registry.run`: `LLMError` → `{ok:false, error:{code:"LLM_FAILED", message:"LLM 호출에 실패했습니다."}}`, call log `error=LLM_FAILED`
+  - 그 외 예상 못한 예외는 기존 `TOOL_FAILED`(500) 유지
+  - `suggest_tags`의 LLM 실패 fallback은 기존대로 성공 처리
+- HTTP:
+  - `POST /api/tools/<name>`: `LLM_FAILED` → 502
+  - `POST /api/agent/run`: AgentLoop 오류 run 기록 후 `LLMError` → `{status:"error", error:{code:"LLM_FAILED"}}` 502
+- 테스트 7개 추가 (LLM wrapper 3, registry 2, tool API 1, agent API 1)
+- 전체 **372개 통과**, 문서 **188개 OK**
+
 ### AI 태그 파생 데이터 (2026-12-12)
 
 - `posts.tags`는 작성자 표시용으로 그대로 유지

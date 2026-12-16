@@ -157,3 +157,23 @@ def test_tool_api_compose_draft_does_not_save(client, monkeypatch):
         "tags": ["rag"],
     }
     assert client.get("/api/posts").get_json()["total"] == before
+
+
+def test_tool_api_llm_failed_is_502(client, monkeypatch):
+    import llm
+
+    def boom(messages, **kwargs):
+        raise llm.LLMError("provider down")
+
+    monkeypatch.setattr(llm, "chat", boom)
+
+    res = client.post(
+        "/api/tools/suggest_title",
+        json={"arguments": {"body": "본문"}},
+    )
+
+    assert res.status_code == 502
+    data = res.get_json()
+    assert data["ok"] is False
+    assert data["error"]["code"] == "LLM_FAILED"
+    assert data["error"]["message"] == "LLM 호출에 실패했습니다."

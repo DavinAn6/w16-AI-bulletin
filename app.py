@@ -4,6 +4,7 @@ from flask import Flask, jsonify, request, send_from_directory
 
 import autotag
 import config
+import llm
 import repo
 from agent import loop as agent_loop
 from agent import router as agent_router
@@ -173,6 +174,7 @@ def api_run_tool(name):
         "UNKNOWN_TOOL": 404,
         "POST_NOT_FOUND": 404,
         "LLM_BAD_OUTPUT": 502,
+        "LLM_FAILED": 502,
         "TOOL_FAILED": 500,
     }.get(result["error"]["code"], 500)
     return jsonify(result), status
@@ -247,6 +249,19 @@ def api_agent_run():
                 }
             ),
             501,
+        )
+    except llm.LLMError:
+        return (
+            jsonify(
+                {
+                    "status": "error",
+                    "error": {
+                        "code": "LLM_FAILED",
+                        "message": "LLM 호출에 실패했습니다.",
+                    },
+                }
+            ),
+            502,
         )
     except Exception:
         app.logger.exception("agent run failed")

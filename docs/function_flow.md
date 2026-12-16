@@ -320,8 +320,10 @@ app.api_run_tool(name)
    │  ├─ suggest_title → llm.chat() + _parse_titles()
    │  ├─ suggest_tags → llm.chat() + normalize_tags() / fallback
    │  ├─ weekly_report → repo.weekly_stats()
-   │  └─ summarize_thread → summary.summarize(scope)
+   │  ├─ summarize_thread → summary.summarize(scope)
+   │  └─ compose_draft → search_posts → get_post → llm.chat → suggest_tags
    ├─ ToolError → {ok:false, error:{code,message,details}}
+   ├─ LLMError → LLM_FAILED
    ├─ 예외 → TOOL_FAILED
    └─ _log_call()                    deque(100) + stdout
    ← 200 {ok:true,result} | 400/404/502 {ok:false,error}
@@ -475,6 +477,7 @@ python scripts/check_docs.py
 | 함수 | 입력 | 출력 | 비고 |
 |---|---|---|---|
 | `llm._get_client()` | — | OpenAI 클라이언트 | lazy, `base_url` 교체 지점 |
+| `llm._call(fn, *args, **kwargs)` | provider 호출 | 응답 / `LLMError` | `OpenAIError`를 `LLMError`로 정규화 |
 | `llm._l2(vec)` | 벡터 | 정규화 벡터 | — |
 | `llm._mock_vector(text)` | 텍스트 | 16차원 벡터 | 결정적, `MOCK_LLM=1` |
 | `llm.embed(texts, model)` | 텍스트 목록 | 벡터 목록 | mock 또는 원격, L2 |

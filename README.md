@@ -26,7 +26,7 @@
 | Embedding | `bge-m3` (1024차원) |
 | 검색 | Dense (코사인) |
 | Tool | in-process registry + MCP adapter (8개) |
-| Test | pytest (365개) |
+| Test | pytest (372개) |
 
 ## 실행
 
@@ -61,7 +61,7 @@ ollama pull bge-m3
 ## 테스트
 
 ```bash
-.venv/bin/pytest -q     # 365 passed
+.venv/bin/pytest -q     # 372 passed
 ```
 
 테스트마다 임시 SQLite 파일을 쓰고 끝나면 사라진다. 실제 `board.db`는 바뀌지 않는다.
@@ -133,7 +133,7 @@ ai-board-helper/
 │   ├── load.py            날짜 shift + DB 적재
 │   └── posts.json         seed 57개 (3,000자 이상 긴 글 5개 포함)
 ├── static/                목록·상세·작성·도우미 (common.js 공용)
-├── tests/                 365개
+├── tests/                 372개
 └── docs/                  설계 · 함수 흐름 · 아키텍처 · ADR · 검증 · 백로그
 ```
 
@@ -180,8 +180,8 @@ AI 도우미의 자유 질문은 **Agent `auto`** 를 사용합니다. `/api/rag
 |---|---|
 | 400 | 입력 검증 실패 (`INVALID_ARGUMENTS`) |
 | 404 | 없는 글 / 알 수 없는 tool (`POST_NOT_FOUND`, `UNKNOWN_TOOL`) |
-| 500 | 예상 못한 tool 실행 오류 (`TOOL_FAILED`, LLM 연결 오류 포함) |
-| 502 | LLM 응답 형식 오류 (`LLM_BAD_OUTPUT`), agent 실행 실패 (`AGENT_FAILED`) |
+| 500 | 예상 못한 tool 실행 오류 (`TOOL_FAILED`) |
+| 502 | LLM 연결 오류 (`LLM_FAILED`), LLM 응답 형식 오류 (`LLM_BAD_OUTPUT`), agent 실행 실패 (`AGENT_FAILED`) |
 | 501 | 아직 구현되지 않은 workflow/route |
 
 ## 데이터
@@ -235,7 +235,8 @@ seed 57개는 **LLM 생성 + 수동 보강 후 검수**했고(긴 다주제 글 
 
 - 검증: 필수·타입·길이·범위·알 수 없는 인자 (custom validator, [ADR-0018](docs/adr/0018-custom-tool-validation.md))
 - 미지 인자 오류에는 `allowed` 키 목록을 넣어 Agent가 다음 호출에서 고칠 수 있게 한다 ([ADR-0027](docs/adr/0027-strict-validation-allowed.md))
-- 에러: `UNKNOWN_TOOL`, `INVALID_ARGUMENTS`, `POST_NOT_FOUND`, `LLM_BAD_OUTPUT`, `TOOL_FAILED`
+- 에러: `UNKNOWN_TOOL`, `INVALID_ARGUMENTS`, `POST_NOT_FOUND`, `LLM_BAD_OUTPUT`, `LLM_FAILED`, `TOOL_FAILED`
+- LLM 제공자 오류는 `LLM_FAILED`(502), tool 로직의 예상 못한 예외는 `TOOL_FAILED`(500)로 구분한다 ([ADR-0040](docs/adr/0040-llm-failed.md)).
 - 로그: 최근 100건 + JSONL(redaction/rotation), `GET /api/tools/logs?trace_id=...`
 - `search_posts`는 두 모드다. `query`가 있으면 Dense 의미 검색, 없으면 `tag`·`days`·`keyword` 중 최소 하나로 최신순 조회 (`score=null`).
 - `get_post`는 full을 반환하고, Agent context 제한은 `agent/context.py`가 LLM messages에 넣기 전에 적용한다 ([ADR-0022](docs/adr/0022-agent-context-limit.md)).
@@ -491,7 +492,7 @@ source fail: 0 | refusal fail: 0 | must_not fail: 0
 | [설계](docs/design.md) | 현재 기준 요약 (범위·구조·API·계획) |
 | [함수 흐름](docs/function_flow.md) | 요청·배치별 호출 순서와 함수 카탈로그 |
 | [아키텍처](docs/architecture.md) | Mermaid 다이어그램 |
-| [ADR](docs/adr/) | 결정의 정본 39개 (대체 포함, 대안·트레이드오프) |
+| [ADR](docs/adr/) | 결정의 정본 40개 (대체 포함, 대안·트레이드오프) |
 | [용어집](GLOSSARY.md) | 같은 것을 같은 단어로 |
 | [검증 기록](docs/verification.md) | 날짜별 테스트·수치 |
 | [Day 5 설계 메모](docs/plans/day5-agent-design.md) | Agent 설계 결정과 남은 작업 |
@@ -499,7 +500,7 @@ source fail: 0 | refusal fail: 0 | must_not fail: 0
 
 ## 검증 요약
 
-- 테스트 **365개** 통과
+- 테스트 **372개** 통과
 - Tool 8개: 스키마 검증·구조화 에러·호출 로그·schema contract 테스트
 - Agent: native function calling selector, intent 기반 `RequestRouter`, `writing_check`·`post_summary` workflow, 공통 envelope
 - Agent 안전장치: run-level `CallLedger`(성공 반복 skip, 오류 1회 재시도), tool별 8000자 + global 24000자 context 예산
@@ -512,6 +513,7 @@ source fail: 0 | refusal fail: 0 | must_not fail: 0
 - write AI 초안: `compose_draft`가 `search_posts`→`get_post`→LLM→`suggest_tags`로 `{title, body, tags}`만 반환, 저장 없음
 - AI 도우미 답변: `tools_used`/`tools_failed`를 답변 아래 meta line으로 표시
 - 후보 `comment_count`: `search_posts` query/browse·`detect_duplicate`·`post_summary` 후보·Evidence sources·AI 도우미/글쓰기 후보 UI에 댓글 수 표시
+- LLM 오류 분리: provider 오류를 `llm.LLMError`로 감싸 tool/Agent에서 `LLM_FAILED` 502로 반환, 일반 tool 예외는 `TOOL_FAILED` 500 유지
 - AI 태그 6개: 생성·저장·표시 분리·AI 태그 필터·실패 허용
 - `search_posts`: `tag` 필터 (`#OS` → `os`), `days=7` 기간 필터, `include_ai_tags`
 - `weekly_report`: 최근 7일 글·댓글 수 + 상위 태그
@@ -521,7 +523,7 @@ source fail: 0 | refusal fail: 0 | must_not fail: 0
 - 제목 명시 요약: `scope=post/comments/all`로 본문·댓글·전체 요약, `sources`는 해당 글
 - 요약 범위 밖 섹션 제거: 댓글 요약 요청에 `[글 요약]`이 섞여도 댓글만 반환
 - 모듈 경계 테스트: `flask`→`app.py`, `sqlite3`→`repo.py`, `openai`→`llm.py`
-- `scripts/check_docs.py`: 깨진 링크 0, 함수 카탈로그 187개 일치
+- `scripts/check_docs.py`: 깨진 링크 0, 함수 카탈로그 188개 일치
 - seed 57개 / 댓글 75개 / 청크 195개
 - 도메인 질문: "문맥 교환 비용" → `mode=answer`, 출처 2개
 - 관련 질문: "O(nlogn) 알고리즘 알려줘" → `mode=partial`, 출처 2개, related 3개

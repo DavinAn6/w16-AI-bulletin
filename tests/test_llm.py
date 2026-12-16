@@ -125,3 +125,56 @@ def test_chat_resolves_default_model(monkeypatch):
     llm.chat([{"role": "user", "content": "hi"}], model="default")
 
     assert captured["model"] == "test-chat-model"
+
+
+def test_chat_wraps_provider_errors(monkeypatch):
+    from openai import OpenAIError
+
+    class Completions:
+        def create(self, **kwargs):
+            raise OpenAIError("provider down")
+
+    class FakeClient:
+        class chat:
+            completions = Completions()
+
+    monkeypatch.setattr(config, "MOCK_LLM", False)
+    monkeypatch.setattr(llm, "_get_client", lambda: FakeClient())
+
+    with pytest.raises(llm.LLMError):
+        llm.chat([{"role": "user", "content": "hi"}])
+
+
+def test_embed_wraps_provider_errors(monkeypatch):
+    from openai import OpenAIError
+
+    class Embeddings:
+        def create(self, **kwargs):
+            raise OpenAIError("embedding down")
+
+    class FakeClient:
+        embeddings = Embeddings()
+
+    monkeypatch.setattr(config, "MOCK_LLM", False)
+    monkeypatch.setattr(llm, "_get_client", lambda: FakeClient())
+
+    with pytest.raises(llm.LLMError):
+        llm.embed(["text"])
+
+
+def test_chat_tools_wraps_provider_errors(monkeypatch):
+    from openai import OpenAIError
+
+    class Completions:
+        def create(self, **kwargs):
+            raise OpenAIError("tool model down")
+
+    class FakeClient:
+        class chat:
+            completions = Completions()
+
+    monkeypatch.setattr(config, "MOCK_LLM", False)
+    monkeypatch.setattr(llm, "_get_client", lambda: FakeClient())
+
+    with pytest.raises(llm.LLMError):
+        llm.chat_tools([{"role": "user", "content": "q"}], [])

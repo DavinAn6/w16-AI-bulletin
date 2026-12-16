@@ -12,6 +12,7 @@ import time
 from collections import deque
 from datetime import datetime, timezone
 
+from llm import LLMError
 from tools import audit
 from tools.definitions import TOOLS
 from tools.errors import ToolError
@@ -207,6 +208,17 @@ def run(name, arguments=None, *, trace_id=None, step=None):
     except ToolError as exc:
         error_code = exc.code
         response = {"ok": False, "tool": name, "error": exc.as_dict()}
+    except LLMError:
+        error_code = "LLM_FAILED"
+        logger.warning("llm request failed in tool: %s", name)
+        response = {
+            "ok": False,
+            "tool": name,
+            "error": {
+                "code": "LLM_FAILED",
+                "message": "LLM 호출에 실패했습니다.",
+            },
+        }
     except Exception:
         logger.exception("tool failed: %s", name)
         error_code = "TOOL_FAILED"
