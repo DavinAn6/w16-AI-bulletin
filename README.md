@@ -2,6 +2,10 @@
 
 자취 생활 게시글을 근거로 답하는 AI 게시판 학습 프로젝트입니다. 게시판·웹 화면·seed 데이터, AI 요약·embedding 색인, RAG 질의응답과 로컬 MCP 도구를 구현했습니다. LangGraph Agent가 작성 화면과 AI 생활 도우미에서 요청을 처리합니다.
 
+HTML·CSS·Vanilla JavaScript에서 Fetch로 Flask API를 호출합니다. MongoDB Atlas에 글과 댓글을 저장하고 Atlas Vector Search, OpenAI, LangChain, LangGraph 및 MCP Python SDK를 사용합니다.
+
+첫 실행에서는 아래 설치와 seed 적재를 마친 뒤 [AI 환경 설정](#환경-설정)과 [재색인](#전체실패-게시글-재색인)을 진행하세요. 검색 인덱스가 READY가 되면 작성 화면에서 AI 점검을 시연할 수 있습니다. [실제 Agent 평가와 시연 결과](#실제-agent-평가와-시연-결과)를 함께 확인하세요.
+
 ## 실행
 
 Python 3.11 이상을 사용합니다. Docker는 필요 없으며 MongoDB Atlas Free 클러스터에 연결합니다.
@@ -316,6 +320,43 @@ MongoDB `ai_runs`에는 실행 ID, 요청 유형, 단계별 도구·인자·결�
 
 ## 검증
 
+### 실제 Agent 평가와 시연 결과
+
+2026-12-16에 Flask 테스트 클라이언트로 `POST /api/agent/run`을 호출했습니다. 실제 Atlas의 seed 30개(모두 ready), 댓글 60개, OpenAI와 로컬 stdio MCP를 사용했습니다. 작성 모드를 지정하지 않고 자연어로 분류한 결과입니다. 아래 시간은 각 요청 한 번의 경과 시간입니다.
+
+| 실제 입력 | 결과 요약 | 실행 도구 | 시간 |
+| --- | --- | --- | --- |
+| 전자레인지 없이 프라이팬 하나로 만들 수 있는 간단한 요리 글을 찾아줘 | 첫 번째 seed 글을 인용하고 볶음밥과 계란부침 제안 | `rag_answer` | 8.94초 |
+| 제주도 여행에서 묵을 바다 전망 숙소와 현재 숙박 요금을 추천해 줘. | 근거가 부족하다고 안내하고 출처를 비워 둠 | `rag_answer` | 2.71초 |
+| 전자레인지 없이 프라이팬 하나로 만들 수 있는 간단한 저녁 메뉴가 궁금한데 새 글로 올려도 될까요? | 중복 가능성 높음, 기존 글에 댓글 권장, 제목과 태그 5개 제안 | `rag_search` → `get_post` → `suggest_tags` | 9.31초 |
+| 수건을 실내에서 말리면 냄새가 나는데 이 질문의 제목과 태그를 추천해줘 | ‘수건을 실내에서 말리면 냄새가 나는 이유와 해결 방법’과 세탁·수건·실내건조 등 제안 | `suggest_tags` | 10.64초 |
+| 이 게시글의 댓글 흐름을 정리해줘 (ID `5eed00000000000000000001`) | 볶음밥 조리 순서와 밥이 없을 때의 부침 제안을 구분 | `summarize_thread` | 5.94초 |
+
+[첫 평가](docs/agent-evaluation-initial.json)는 4/5였습니다. 세 번째 질문을 일반 질문으로 분류했고, 네 번째 답변에는 요청하지 않은 중복 판단이 섞였습니다. 게시 여부를 묻는 의도를 우선하도록 분류 지침을 바꾸고 글쓰기 보조 응답에서 중복 판단 필드를 제외했습니다. [같은 질문 재평가](docs/agent-evaluation.json)는 5/5였습니다. 네 요청 유형과 결과 필드, 기대 출처·근거 부족 처리, 실제 실행 도구와 MongoDB 로그 일치를 확인했습니다. 원문과 실행 ID는 각 JSON에 있습니다.
+
+**브라우저 시연**은 Edge 390×844에서 진행했습니다. 작성 화면에 세 번째 질문을 입력하고 AI로 점검을 눌렀습니다. 관련 글 3개와 댓글 작성 권고를 확인한 뒤 제안 제목과 ‘요리’ 태그를 선택하고 직접 등록했습니다. 저장 HTTP 201, 색인 ready, 상세 재조회 HTTP 200을 확인했습니다. Agent는 기존 Atlas 인덱스를 사용했고 새 글 저장과 상세 조회는 별도 Atlas 임시 DB에서 실행한 뒤 정리했습니다. [시연 결과](docs/agent-browser.json)
+
+아래 두 명령은 실제 API 비용이 발생하며 기본 테스트에 포함되지 않습니다. 첫 명령은 결과 파일을 갱신합니다. 기존 기록을 보존하려면 `--output docs/agent-new.json`을 지정하세요. 브라우저 시연에는 Edge, Playwright와 임시 DB 생성·삭제 권한이 필요합니다.
+
+```powershell
+.\.venv\Scripts\python.exe scripts/evaluate_agent.py
+.\.venv\Scripts\python.exe -m pip install playwright
+.\.venv\Scripts\python.exe tests/browser_agent_live.py
+```
+
+### 구현하며 배운 점과 한계
+
+- 관련 글을 찾아도 사용자가 원하는 작업을 잘못 고를 수 있습니다. 첫 평가에서 요리 글을 정확히 찾았지만 중복 판단이 빠졌습니다. 답변 내용과 함께 실제 도구 실행 순서도 확인해야 이 차이를 발견할 수 있었습니다.
+- 중복 확인과 태그 추천은 같은 초안을 검색합니다. 검색 후보의 ID와 점수를 MCP에 넘겨 중복 임베딩을 줄이고, 실제 태그는 DB에서 읽도록 했습니다.
+- 같은 5문항을 보고 지침을 수정했으므로 이번 결과로 새로운 질문의 정확도를 추정할 수 없습니다. 별도의 평가 질문과 반복 실행이 필요합니다. 출처 검증도 답변 전체의 정확성을 보장하지 않습니다.
+- MCP 프로세스 시작과 모델 호출을 포함한 체감 지연은 요청마다 달라집니다. 단계별 지연을 비교한 뒤 세션 재사용을 검토할 수 있습니다.
+
+### 로컬 회귀 검사 (2026-12-16)
+
+Windows에서 Python 3.13.7의 빈 가상환경에 `requirements.txt`만 설치하고 Flask 테스트 클라이언트로 홈, JavaScript 진입점, 게시글 목록 API의 HTTP 200 응답과 Atlas 게시글 30개를 확인했습니다. 기존 `.env`와 Atlas 데이터를 사용했습니다.
+
+`requirements-dev.txt`를 추가 설치한 뒤 기본 테스트 118개가 통과했고 선택적 외부 연동 3개는 제외했습니다. 실행·개발 의존성 설치 후 각각 `pip check`를 통과했습니다.
+
 ```powershell
 .\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
 .\.venv\Scripts\python.exe -m pytest -q
@@ -341,7 +382,7 @@ MongoDB `ai_runs`에는 실행 ID, 요청 유형, 단계별 도구·인자·결�
 
 - 기본 테스트 106개 통과, 외부 연동 3개 제외. Agent 테스트 11개에서 네 요청 유형, 필수 입력, 도구 오류, 반복·횟수 제한, 허용되지 않은 도구 차단, 시간 초과와 실행 로그를 확인했습니다.
 - Edge 390×844에서 프라이팬 저녁 메뉴 초안 점검 → 추천 제목·태그 선택 → 저장(HTTP 201) → 상세 화면 확인과 생활 도우미의 근거 부족 표시를 확인했습니다.
-- 로컬 시연은 실제 Flask·LangGraph·stdio MCP와 가짜 모델·검색 결과·메모리 DB를 사용했습니다. 실제 OpenAI·Atlas 기반 Agent의 분류 정확도, 추천 품질과 지연 시간은 미검증입니다.
+- 로컬 시연은 실제 Flask·LangGraph·stdio MCP와 가짜 모델·검색 결과·메모리 DB를 사용했습니다. 실제 모델 검증은 위의 별도 평가에 기록했습니다.
 - 개발 의존성과 Edge 설치 후 `python -m pip install playwright`, `python tests/browser_agent.py`로 로컬 시연을 재현할 수 있습니다.
 
 ### 게시판·웹 화면·seed 데이터 검증 결과 (2026-12-10)

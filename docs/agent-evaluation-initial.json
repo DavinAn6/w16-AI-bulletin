@@ -1,0 +1,159 @@
+{
+  "model": "gpt-6-luna",
+  "embedding_model": "text-embedding-3-small",
+  "dimensions": 1536,
+  "top_k": 5,
+  "min_score": 0.65,
+  "chunk_tokens": 500,
+  "overlap": 100,
+  "seeds": 30,
+  "ready": 30,
+  "comments": 60,
+  "cases": [
+    {
+      "number": 1,
+      "executed_at": "2026-12-16T14:01:47+09:00",
+      "expected": "board_question",
+      "input": {
+        "message": "전자레인지 없이 프라이팬 하나로 만들 수 있는 간단한 요리 글을 찾아줘"
+      },
+      "seconds": 13.04,
+      "status": 200,
+      "result": {
+        "answer": "전자레인지 없이 프라이팬 하나로 만들 수 있는 간단한 요리 글로는 「전자레인지 없이 프라이팬 하나로 저녁을 만들고 싶어요」가 있습니다. 양배추와 익힌 밥을 볶은 뒤 계란을 익혀 섞는 방법을 이웃이 제안했고, 밥이 없을 때는 양배추와 계란으로 부침을 만들 수 있다고도 합니다.",
+        "errors": [],
+        "insufficient_evidence": false,
+        "references": [
+          {
+            "post_id": "5eed00000000000000000001",
+            "title": "전자레인지 없이 프라이팬 하나로 저녁을 만들고 싶어요"
+          }
+        ],
+        "request_type": "board_question",
+        "run_id": "8f20ad7798644a248394d2102b799739",
+        "suggestion": null,
+        "termination_reason": "completed",
+        "used_tools": [
+          "rag_answer"
+        ]
+      },
+      "log_verified": true,
+      "passed": true
+    },
+    {
+      "number": 2,
+      "executed_at": "2026-12-16T14:02:00+09:00",
+      "expected": "board_question",
+      "input": {
+        "message": "제주도 여행에서 묵을 바다 전망 숙소와 현재 숙박 요금을 추천해 줘."
+      },
+      "seconds": 2.26,
+      "status": 200,
+      "result": {
+        "answer": "게시판에서 이 질문에 답할 충분한 근거를 찾지 못했습니다. 상황을 더 구체적으로 알려주시거나 새 질문을 남겨 주세요.",
+        "errors": [],
+        "insufficient_evidence": true,
+        "references": [],
+        "request_type": "board_question",
+        "run_id": "b10dbfe1c19346a1825180321d914479",
+        "suggestion": null,
+        "termination_reason": "completed",
+        "used_tools": [
+          "rag_answer"
+        ]
+      },
+      "log_verified": true,
+      "passed": true
+    },
+    {
+      "number": 3,
+      "executed_at": "2026-12-16T14:02:03+09:00",
+      "expected": "duplicate_check",
+      "input": {
+        "message": "전자레인지 없이 프라이팬 하나로 만들 수 있는 간단한 저녁 메뉴가 궁금한데 새 글로 올려도 될까요?"
+      },
+      "seconds": 5.18,
+      "status": 200,
+      "result": {
+        "answer": "네, 새 글로 올려도 괜찮아요. 실제로 「전자레인지 없이 프라이팬 하나로 저녁을 만들고 싶어요」라는 글이 있어요. 밥·계란·양배추로 설거지가 적은 저녁과 조리 순서를 묻고 있으니, 원하시는 재료나 조건을 함께 적으면 좋겠습니다.",
+        "errors": [],
+        "insufficient_evidence": false,
+        "references": [
+          {
+            "post_id": "5eed00000000000000000001",
+            "title": "전자레인지 없이 프라이팬 하나로 저녁을 만들고 싶어요"
+          }
+        ],
+        "request_type": "board_question",
+        "run_id": "6f7abd7df9d5413a84d060e61f1adc2f",
+        "suggestion": null,
+        "termination_reason": "completed",
+        "used_tools": [
+          "rag_answer"
+        ]
+      },
+      "log_verified": true,
+      "passed": false
+    },
+    {
+      "number": 4,
+      "executed_at": "2026-12-16T14:02:08+09:00",
+      "expected": "writing_help",
+      "input": {
+        "message": "수건을 실내에서 말리면 냄새가 나는데 이 질문의 제목과 태그를 추천해줘"
+      },
+      "seconds": 12.0,
+      "status": 200,
+      "result": {
+        "answer": "초안은 실내에서 말린 수건에서 냄새가 나는 원인이나 해결 방법을 묻는 내용입니다. 제공된 자료에는 비교할 기존 글이 없어 중복 여부를 확인할 근거가 없습니다. 따라서 중복 가능성은 낮다고 단정할 수 없으며, 현재 기준으로는 **낮음(비교 자료 없음)**으로 표시합니다. 기존 글을 확인하지 못했으므로 우선 새 글 작성을 권합니다.\n\n제목: 실내에서 말린 수건에서 냄새가 나는 이유와 해결 방법은 무엇인가요?\n추천 태그: 세탁, 수건, 실내건조, 건조대, 생활용품",
+        "errors": [],
+        "insufficient_evidence": false,
+        "references": [],
+        "request_type": "writing_help",
+        "run_id": "365d37ded4364133bf877fd9b0fdb978",
+        "suggestion": {
+          "tags": [
+            "세탁",
+            "수건",
+            "실내건조",
+            "건조대",
+            "생활용품"
+          ],
+          "title": "실내에서 말린 수건에서 냄새가 나는 이유와 해결 방법은 무엇인가요?"
+        },
+        "termination_reason": "completed",
+        "used_tools": [
+          "suggest_tags"
+        ]
+      },
+      "log_verified": true,
+      "passed": true
+    },
+    {
+      "number": 5,
+      "executed_at": "2026-12-16T14:02:20+09:00",
+      "expected": "comment_summary",
+      "input": {
+        "message": "이 게시글의 댓글 흐름을 정리해줘",
+        "post_id": "5eed00000000000000000001"
+      },
+      "seconds": 9.99,
+      "status": 200,
+      "result": {
+        "answer": "- **핵심 질문:** 전자레인지 없이 인덕션 한 구와 프라이팬만으로 밥·계란·양배추를 활용해 설거지가 적은 저녁을 만드는 순서를 묻습니다.\n- **댓글 의견:** 한 댓글은 양배추를 먼저 볶고 익힌 밥을 넣은 다음, 프라이팬 한쪽에서 계란을 익혀 섞는 방법을 제안합니다.\n- **다른 의견:** 밥이 없을 때는 계란과 양배추를 얇게 썰어 부침으로 만들 수 있다는 제안입니다.",
+        "errors": [],
+        "insufficient_evidence": false,
+        "references": [],
+        "request_type": "comment_summary",
+        "run_id": "e9da66f05ea64c46b03d76e4b62bad6b",
+        "suggestion": null,
+        "termination_reason": "completed",
+        "used_tools": [
+          "summarize_thread"
+        ]
+      },
+      "log_verified": true,
+      "passed": true
+    }
+  ]
+}
