@@ -1,235 +1,317 @@
 # AI 게시판 도우미
 
-크래프톤 정글 Week 16 개인 과제. 학습 게시판을 만들고, 그 게시판 데이터를 활용하는 AI 도우미(RAG, MCP, Agent)를 붙인다.
+크래프톤 정글 Week 16 개인 과제. 학습 게시판의 글과 댓글을 바탕으로 질문에 답하고, 게시글 요약과 새 글 점검을 제공하는 웹 앱.
 
-게시판은 AI 기능의 데이터 원천이 되도록 단순하게 만들었다. 목표는 게시판 자체가 아니라 RAG, MCP, Agent의 원리를 이해하고 직접 구현하는 것이다.
+RAG는 게시판에서 답변 근거를 찾고, MCP는 게시글 조회·유사 게시글 검색·태그 집계를 도구로 제공함. Agent는 화면 버튼이나 자유 입력을 받아 필요한 작업을 실행하고 결과를 화면에 반환함. 게시판에 글을 쓰는 기능은 AI 결과를 확인하는 과정과 별도로 동작함.
 
-## 진행 상황
+## 사용 기술
 
-| 단계 | 내용 | 상태 |
+| 영역 | 기술 |
+|---|---|
+| 실행 환경 | Python 3.14, Windows PowerShell |
+| 서버 | FastAPI, Uvicorn |
+| 웹 화면 | HTML, CSS, JavaScript, Fetch API |
+| 데이터베이스 | SQLite, Python `sqlite3`로 SQL 직접 실행 |
+| 답변 생성 | Gemini API, `google-genai`, `gemini-3.5-flash-lite` |
+| 임베딩 및 검색 | `gemini-embedding-001`(768차원), NumPy 내적, SQLite에 벡터 저장 |
+| MCP | MCP Python SDK v2(`mcp==2.3.0`), stdio |
+| 검증 | pytest, FastAPI TestClient, httpx2, Ruff |
+
+## 실행 방법과 환경 변수
+
+프로젝트 최상위(`requirements.txt`가 있는 폴더)에서 실행함.
+
+```powershell
+py -V:3.14 -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
+Copy-Item .env.example .env
+```
+
+PowerShell 실행 정책으로 활성화가 막힌 경우에는 명령 프롬프트에서 `.venv\Scripts\activate.bat`을 사용하거나, 활성화 없이 PowerShell에서 `python` 대신 `.\.venv\Scripts\python.exe`를 사용함.
+
+### 환경 변수
+
+| 변수 | 값 |
+|---|---|
+| `GEMINI_API_KEY` | [Google AI Studio](https://aistudio.google.com/apikey)에서 발급한 키 |
+| `GEMINI_CHAT_MODEL` | 검증에 사용한 생성 모델 `gemini-3.5-flash-lite` |
+| `GEMINI_EMBED_MODEL` | 임베딩 모델 `gemini-embedding-001`. `.env.example`에 기본값 포함 |
+
+`.env`는 Git에서 제외하며, 같은 이름의 Windows 환경 변수보다 우선함. Gemini 호출에 필요한 값이 빠져 있으면 호출 시 누락된 변수 이름을 오류에 남김. 모델 ID는 `python -m scripts.check_llm`으로 확인할 수 있으며, 생성 모델을 설정한 경우 짧은 생성 요청도 실행함.
+
+### 초기 데이터와 서버
+
+`scripts.seed`는 **기존 게시글·댓글·검색 인덱스를 모두 삭제**하고 기본 데이터(게시글 36개, 댓글 90개)를 적재함. 기존 게시판을 유지할 때는 적재 명령을 생략함.
+
+```powershell
+python -m scripts.seed
+python -m scripts.build_index
+python -m uvicorn app.main:app --reload
+```
+
+DB 파일 `data/bulletin.db`는 실행 시 생성되며 Git에서 제외함. 기본 데이터의 인덱스를 만들면 Gemini 임베딩 API에 20개씩 두 번 요청해 청크 40개를 저장함. 새 게시글이나 댓글을 검색에 반영할 때는 `python -m scripts.build_index`만 다시 실행함. 임베딩이 실패하면 기존 인덱스를 유지하며, 사용량 한도 초과 시 시간 간격을 두고 다시 실행할 수 있음.
+
+| 증상 | 확인할 항목 |
+|---|---|
+| 검색 도구가 빈 인덱스 오류를 반환하거나 `/api/rag/ask`가 503 반환 | 인덱스가 없거나 현재 임베딩 모델로 만든 데이터가 없는 상태. `python -m scripts.build_index` 실행 |
+| `/api/rag/ask`가 502 반환 | Gemini 호출 또는 생성 응답 처리 실패. `.env`의 모델 ID와 서버 로그 확인 |
+| 화면에서 Agent 실패 메시지 표시 | 응답의 `status`, 도구별 오류, `logs/agent.log`의 실행 ID 확인 |
+
+## 웹 화면
+
+| 화면 | 주소 | 동작 |
 |---|---|---|
-| Day 1 | 게시판 웹앱 (목록, 상세, 작성, 댓글, Tag 필터) | 구현 완료 |
-| Day 2 | Gemini API 연결, Post를 RAG Document와 Chunk로 변환, Embedding 생성·저장 | 구현 완료 |
-| Day 3 | RAG 질의응답과 AI 도우미 화면 | 구현 완료 |
-| Day 4 | MCP Server와 Tool 3개 (`get_post`, `detect_duplicate`, `suggest_tags`) | 구현 완료 |
-| Day 5 | Agent(요청 유형 4개), AI로 점검·AI 요약·AI 도우미 연결, 통합 시나리오 | 구현 완료 |
+| 게시글 목록 | [`/`](http://127.0.0.1:8000/) | 최신 글과 댓글 수 표시. 태그를 누르면 해당 태그가 붙은 게시글만 조회 |
+| 게시글 상세 | [`/post.html?id=34`](http://127.0.0.1:8000/post.html?id=34) | 본문·태그·댓글 조회와 댓글 작성. `AI 요약`을 누르면 현재 게시글의 본문과 댓글을 요약 |
+| 글쓰기 | [`/new.html`](http://127.0.0.1:8000/new.html) | 제목·본문·작성자·태그 입력. `AI로 점검` 결과에서 추천 제목·태그를 적용할 수 있으며, 저장 버튼을 누르면 새 글의 상세 화면으로 이동 |
+| AI 도우미 | [`/assistant.html`](http://127.0.0.1:8000/assistant.html) | 최대 500자의 자유 입력을 받아 질문 답변, 요약, 제목·태그 추천, 중복 확인 중 하나를 실행. 질문 답변에는 참고 게시글 링크 표시 |
 
-## 시스템 전체 구조
+AI 도우미, 글쓰기 점검, 상세 요약은 모두 `POST /api/agent/run`을 사용함. FastAPI가 생성한 API 문서는 [`/docs`](http://127.0.0.1:8000/docs)에서 확인할 수 있음.
+
+## API 목록
+
+| 메서드 | 경로 | 역할 | 정상 상태 코드 |
+|---|---|---|---:|
+| GET | `/api/posts` | 게시글 목록 조회. `?tag=rag`로 필터링 | 200 |
+| GET | `/api/posts/{post_id}` | 본문·태그·댓글 조회 | 200 |
+| POST | `/api/posts` | 게시글 저장 | 201 |
+| POST | `/api/posts/{post_id}/comments` | 댓글 저장 | 201 |
+| POST | `/api/rag/ask` | 게시판 근거 질의응답 | 200 |
+| POST | `/api/agent/run` | 질문 답변·요약·글쓰기 보조·중복 확인 실행 | 200 |
+
+입력은 Pydantic으로 검증함. 작성자 1~30자, 제목 1~100자, 게시글 본문 1~5,000자, 댓글 본문 1~1,000자, 질문과 자유 입력 1~500자. 태그는 정규화 후 최대 5개, 각 20자 이하. 없는 게시글을 조회하거나 댓글을 작성하면 404, 입력 검증 실패는 422를 반환함.
+
+`/api/rag/ask`는 `{"question": "잠근 사람만 해제할 수 있는 동기화 도구는 무엇인가요?"}`를 받아 다음 형식으로 응답함.
+
+```json
+{
+  "answer": "뮤텍스는 소유권이 있어서 잠근 스레드만 해제할 수 있습니다.",
+  "insufficient_evidence": false,
+  "sources": [{"id": 22, "title": "뮤텍스와 세마포어, 언제 무엇을 쓰나요?"}]
+}
+```
+
+근거가 부족해도 200을 반환함. Gemini 호출 실패나 출력 검증 오류는 502, 인덱스 문제는 503으로 처리함.
+
+`/api/agent/run`의 자유 입력은 `{"message": "#34 게시글 댓글 흐름 정리해 줘"}`. 유형을 지정하는 요청에는 `type`과 해당 유형의 데이터만 보냄. 예를 들어 요약에는 `{"type": "summarize", "post_id": 34}`, 중복 점검에는 `{"type": "duplicate_check", "draft": {"title": "", "body": "프로세스와 스레드의 문맥 교환 비용이 궁금합니다."}}`를 사용함.
+
+요약 응답 예시.
+
+```json
+{
+  "run_id": "a42f9c01",
+  "type": "summarize",
+  "type_source": "ui",
+  "status": "ok",
+  "result": {
+    "post": {"id": 34, "title": "문맥 교환(context switch) 때 실제로 저장되는 것들"},
+    "summary": "같은 프로세스의 스레드는 주소 공간을 공유해 문맥 교환 비용이 낮음.",
+    "comment_count": 3
+  },
+  "message": null,
+  "tools": [
+    {"name": "get_post", "kind": "mcp", "by": "agent_code", "args": {"post_id": 34}, "outcome": "ok", "error": null}
+  ]
+}
+```
+
+처리한 실패도 HTTP 200 실행 결과로 반환함. 성공·부분 실패·실패·입력 필요·미지원은 `status`로 구분하고, 이유는 `message`와 필요한 경우 `tools[].error`에 남김. 입력 검증 실패는 422, 예상하지 못한 예외는 500. 유형별 입출력은 [PRD §10.10](docs/PRD.md#1010-post-apiagentrun)에 정의함.
+
+## 데이터 구조
+
+| 테이블 | 저장 내용 | 관계 |
+|---|---|---|
+| `posts` | 글 ID, 제목, 본문, 작성자, 작성일 | 게시판의 원본 게시글 |
+| `comments` | 댓글 ID, 게시글 ID, 본문, 작성자, 작성일 | 게시글 하나에 댓글 여러 개 |
+| `post_tags` | 게시글 ID, 태그 문자열 | `(post_id, name)`이 기본 키 |
+| `chunks` | 게시글 ID, 청크 순번, 텍스트, 임베딩, 임베딩 모델·차원 | `(post_id, chunk_index)`당 청크 하나 |
+
+작성자는 닉네임 문자열로 저장함. 게시글과 댓글은 추가만 허용하고, 새 내용은 수동으로 인덱스를 다시 만들 때 검색에 반영함. [ADR-0001](docs/adr/0001-post-comment-append-only.md)
+
+태그는 공백과 앞의 `#`을 제거하고 소문자로 변환한 뒤 중복을 제거함. `#RAG`와 `rag`는 같은 태그로 저장함. [ADR-0002](docs/adr/0002-tags-stored-as-strings-in-post-tags.md) · [SQL 스키마](app/schema.sql)
+
+## 시스템 구조
 
 ```mermaid
 flowchart LR
-    Browser["브라우저<br/>목록 · 상세 · 작성 · AI 도우미"] --> API["FastAPI"]
+    Browser["브라우저"] --> API["FastAPI"]
     API --> DB["app/db.py"]
-    API -->|/api/rag/ask| RAG
-    CLI["scripts/build_index.py"] --> RAG["app/rag.py"]
-    RAG --> DB
-    RAG --> LLM["app/llm.py"]
-    LLM --> Gemini["Gemini API"]
-    API -->|/api/agent/run| Agent["app/agent.py"]
-    Agent -->|question| RAG
-    Agent -->|분류 · Tool 선택 · 판단| LLM
-    Agent --> MCPClient
-    MCPClient["MCP Client<br/>Agent · scripts/check_mcp.py"] <-->|stdio| MCP["app/mcp_server.py<br/>(별도 프로세스)"]
+    API -->|"/api/rag/ask"| RAG["app/rag.py"]
+    API -->|"/api/agent/run"| Agent["app/agent.py"]
+    Build["scripts/build_index.py"] --> RAG
+    Agent -->|질문 답변| RAG
+    Agent <-->|stdio| MCP["MCP 서버<br/>app/mcp_server.py"]
     MCP --> DB
     MCP -->|"rag.search()"| RAG
-    DB --> SQLite[("SQLite<br/>posts · comments · post_tags · chunks")]
+    RAG --> DB
+    Agent --> LLM["app/llm.py"]
+    RAG --> LLM
+    LLM --> Gemini["Gemini API"]
+    DB --> SQLite[("SQLite")]
 ```
 
-브라우저에서 글이나 댓글을 저장하면 FastAPI가 게시판 테이블에 반영한다. RAG Index는 `scripts/build_index.py`가 별도로 만들어 같은 DB의 `chunks` 테이블에 저장한다. AI 도우미에서 질문하면 `rag.py`가 이 Index를 검색하고 Gemini로 답변을 만든다. MCP Server는 FastAPI와 별도 프로세스로 실행되고, 같은 `db.py`와 `rag.search()`를 써서 게시판 기능을 Tool로 내놓는다. Agent는 요청 유형을 정한 뒤 질문은 `rag.answer()`로, 나머지는 실행마다 MCP Server를 자식 프로세스로 띄워 Tool을 호출한다.
+게시글 저장은 FastAPI가 SQLite에 바로 반영함. 인덱스 생성 스크립트는 같은 DB에서 게시글을 읽어 검색용 청크를 저장함. Agent와 확인 스크립트는 MCP 서버를 별도 프로세스로 띄우며, MCP 서버는 FastAPI를 거치지 않고 같은 DB 함수와 검색 함수를 사용함.
 
-## 핵심 구현
+## RAG 구현 방식
 
-### Day 1. 게시판
-
-목록에서 최신 글을 보거나 Tag로 글을 골라 볼 수 있다. 상세 화면에서는 본문과 댓글을 보고 댓글을 남긴다. 새 글을 저장하면 작성한 글의 상세 화면으로 이동한다.
-
-### Day 2. Gemini API 연결과 RAG Index
-
-Post 하나의 제목, Tag, 본문, 댓글 본문을 RAG Document 하나로 합친다. 기본 Seed로 Index를 만들면 다음과 같이 저장된다.
+### 인덱스 생성
 
 ```text
-게시판 DB
-  ↓ 제목 · Tag · 본문 · 댓글 본문 합치기
-RAG Document 36개
-  ↓ 500자씩 나누고 앞 Chunk와 100자 겹치기
-Chunk 40개
-  ↓ Gemini Embedding API (요청당 최대 20개)
-768차원 Vector 40개
-  ↓ 길이를 1로 정규화하고 하나의 Transaction으로 교체
-SQLite RAG Index (chunks)
+게시글 36개
+  → 제목·태그·본문·댓글 본문을 합쳐 RAG 문서 36개 생성
+  → 500자씩 분할하고 100자 겹침 → 청크 40개
+  → Gemini 임베딩(요청당 최대 20개) → 768차원 벡터 40개
+  → 벡터 길이를 1로 정규화 → SQLite chunks 테이블 교체
 ```
 
-| 설계 | 선택 이유 |
-|---|---|
-| SQLite + NumPy | 같은 DB에 Index를 두고 Vector 검색을 직접 구현하기 위해 |
-| 768차원 | Vector 저장 크기를 줄이고 정규화를 직접 해 보기 위해 |
-| 500자 / Overlap 100자 | Seed에서 긴 글을 나누고 Chunk 경계에도 앞뒤 문맥을 남기기 위해 |
-| float32 BLOB | NumPy Vector를 바이트로 저장하고 같은 자료형으로 읽기 위해 |
-| 수동 전체 재생성 | 현재 데이터 규모에서 Index 동기화를 단순하게 유지하기 위해 |
-| Transaction | 새 Chunk를 저장하다가 실패하면 기존 Index를 유지하기 위해 |
+두 번째 청크부터는 원래 글의 제목을 머리줄로 붙임. 500자와 겹침 100자는 기본 데이터의 긴 글을 나누되 청크 경계에 문맥을 남기기 위한 값. 벡터는 NumPy의 `float32`를 바이트로 변환해 BLOB으로 저장함. 별도 벡터 DB 없이 같은 SQLite 파일을 사용해 유사도 검색을 직접 구현함.
 
-### Day 3. RAG 질의응답과 AI 도우미
+임베딩이 모두 성공한 뒤에만 DB 쓰기를 시작함. 기존 청크 삭제와 새 청크 삽입을 한 트랜잭션에 넣어 저장이 중간에 실패하면 이전 인덱스로 되돌릴 수 있게 함.
 
-AI 도우미 화면(`assistant.html`)에서 질문하면 게시판 글을 근거로 답하고, 답변이 근거로 쓴 Post(참고 게시글)를 링크로 보여 준다.
+### 검색과 답변 생성
 
 ```text
-질문
-  ↓ Gemini Embedding (RETRIEVAL_QUERY)
-질문 Vector와 Chunk 40개의 내적 = Cosine Similarity
-  ↓ 상위 3개 → Score 0.60 미만 제거
-  ├─ 남은 Chunk 없음 → 생성 호출 없이 "근거를 찾지 못했어요"
-  ↓
-질문 + Context(Post 번호 + Chunk 텍스트) → Gemini 생성 (JSON 형식 지정)
-  ↓ {"answer", "source_ids", "insufficient_evidence"}
-source_ids가 Context에 넣은 Post인지 확인, 제목은 DB에서
-  ↓
-답변 + 참고 게시글 + 근거 부족 여부
+질문 → 질문 임베딩(RETRIEVAL_QUERY)
+  → 질문 벡터와 각 청크 벡터의 내적으로 코사인 유사도 계산
+  → 상위 3개 선택, 유사도 0.60 미만 제외
+      ├─ 남은 청크 없음 → 생성 요청 없이 근거 부족 반환
+      └─ 남은 청크 있음 → 질문과 청크를 Gemini에 전달
+  → answer · source_ids · insufficient_evidence 검증
+  → 답변, 근거 부족 여부, 참고 게시글 반환
 ```
 
-| 설계 | 선택 이유 |
-|---|---|
-| Top-3 | 측정에서 정답 Post가 2위인 질문이 있었고, 4~5위는 대부분 무관했다 |
-| Threshold 0.60 | 무관한 질문을 코드에서 막고 생성 호출을 아끼기 위해. 질문 37개로 재검증했을 때 관련 질문 23개는 모두 통과했고, 무관 질문 14개 중 13개가 막혔다 |
-| LLM이 근거 충분성 판단 | 주제는 맞지만 답할 정보가 없는 질문은 Score로 구분할 수 없어서 |
-| Structured Output | LLM이 근거로 쓴 Post와 근거 부족 판단을 코드가 읽기 위해. 검색만 됐고 답변에 쓰이지 않은 글은 참고 게시글로 보여 주지 않는다 |
-| 오류와 근거 부족 구분 | 근거 부족은 200 정상 응답. LLM 출력 오류와 Gemini 호출 실패는 502, Index 문제는 503 |
-| `search()`와 `answer()` 분리 | 검색만 필요한 중복 탐지(Day 4~5)에서 다른 기준으로 재사용하기 위해 |
+측정에서는 정답 게시글이 2위인 질문도 있었고, 4~5위 청크는 대부분 답과 무관했음. 기준값 0.60을 질문 37개로 다시 확인한 결과, 관련 질문 23개는 모두 통과했고 무관한 질문 14개 중 13개는 생성 단계 전에 걸러짐. 점수는 주제의 관련성을 나타냄. 정확한 나노초 수치처럼 주제는 맞지만 글에 답이 없는 경우는 생성 모델이 근거 부족으로 판단함.
 
-### Day 4. MCP Tool
+생성 응답에는 JSON 형식을 지정함. 코드는 참고 게시글 ID가 모델에 전달한 청크의 원본 ID인지 확인하고, 제목은 DB에서 읽음. 검색만 됐고 모델이 근거로 쓰지 않은 글은 참고 게시글 목록에서 제외함. 검색 함수 `search()`에는 답변 기준값을 넣지 않아 MCP 도구에서도 다른 선별 규칙으로 재사용함.
 
-게시판 기능을 MCP Tool 3개로 내놓는다. MCP Client(Day 4는 확인 스크립트, Day 5는 Agent)가 `app/mcp_server.py`를 자식 프로세스로 띄우고 stdin/stdout으로 JSON-RPC 메시지를 주고받는다.
+## MCP 도구
 
-| Tool | 입력 | 결과 | 쓰는 기능 |
+MCP 클라이언트가 `python -m app.mcp_server`를 자식 프로세스로 실행하고 표준 입출력으로 JSON-RPC 메시지를 주고받음. 앱에서는 Agent가 클라이언트를 맡고, 단독 확인은 `scripts/check_mcp.py`에서 수행함.
+
+| 도구 | 입력 | 반환 |
+|---|---|---|
+| `get_post` | `post_id` | 게시글 본문, 태그, 댓글. 원본 테이블에서 바로 조회 |
+| `detect_duplicate` | 선택 제목 `title`, 필수 본문 `body` | 유사 게시글 최대 5개. `id`, `title`, `score`, 검색 입력 절단 여부 |
+| `suggest_tags` | 선택 제목 `title`, 필수 본문 `body` | 유사 게시글 최대 3개에서 찾은 기존 태그 최대 5개. 태그 이름과 출처 게시글 ID, 검색 입력 절단 여부 |
+
+```text
+초안의 제목과 본문 → 검색용 텍스트 앞 2,000자 → rag.search(k=None)
+  → 같은 게시글의 청크를 묶고 최고 점수 사용
+      ├─ detect_duplicate: 0.60 이상에서 상위 게시글 5개
+      └─ suggest_tags: 0.60 이상에서 상위 게시글 3개
+                       → 태그별로 출처 게시글의 점수를 합산해 상위 5개
+```
+
+긴 글의 일부에만 같은 질문이 있어도 후보로 남도록 청크의 최고 점수를 사용함. 평균을 쓰면 관련 없는 청크가 점수를 낮추고, 합계를 쓰면 청크가 많은 게시글이 유리해짐. 두 도구의 기준값은 초안 11개로 정한 초기값. 짧은 초안의 기대 게시글은 모두 후보에 들었고, 무관한 초안 두 개는 후보가 없었음.
+
+검색에는 앞 2,000자만 사용하고, 길이 때문에 자른 경우 `search_truncated`로 표시함. 이 제한은 모델의 입력 한도인 2,048토큰을 넘길 위험을 줄이기 위해 둔 값. 모델에서 입력 끝이 잘려도 별도 오류가 발생하지 않은 사례가 있었음.
+
+도구의 점수는 의미 유사도이며, 중복 여부와 최종 제목·태그는 Agent가 원문을 보고 판단함. 예상한 실패는 `ToolError`로 변환해 클라이언트에 `is_error`와 이유를 보냄. 후보가 0개인 경우는 정상 응답. stdout은 통신에 사용하므로 MCP 로그는 stderr에 출력함. [ADR-0003](docs/adr/0003-mcp-tools-delegate-generation-to-agent.md)
+
+## Agent 처리 흐름
+
+버튼에서 보낸 요청은 유형이 정해져 있음. AI 도우미의 자유 입력은 생성 모델이 한 번 분류함. 필요한 초안이나 게시글 번호가 없으면 `needs_input`, 운영자 보조나 주간 리포트 같은 범위 밖 요청은 `unsupported` 반환.
+
+| 요청 유형 | 진입 화면 | 처리 | 화면 결과 |
 |---|---|---|---|
-| `get_post` | `post_id` | Post 본문, Tag, Comment | `db.get_post()` |
-| `detect_duplicate` | Draft (`title` 선택, `body`) | 의미가 가까운 기존 Post 최대 5개 (`id`, `title`, `score`) | `rag.search()` + Post별 최고 Score |
-| `suggest_tags` | Draft | 유사 Post 3개의 기존 Tag 최대 5개 (`name`, `post_ids`) | `rag.search()` + Tag별 Score 합 |
+| `question` | AI 도우미 | `rag.answer()` 직접 실행 | 답변과 참고 게시글 |
+| `summarize` | 상세의 `AI 요약`, AI 도우미 | `get_post` → 생성 | 게시글 본문과 댓글 요약 |
+| `writing_help` | AI 도우미 | `suggest_tags` → 생성 | 추천 제목·태그와 기존 태그 후보 |
+| `duplicate_check` | 작성의 `AI로 점검`, AI 도우미 | 후보 검색 → 원문 조회 → 중복 판단 및 쓰기 제안 | 중복 가능성, 관련 게시글, 추천 행동, 제목, 태그, 도구 호출 기록 |
+
+중복 점검에서만 모델이 검색 결과를 보고 다음 도구를 선택함. Gemini의 Function Calling은 호출 요청을 만들고, Agent 코드가 인자를 확인한 뒤 MCP 도구를 실행함.
 
 ```text
-Draft (제목 + 본문)
-  ↓ RAG Document 형식으로 합치고 앞 2,000자만 (Embedding 입력 한도 2,048 Token)
-rag.search(k=None) → 전체 Chunk의 Score
-  ↓ Post별 최고 Score (같은 Post의 Chunk는 한 번만)
-  ├─ detect_duplicate: Score 0.60 이상, 상위 5개
-  └─ suggest_tags:     Score 0.60 이상, 상위 3개 → Tag별 Score 합 → 상위 5개
+모델이 detect_duplicate 요청 → Agent가 원본 초안을 넣어 유사 게시글 검색
+  → 모델이 get_post(#34), get_post(#3) 요청 → 후보 ID인지 검증 후 조회
+  → 호출 요청이 없거나 상한 도달 → 반복 종료
+  → 빠진 필수 작업 보완 → 모델이 읽은 게시글별로 yes / partly / no 비교
+  → Agent가 비교 대상을 검증하고 중복 판단 값 계산
 ```
 
-| 설계 | 선택 이유 |
-|---|---|
-| Tool 안에서 생성형 LLM을 부르지 않음 | Agent가 이미 LLM으로 판단·생성한다. 요약, 개선 제목, 중복 판단은 Agent가 맡는다 ([ADR-0003](docs/adr/0003-mcp-tools-delegate-generation-to-agent.md)) |
-| 중복 판정 없이 후보만 반환 | 의미가 가까운 것(Similarity)과 같은 질문인 것(Duplication)은 다르다. `score`는 중복 확률이 아니다 |
-| Post별 최고 Score | 긴 Post의 일부만 같은 질문을 다뤄도 찾기 위해. 평균은 관련 없는 Chunk가 깎고, 합계는 Chunk 수가 많을수록 유리하다 |
-| 0.60 / 5개 / 3개 | Draft 11개로 측정한 초기값. 짧은 Draft의 기대 Post는 모두 포함됐고 무관한 Draft는 0개였다 |
-| 검색용 텍스트 2,000자 | 한도를 넘는 입력은 오류 없이 뒤가 잘렸다. 직접 잘라 동작을 드러내고 응답의 `search_truncated`로 알린다 |
-| `ToolError` | 예상한 실패(없는 Post, Index 문제, Embedding 실패)는 `is_error`와 이유를 Client에 전달한다. 후보 0개는 정상 응답이다 |
-| 로그는 stderr | stdout은 MCP 메시지 통로다. Tool 안의 `print()`가 메시지에 섞이는 것을 Windows에서 확인했다 |
+- 초안을 받는 두 도구의 모델 선언에는 인자를 두지 않음. 처음에는 모델이 제목 없는 초안에 제목을 지어내 검색 점수까지 바꿨고, 이후 코드가 원본 제목과 본문을 그대로 채우도록 수정함.
+- 모델의 응답 객체를 그대로 이어 붙여 Gemini 3 계열이 후속 요청에서 사용하는 `thought signature`를 보존함. 거부한 호출에도 거부 이유를 Function Response로 반환함.
+- 한 번의 실행에서 같은 도구와 인자 조합은 한 번만 시도함. 모델 판단 최대 6회, 도구 실행 최대 7회(검색 1회, 상세 조회 최대 5회, 태그 집계 1회).
+- 모델의 도구 선택 반복을 마친 뒤 빠진 필수 호출을 코드가 보완함. 유사 후보가 있고 상세 조회에 한 건도 성공하지 못했으면 읽지 않은 후보를 점수순으로 확인함. 코드가 보완한 호출은 `by: agent_code`로 기록함.
+- 모델은 원문을 읽은 글마다 핵심 질문이 같은지 비교함. 코드는 읽은 글과 비교 결과의 ID가 정확히 일치하는지 확인하고, `likely` 같은 최종 값을 계산함. 모델이 바로 결론을 냈을 때는 같은 자료로 결과가 갈린 사례가 있었음.
+- 화면에는 실제 도구 호출 기록을 표시함. 실패한 실행도 결과와 도구 오류를 확인할 수 있음. `logs/agent.log`에서는 `run=` ID로 분류·도구 호출·종료를 확인함. 로그의 입력 요약에는 원문 대신 글자 수와 게시글 ID를 사용함. [ADR-0004](docs/adr/0004-agent-returns-failures-as-run-records.md)
 
-### Day 5. Agent
+## 통합 시나리오 실행 결과
 
-Agent는 요청 유형을 정하고, 그 유형에 필요한 RAG 또는 MCP Tool을 실행한 뒤, Tool 결과를 근거로 판단과 제안을 만든다. 모델은 Tool 호출을 요청만 하고, 실행할지는 코드가 정한다.
-
-| 요청 유형 | 진입 | 실행 | 결과 |
-|---|---|---|---|
-| `question` | AI 도우미 | `rag.answer()` 그대로 (MCP 없음) | 답변, 참고 게시글 |
-| `summarize` | 상세 화면 "AI 요약", AI 도우미 | `get_post` → 요약 생성 | Post 본문과 댓글 요약 |
-| `writing_help` | AI 도우미 | `suggest_tags` → 생성 | 제목, Tag |
-| `duplicate_check` | 작성 화면 "AI로 점검", AI 도우미 | 모델이 Tool을 고르는 Loop → 빠진 필수 호출 보완 → 최종 판단 | 중복 판단, 관련 글, 추천 행동, 제목, Tag |
-
-화면 버튼은 유형을 직접 보내고, AI 도우미의 자유 입력만 LLM이 분류한다. 운영자 보조, 주간 리포트 같은 요청은 `unsupported`로 안내한다.
-
-```text
-duplicate_check (Native Function Calling, 수동 실행)
-  판단 라운드 (최대 6회)
-    Gemini ── detect_duplicate() 요청 ──▶ Agent: 원본 Draft를 채워 MCP 호출 → 후보 5개
-    Gemini ── get_post(34), get_post(3) ─▶ Agent: 후보 ID인지, 처음 호출인지 확인 → MCP 호출
-    Gemini ── Tool 없이 "완료" ──────────▶ 루프 종료
-  필수 호출 보완: 빠진 detect_duplicate / get_post 성공 1건 / suggest_tags를 코드가 실행
-  최종 생성: 읽은 Post마다 "핵심 질문이 같은가"(yes/partly/no) → 코드가 중복 판단 Label 계산
-```
-
-| 설계 | 선택 이유 |
-|---|---|
-| `duplicate_check`만 Loop | 검색 결과를 보고 어느 후보를 읽을지 고를 일이 있는 유형이 이것뿐이다. 나머지는 실행할 Tool이 정해져 있어 Loop가 호출만 늘린다 |
-| Draft를 받는 Tool은 인자 없이 선언 | 인자를 열어 두자 모델이 Draft에 없는 제목을 지어내 넘겼고, 검색 결과까지 바뀌었다. Draft는 Agent가 원본 그대로 채운다 |
-| 모델 응답 Content를 원본 그대로 이어 붙임 | Gemini 3 계열은 응답의 thought signature가 다음 요청에 그대로 돌아와야 맥락을 잇는다 |
-| 거부한 호출에도 Function Response | 모델은 요청마다 결과를 기대한다. 거부 이유를 알아야 다른 행동을 고른다 |
-| Call Key(Tool 이름 + 인자)당 1회 | `get_post(34)`와 `get_post(3)`은 허용하고 같은 호출의 반복은 막는다. 실패해도 재시도하지 않는다(SDK가 이미 재시도) |
-| 라운드 6회, Tool 실행 7회 | 후보를 하나씩 읽는 경향을 보고 정했다. Tool 7회는 검색 1 + 후보 5 + Tag 1이라 규칙상 넘을 수 없고 마지막 방어선이다 |
-| 필수 호출을 코드가 보완 | 모델이 검색이나 상세 조회를 빠뜨리고 끝내도 근거 없이 판단하지 않게 한다. Trace에 `by: agent_code`로 구분한다 |
-| 중복 판단 Label은 코드가 계산 | 실험에서 같은 자료로 판단이 갈렸다. 모델은 Post별 비교만 하고, 비교 대상이 읽은 글과 정확히 같은지 코드가 검증한다 |
-| 실패도 200 실행 결과 | 실패 이유와 사용한 Tool을 화면에 보여 주기 위해 `status`로 구분한다 ([ADR-0004](docs/adr/0004-agent-returns-failures-as-run-records.md)) |
-| `logs/agent.log` | LMS의 실행 로그 저장 요구. `run=` ID로 실행 하나의 과정을 모아 볼 수 있고 원문은 남기지 않는다 |
-
-## 통합 시나리오
-
-사용자가 문맥 교환 비용에 관한 글을 작성하다가 `AI로 점검`을 누른다. Agent는 유사한 글을 검색하고 MCP Tool로 관련 글과 댓글을 조회한다. 사용자는 중복 가능성, 관련 글, 추천 행동, 추천 제목·Tag, 사용한 Tool을 확인한다. "제목 적용", "태그 적용"으로 제안을 폼에 넣은 뒤 저장 버튼으로 새 글을 올리거나, 관련 글로 이동해 댓글을 단다. AI 점검만으로는 글이 저장되지 않는다. [PRD §10.13](docs/PRD.md#1013-integration-scenario)
-
-## 검증 및 실행 결과
-
-| 검증 항목 | 결과 |
-|---|---|
-| pytest | 139개 통과 (게시판 21, RAG Index 11, RAG 질의응답 23, MCP 28, Agent 56) |
-| Ruff | `ruff check`, `ruff format --check` 통과 |
-| RAG Document | 36개 |
-| 저장된 Chunk | 40개 |
-| 저장된 Embedding | 768차원, 정규화 후 Vector 길이 약 1 |
-| 실제 Gemini Embedding API | Day 2 Index 생성 시 호출 성공 |
-
-### RAG 질의응답 테스트 질문
-
-기본 Seed와 실제 Gemini API로 실행한 결과다. 생성 모델은 `gemini-3.5-flash-lite`다.
-
-| 질문 | 검색 상위 3개 (Score) | 참고 게시글 | 근거 부족 | 결과 |
-|---|---|---|---|---|
-| 문맥 교환 비용이 왜 스레드가 더 싼가요? | #34 0.745, #3 0.672, #19 0.644 | #34 | 아니오 | 주소 공간 공유로 페이지 테이블·TLB를 유지한다고 답함 |
-| TCP 연결에서 두 번만 메시지를 주고받으면 무엇이 문제인가요? | #11 0.710, #18 0.655, #30 0.600 | #11 | 아니오 | 댓글의 sequence number 확인 내용으로 답함 |
-| 잠근 사람만 해제할 수 있는 동기화 도구는 무엇인가요? | #19 0.617, #22 0.611, #27 0.603 | #22 | 아니오 | 뮤텍스. 검색 1위 #19 대신 실제 근거 #22만 참고 게시글로 표시 |
-| PintOS에서 lazy loading 중 같은 주소의 page fault가 계속 발생한 이유는? | #35 0.804, #35 0.740, #26 0.649 | #35 | 아니오 | 페이지 테이블 매핑 누락. 긴 글의 Chunk 2개가 검색됨 |
-| priority donation에서 여러 lock을 잡고 있을 때 우선순위를 어떻게 복구하나요? | #27 0.745, #27 0.713, #27 0.691 | #27 | 아니오 | 같은 글의 Chunk 3개를 근거로 답함 |
-| 이 게시판에서 문맥 교환 비용을 측정한 정확한 ns 수치는 얼마인가요? | #34 0.718, #27 0.625, #15 0.623 | 없음 | 예 | 수치를 만들지 않고 근거가 없다고 답함 |
-| 서울에서 딸기 농장을 운영하려면 어떤 비료를 써야 하나요? | 0.541, 0.525, 0.505 | 없음 | 예 | 기준 미만, 생성 호출 없음 |
-| 김치찌개 맛있게 끓이는 법 알려줘 | 0.558, 0.557, 0.548 | 없음 | 예 | 기준 미만, 생성 호출 없음 |
-
-같은 평가에서 GPU 전력 측정값, React `useEffect` 질문도 기준 미만으로 생성 없이 근거 부족 처리됐다. 생성 6회 모두 지정한 JSON 형식으로 응답했다.
-
-### MCP Tool 실행 결과
-
-`python -m scripts.check_mcp`로 실제 stdio(자식 프로세스), 기본 Seed DB, 실제 Gemini Embedding API에 연결해 실행한 결과다. 입력은 LMS 통합 시나리오의 예시 Draft(제목 없음)다.
+글쓰기 화면에서 다음 초안을 입력하고 `AI로 점검` 실행.
 
 > 프로세스와 스레드 차이를 공부했는데 문맥 교환 비용이 아직 헷갈립니다. 이 질문을 게시판에 올려도 될까요?
 
-| 호출 | 결과 |
+| 단계 | 확인 결과 |
 |---|---|
-| 연결 | Protocol 버전 `2026-07-28`, Tool 목록 `get_post`, `detect_duplicate`, `suggest_tags` |
+| 유사 게시글 검색 | `detect_duplicate`로 후보 5개 조회. #34 문맥 교환, #3 프로세스와 스레드가 상위에 포함 |
+| 원문 확인 | Agent가 `get_post`로 #34·#3을 읽음. 두 글은 원문 확인, 나머지 세 글은 원문 미확인으로 표시 |
+| 중복 판단 | #34와 핵심 질문이 같아 `likely`로 표시. 새 글 대신 #34에 댓글로 이어서 질문하는 행동 추천 |
+| 제목·태그 제안 | “프로세스와 스레드 문맥 교환 비용이 헷갈립니다”, `context-switch`, `process`, `thread` 추천. 무관한 `proxy` 태그는 최종 제안에서 제외 |
+| 제안 적용 및 저장 요청 | 제목·태그 적용 버튼이 입력란을 갱신함. 저장 버튼은 적용값으로 `POST /api/posts`를 보낸 뒤 상세로 이동함. 브라우저 검증은 저장 요청을 가로채 입력값과 이동을 확인한 범위 |
+| 점검과 저장 분리 | AI 점검 전후 DB 게시글 수 변화 없음 |
+
+기본 데이터와 실제 Gemini API를 사용해 작성 화면과 같은 유형 지정 경로를 5회 반복함. 모두 `ok`, `likely`, #34에 댓글 추천으로 일치함. 매 실행에서 #34·#3 조회, 판단 라운드 3회, 도구 실행 4회, 생성 호출 4회. 실행 시간은 10~17초.
+
+실제 브라우저에서도 점검 중 제목·본문 입력란과 점검·저장 버튼이 잠겼다가 복구됨. 제목 적용 직후에는 이전 결과 안내가 뜨지 않았고, 점검 뒤 본문을 수정하면 이전 초안의 결과라는 안내가 표시됨. 모바일 폭 390px에서는 결과가 표시된 상태로 가로 넘침이 없었음. [시나리오 명세](docs/PRD.md#1013-통합-시나리오) · [검증 범위](docs/PRD.md#116-통합-검증)
+
+## 테스트 질문과 결과
+
+기본 데이터와 실제 Gemini API(`gemini-3.5-flash-lite`)를 사용한 실행 기록. 1~5번은 Agent의 네 요청 유형과 근거 부족 응답을 확인한 대표 사례. 6번은 게시글 번호가 없는 입력을 확인한 별도 사례.
+
+| # | 입력 | 유형·상태 | 실제 호출 | 결과 |
+|---:|---|---|---|---|
+| 1 | 문맥 교환 비용이 왜 스레드가 더 싸요? | `question` · `ok` | `rag.answer` | 같은 프로세스의 스레드는 주소 공간을 공유해 페이지 테이블·TLB를 유지한다는 답변. 참고 게시글 #34 |
+| 2 | 위 통합 시나리오 초안 | `duplicate_check` · `ok` | `detect_duplicate`, `suggest_tags`, `get_post`(#34), `get_post`(#3) | 중복 가능성 높음. #34에 댓글 작성과 제목·태그 제안 |
+| 3 | B+ Tree 리프 노드의 연결 구조와 범위 검색 성능이 궁금합니다. 제목과 태그 추천해 줘 | `writing_help` · `ok` | `suggest_tags` | 제목과 `자료구조`, `b-plus-tree`, `범위-검색` 추천. 기존 후보 대부분 제외. 프롬프트 수정 후 브라우저에서 확인 |
+| 4 | #34 게시글 댓글 흐름 정리해 줘 | `summarize` · `ok` | `get_post`(#34) | 본문 질문, 댓글의 TLB·캐시 공유 설명, 결론 요약 |
+| 5 | 서울 딸기 농장 비료 종류 알려줘 | `question` · `ok` | `rag.answer` | 최고 점수 0.588. 생성 호출 없이 근거 부족 반환 |
+| 6 | 이 글 댓글 요약해 줘 | `summarize` · `needs_input` | 없음 | 게시글 번호 입력 요청 |
+
+3번의 첫 실행에서는 모델이 초안이 없다고 분류해 `needs_input`을 반환함. 분류 기준과 대비 예시를 프롬프트에 추가한 뒤 사례 8개를 각각 3회 실행해 24회 모두 기대한 유형으로 분류함. 같은 초안의 #3 원문 비교는 스크립트에서 `no`, 브라우저에서 `partly`였음. #34는 두 실행 모두 `yes`여서 전체 판단은 `likely`로 같았음.
+
+### RAG 검색·답변 결과
+
+| 질문 | 검색 상위 3개와 유사도 | 참고 게시글 | 근거 부족 | 답변 또는 처리 결과 |
+|---|---|---|---|---|
+| 문맥 교환 비용이 왜 스레드가 더 싼가요? | #34 0.745, #3 0.672, #19 0.644 | #34 | 아니오 | 주소 공간 공유로 페이지 테이블·TLB를 유지한다고 답함 |
+| TCP 연결에서 두 번만 메시지를 주고받으면 무엇이 문제인가요? | #11 0.710, #18 0.655, #30 0.600 | #11 | 아니오 | 댓글의 sequence number 확인 내용을 근거로 답함 |
+| 잠근 사람만 해제할 수 있는 동기화 도구는 무엇인가요? | #19 0.617, #22 0.611, #27 0.603 | #22 | 아니오 | 뮤텍스. 답변 근거로 사용한 #22를 참고 게시글로 표시 |
+| PintOS에서 lazy loading 중 같은 주소의 page fault가 계속 발생한 이유는? | #35 0.804, #35 0.740, #26 0.649 | #35 | 아니오 | 페이지 테이블 매핑 누락. 긴 글의 청크 두 개 검색 |
+| priority donation에서 여러 lock을 잡고 있을 때 우선순위를 어떻게 복구하나요? | #27 0.745, #27 0.713, #27 0.691 | #27 | 아니오 | 같은 글의 청크 세 개를 근거로 답함 |
+| 이 게시판에서 문맥 교환 비용을 측정한 정확한 ns 수치는 얼마인가요? | #34 0.718, #27 0.625, #15 0.623 | 없음 | 예 | 관련 글은 있으나 수치가 없어 근거 부족 반환 |
+| 서울에서 딸기 농장을 운영하려면 어떤 비료를 써야 하나요? | 0.541, 0.525, 0.505 | 없음 | 예 | 기준 미만으로 생성 생략 |
+| 김치찌개 맛있게 끓이는 법 알려줘 | 0.558, 0.557, 0.548 | 없음 | 예 | 기준 미만으로 생성 생략 |
+
+별도로 확인한 GPU 전력 측정값과 React `useEffect` 질문도 기준 미만으로 생성 없이 근거 부족 처리함. 같은 평가의 실제 생성 호출 6회는 모두 지정한 JSON 형식으로 응답함.
+
+### MCP 단독 실행 결과
+
+위 통합 시나리오의 제목 없는 초안을 `python -m scripts.check_mcp`로 실행한 기록. 실제 stdio, 기본 DB, Gemini 임베딩 API 사용.
+
+| 확인 항목 | 결과 |
+|---|---|
+| 연결 및 목록 조회 | 프로토콜 `2026-07-28`, 도구 3개 노출 |
 | `detect_duplicate` | #34 문맥 교환 0.789, #3 프로세스와 스레드 0.741, #19 웹 프록시 회고 0.681, #22 뮤텍스와 세마포어 0.679, #27 priority donation 0.679. `search_truncated: false` |
-| `get_post` (#34) | 제목, Tag `context-switch, process, thread`, Comment 3개 |
+| `get_post`(#34) | 제목·본문·태그 `context-switch, process, thread`·댓글 3개 |
 | `suggest_tags` | `thread`(#34, #3, #19), `process`(#34, #3), `context-switch`(#34), `os`(#3), `proxy`(#19) |
-| `get_post` 없는 ID | `is_error: true`, "#99999 게시글을 찾을 수 없습니다." |
-| `detect_duplicate` 공백 본문 | `is_error: true`, 입력 검증 실패 (`body` 최소 1자) |
+| 없는 ID 조회 | `is_error: true`, “#99999 게시글을 찾을 수 없습니다.” |
+| 공백 본문 검색 | `is_error: true`, `body` 최소 1자 입력 검증에 걸림 |
 
-- 1·2위는 같은 질문을 다룬 글이고, 3~5위는 관련 있지만 다른 질문이다. 이 중 무엇이 중복인지는 Day 5 Agent가 원문을 읽고 판단한다.
-- `proxy`는 #19(웹 프록시 회고)에서 온 Tag라 이 Draft에는 맞지 않는다. 출처 Post를 함께 주는 이유다.
-- Server 로그는 stderr로 나왔다. 예: `tool=detect_duplicate title_chars=0 body_chars=59 search_truncated=False results=5 outcome=ok 547ms`
+#34와 #3은 문맥 교환과 프로세스·스레드를 다뤄 함께 검색됐지만, 원문 비교 결과가 판단을 결정함. `proxy`는 #19 웹 프록시 회고에 붙은 태그로, 출처 ID를 함께 보면 추천 후보에 올라온 이유를 확인할 수 있음. 표현을 바꾼 중복 초안 네 개는 모두 기대 게시글이 1위(0.801~0.820)였고, 무관한 초안 두 개에는 0.60 이상 후보가 없었음. [초안 11개 측정](docs/PRD.md#98-유사-게시글-검색)
 
-Draft 11개로 기준값을 정한 측정은 [PRD §9.8](docs/PRD.md#98-유사-post-검색)에 있다. 다르게 쓴 중복 질문 4개는 모두 기대 Post가 1위(0.801~0.820)였고, 무관한 Draft 2개는 0.60을 넘는 후보가 없었다.
+```text
+tool=detect_duplicate title_chars=0 body_chars=59 search_truncated=False results=5 outcome=ok 547ms
+```
 
-### Agent 테스트 질문
+### 화면과 실행 로그 확인
 
-`python -m scripts.check_agent`로 실제 stdio MCP Server, 기본 Seed DB, 실제 Gemini API(`gemini-3.5-flash-lite`)에 연결해 AI 도우미 자유 입력 경로(분류 포함)로 실행한 결과다.
-
-| # | 입력 | 분류 | status | 사용한 Tool | 결과 |
-|---:|---|---|---|---|---|
-| 1 | 문맥 교환 비용이 왜 스레드가 더 싸요? | `question` | ok | `rag.answer` | 주소 공간 공유로 페이지 테이블·TLB를 유지한다고 답함. 참고 게시글 #34 |
-| 2 | LMS 예시 Draft ("…이 질문을 게시판에 올려도 될까요?") | `duplicate_check` | ok | `detect_duplicate`, `suggest_tags`, `get_post`(#34), `get_post`(#3). 모두 모델 선택 | 중복 가능성 높음. #34 같은 질문, #3 다른 질문. #34에 댓글로 이어 질문 추천. 제목 "프로세스와 스레드 문맥 교환 비용이 헷갈립니다", Tag `context-switch, process, thread` (`proxy`는 제외) |
-| 3 | B+ Tree 리프 노드의 연결 구조와 범위 검색 성능이 궁금합니다. 제목과 태그 추천해 줘 | `writing_help` | ok | `suggest_tags` | Tag `자료구조, b-plus-tree, 범위-검색`. 기존 Tag 후보(`rb-tree`, `회고`, `trie` 등)는 대부분 버리고 새 Tag를 만듦 (아래 브라우저 확인에서 실행) |
-| 4 | #34 게시글 댓글 흐름 정리해 줘 | `summarize` | ok | `get_post`(#34) | 본문 질문, 댓글의 설명(TLB·캐시 공유), 결론을 요약 |
-| 5 | 서울 딸기 농장 비료 종류 알려줘 | `question` | ok | `rag.answer` | 기준 미만(최고 0.588), 생성 없이 근거 부족 |
-| 6 | 이 글 댓글 요약해 줘 | `summarize` | needs_input | 없음 | 게시글 번호를 알려 달라고 안내 |
-
-- 처음 실행에서 3번이 Draft가 없다고 판단돼(`has_draft: false`) `needs_input`이 됐다. 분류 Prompt에 기준과 대비 예시를 넣은 뒤 분류 사례 8개를 각각 3번씩 다시 실행했고 24회 모두 기대한 유형으로 분류됐다.
-- LMS 예시 Draft를 작성 화면 경로(`type: duplicate_check`)로 5번 반복했다. 5번 모두 `likely`, #34에 댓글 추천, 읽은 글 #34·#3으로 같았다. 실행마다 판단 라운드 3회, Tool 4회, 생성 호출 4회, 10~17초가 걸렸다.
-- 같은 Draft라도 Post별 비교는 실행마다 달라질 수 있다. #3을 `check_agent`에서는 "다른 질문", 브라우저 확인에서는 "일부 같음"으로 판단했다. #34가 "같은 질문"이라 중복 판단 Label은 두 번 모두 `likely`였다.
-- 실행 과정은 `logs/agent.log`에 남는다.
+| 대상 | 확인 결과 |
+|---|---|
+| 상세 화면 | #34의 본문과 댓글 3개를 요약. 코드가 호출한 `get_post`(#34) 표시 |
+| AI 도우미 | 질문 답변에 참고 게시글 #34 링크 표시. 제목·태그 요청에는 추천 결과와 기존 태그 후보 표시 |
+| 입력 부족 | “이 글 댓글 요약해 줘” 입력 시 게시글 번호 안내. 도구 호출 없음 |
 
 ```text
 run=15be19be event=start type=- source=llm message_chars=59
@@ -240,170 +322,9 @@ run=15be19be step=3 tool=get_post by=model post_id=34 outcome=ok 5ms
 run=15be19be event=end status=ok stop_reason=model_done rounds=3 tools=4 llm_calls=5 16024ms
 ```
 
-### Agent 화면 확인
+자유 입력 실행의 로그 일부. `llm_calls=5`에는 분류 1회가 포함됨. 유형을 직접 지정한 통합 시나리오의 생성 호출은 4회였음.
 
-실제 서버와 Gemini API에 연결한 headless Chrome에서 확인했다. 저장 버튼 확인에서는 `POST /api/posts` 요청을 브라우저에서 가로채 요청 내용만 기록하고, 실제 DB에는 저장하지 않았다.
-
-| 화면 | 확인 내용 | 결과 |
-|---|---|---|
-| 작성 | LMS 예시 Draft(제목 없음)로 "AI로 점검" | 요청 중 제목·본문·두 버튼 잠금, "점검 중…" 표시, 끝나면 복구 |
-| 작성 | 점검 결과 | 중복 가능성 높음, #34에 댓글 추천, 관련 글 5개(#34·#3 원문 확인, 나머지 원문 미확인), 추천 제목·Tag, 사용한 Tool 4개(모두 모델 선택) |
-| 작성 | "제목 적용", "태그 적용" | 제목 입력란과 Tag 입력란에 반영. 제목 적용 후에는 오래된 결과 안내가 뜨지 않음 |
-| 작성 | 점검 후 본문 수정 | "점검한 뒤에 제목이나 본문이 바뀌었어요" 안내 표시 |
-| 작성 | 저장 | 적용한 제목과 Tag로 `POST /api/posts` 요청 후 상세 화면으로 이동 |
-| 작성 | AI 점검 전후 Post 수 | 변화 없음 |
-| 상세 | #34 "AI 요약" | 본문 요약, 댓글 흐름, 결론. 사용한 Tool `get_post(#34)` (코드 실행) |
-| AI 도우미 | 질문 | 답변, 참고 게시글 #34 링크, Tool `rag.answer` |
-| AI 도우미 | 제목·태그 추천 | 추천 제목과 Tag, 기존 Tag 후보 |
-| AI 도우미 | "이 글 댓글 요약해 줘" | 게시글 번호를 알려 달라는 안내, Tool 호출 없음 |
-| 모바일 폭 (390px) | 점검 결과가 있는 작성 화면 | 가로 넘침 없음 |
-
-## 구현하며 배운 점
-
-- Index를 만드는 과정과 질문으로 검색하는 과정을 나누면, 같은 게시판 데이터를 질문마다 다시 Embedding할 필요가 없다.
-- 질문과 Chunk Vector의 길이를 모두 1로 맞추면 두 Vector의 내적으로 Cosine Similarity를 구할 수 있다.
-- Embedding을 모두 만든 뒤에 DB를 바꾸면 API 호출 실패 시 기존 Index가 남는다. 기존 Chunk 삭제와 새 Chunk 저장을 하나의 Transaction으로 묶으면 저장 중 실패해도 이전 상태로 돌아갈 수 있다.
-- 테스트에서 Gemini Client만 가짜로 바꾸면 실제 API를 호출하지 않고도 응답 검증, 정규화, DB 저장까지 확인할 수 있다.
-- Top-k는 후보 수만 정한다. 무관한 질문에도 1~3위는 항상 있어서, "관련 있다"고 볼 절대 기준이 따로 필요하다. 실제로 측정해 보니 무관한 질문도 0.5 이상을 받아 Score를 확률처럼 읽으면 안 됐다.
-- 관련성과 충분성은 다르다. ns 수치 질문은 관련 글을 0.718로 찾지만 그 글에 수치가 없다. Score는 관련성만 보므로 충분성은 LLM에게 판단시켰다.
-- 검색된 글과 답변이 근거로 쓴 글은 다르다. 검색 1위가 무관한 글이어도 LLM이 실제 근거만 고르게 하면 출처 표시가 더 정확해진다.
-- Structured Output을 쓰면 LLM의 판단(근거 부족 여부, 근거 글 번호)을 코드의 분기 조건으로 쓸 수 있다. 다만 SDK의 `parsed`는 검증 실패를 조용히 `None`으로 바꾸므로 응답 텍스트를 직접 검증했다.
-- MCP Tool은 함수에 이름, 설명, 입력 Schema를 붙여 다른 프로세스가 찾고 부를 수 있게 만든 것이다. LLM이 없어도 Script가 Tool을 부를 수 있고, Day 5에서는 그 "무엇을 부를지"를 LLM이 정한다.
-- Tool 함수의 type hint가 그대로 입력·출력 Schema가 된다. 반환 타입을 `dict`로 두면 구조화된 결과가 비고, TypedDict로 두어야 Client가 필드를 코드로 읽을 수 있었다.
-- 예상한 실패는 `ToolError`로 던져야 이유가 Client까지 간다. 일반 예외는 "Error executing tool"만 전달되고 원인은 Server 로그에만 남는다.
-- stdio에서 stdout은 메시지 통로라 `print()` 한 줄도 통신에 섞인다. 같은 이유로 테스트의 monkeypatch는 자식 프로세스에 전달되지 않아, 자동 테스트는 같은 프로세스 안의 Client로 하고 실제 stdio는 스크립트로 따로 확인했다.
-- 의미가 가까운 것과 같은 질문인 것은 다르다. Chunk 단위 Top-k를 Post 단위 후보로 바꾸려면 전체를 받아 Post별로 묶어야 했다.
-- 글자 수와 Token 수는 다르다. 한국어 5,000자는 Embedding 입력 한도를 넘고, 넘친 부분은 오류 없이 잘렸다.
-- Function Calling에서 모델이 내놓는 것은 "이 함수를 불러 달라"는 요청이다. 실제 실행 여부와 인자 검증은 Agent 코드가 한다. 그래서 허용 Tool, 후보 ID, 같은 호출 반복, 상한을 모두 코드에서 막을 수 있었다.
-- Function Calling과 MCP는 다른 층이다. Agent가 모델의 호출 요청을 MCP `tools/call`로 바꾸고, MCP 결과를 Function Response로 바꿔 모델에 돌려준다. MCP의 `input_schema`는 Gemini 선언에 그대로 쓸 수 있었다.
-- 모델에게 인자를 열어 두면 없는 값을 지어낸다. 제목 없는 Draft에 제목을 만들어 넘겼고 검색 Score까지 바뀌었다. 모델이 바꾸면 안 되는 값은 선언에서 빼고 코드가 채웠다.
-- Agent라고 모든 요청을 Loop로 돌릴 필요는 없다. 모델이 결과를 보고 고를 것이 있는 곳에만 Loop를 두었다.
-- 모델에게 결론 하나만 받으면 근거와 어긋나도 알 수 없다. 판단을 Post별 비교로 쪼개고 Label은 코드가 계산하자, 비교 대상이 실제로 읽은 글과 같은지 검증할 수 있었다.
-- 사용한 Tool 목록은 모델에게 적게 하지 않고 실제 실행 기록으로 만들었다. 모델이 고른 호출과 코드가 보완한 호출을 구분해 보여 줄 수 있다.
-- MCP Client 블록 안에서 생긴 예외는 Client 내부 TaskGroup이 `ExceptionGroup`으로 감싸서 내보냈다. 그래서 LLM 실패는 Client를 닫기 전에 잡아 실행 결과로 바꿨다.
-
-## 한계점과 개선 아이디어
-
-- 새 Post나 Comment는 Index를 다시 만들 때 반영된다. Comment만 추가해도 해당 Post의 RAG Document가 바뀐다.
-- Chunk Size 500자와 Overlap 100자는 Seed 길이를 기준으로 정한 초기값이다. Day 3 평가에서는 문제가 보이지 않아 유지했다.
-- 요청당 Chunk 수를 20개로 제한해도 Gemini API의 분당 Token 한도는 넘을 수 있다.
-- Threshold 0.60은 현재 모델·Chunk 정책·Seed에서 질문 37개로 검증한 값이다. 무관한 "주식 투자" 질문(0.615)이 관련 질문 최저(0.611)보다 높아 Score만으로는 완벽히 나눌 수 없다. 이 질문은 LLM이 근거 부족으로 막았다. 평가 질문은 직접 만든 것이라 실제 사용자 질문과 다를 수 있고, 모델이나 Seed가 바뀌면 다시 측정해야 한다.
-- 근거 부족 판단(`insufficient_evidence`)은 LLM의 자기 판단이라 틀릴 수 있다.
-- 참고 게시글 검증은 "Context에 넣은 글인가"까지다. 답변 문장이 그 글로 실제 뒷받침되는지는 검증하지 않는다.
-- System Instruction으로 게시글 안의 지시를 따르지 말라고 했지만, Prompt Injection을 완전히 막지는 못한다.
-- MCP 검색 Tool의 0.60, 5개, 3개는 Draft 11개로 정한 초기값이다. 무관한 글도 0.60을 넘을 수 있어 최종 판단은 Agent에게 맡긴다.
-- Draft 검색에는 앞 2,000자만 쓴다. 질문이 뒤에 있는 긴 Draft는 기대 Post를 놓쳤다(12위). 질문이 앞에 있어도 긴 배경 설명이 Embedding을 희석해 거의 모든 글이 0.60을 넘었다. Day 5에서 Agent가 핵심 질문만 뽑아 넘기는 방식을 검토한다.
-- `suggest_tags`는 게시판에 없는 Tag를 추천하지 못하고, `회고`처럼 글 종류를 나타내는 Tag나 무관한 Tag(`proxy`)가 섞일 수 있다.
-- 새 Post와 Comment는 Index를 다시 만들기 전까지 두 검색 Tool에서 보이지 않는다. `get_post`는 바로 보인다.
-- Agent의 중복 판단과 추천은 모델에 의존한다. LMS 예시는 5번 모두 같은 판단이었지만 다른 Draft에서는 갈릴 수 있다. 비교 대상을 엄격하게 검증하므로 모델이 읽은 글을 빠뜨리면 실패로 끝난다.
-- 자유 입력의 요청 유형과 `has_draft`는 LLM 판단이다. 처음 Prompt에서는 제목 추천 요청을 Draft 없음으로 잘못 판단했다. 대비 예시를 넣은 뒤 24회는 모두 맞았지만 표본이 작다.
-- 긴 Draft는 앞 2,000자만 검색하고 핵심 질문을 따로 뽑지 않는다. 추출 효과를 측정하지 않았고 질문이 빠지거나 바뀔 위험이 있어서다. 자유 입력은 500자까지라 긴 Draft는 작성 화면에서 점검한다.
-- `duplicate_check` 한 번에 생성 호출이 4~5회 든다. Gemini 무료 등급(분당 15회)에서는 분당 3번 정도만 점검할 수 있고, 실제로 연속 실행 중 429가 났다.
-- 실행마다 MCP Server 자식 프로세스를 띄우는 데 약 1초가 든다. 동기 Gemini 호출은 실행 동안 Worker Thread 하나를 점유한다.
-
-## 기술 스택
-
-| 영역 | 기술 |
-|---|---|
-| Language | Python 3.14 |
-| Backend | FastAPI |
-| Frontend | HTML, CSS, JavaScript (fetch) |
-| Database | SQLite (`sqlite3`, ORM 없이 SQL 직접 작성) |
-| LLM / Embedding | Gemini API (`google-genai`), `gemini-3.5-flash-lite`, `gemini-embedding-001` (768차원) |
-| Vector 계산 | NumPy (Embedding은 SQLite에 저장) |
-| 테스트 | pytest, FastAPI TestClient, httpx2 |
-| MCP | MCP Python SDK v2 (`mcp==2.3.0`), stdio |
-| 코드 검사 | Ruff |
-
-## 실행 방법
-
-Windows PowerShell 기준이다. Python 3.14가 필요하다.
-
-```powershell
-# 1. 가상 환경 만들기 (3.14를 지정해서 실행)
-py -V:3.14 -m venv .venv
-
-# 2. 가상 환경 켜기
-.venv\Scripts\Activate.ps1
-
-# 3. 패키지 설치
-pip install -r requirements.txt
-
-# 4. 환경 변수 파일 만들기 (아래 "환경 변수" 참고해 값 채우기)
-Copy-Item .env.example .env
-
-# 5. seed data 넣기 (게시글 36개, 댓글 90개)
-python -m scripts.seed
-
-# 6. RAG Index 만들기 (Gemini Embedding API 호출, AI 도우미에 필요)
-python -m scripts.build_index
-
-# 7. 서버 실행
-uvicorn app.main:app --reload
-```
-
-### 환경 변수
-
-리포 최상위의 `.env`에 적는다. `.env`는 Git에 포함되지 않으며, `.env.example`이 항목 목록이다.
-
-| 변수 | 값 | 설명 |
-|---|---|---|
-| `GEMINI_API_KEY` | 발급받은 Key | [Google AI Studio](https://aistudio.google.com/apikey)에서 발급 |
-| `GEMINI_CHAT_MODEL` | `gemini-3.5-flash-lite` | 텍스트 생성 모델 ID |
-| `GEMINI_EMBED_MODEL` | `gemini-embedding-001` | Embedding 모델 ID (`.env.example`에 기본값 있음) |
-
-- 값이 비어 있으면 Gemini를 호출하는 시점에 어떤 변수가 비었는지 오류로 알려 준다.
-- 사용할 수 있는 모델 ID는 `python -m scripts.check_llm`으로 확인한다. 이 명령은 `GEMINI_CHAT_MODEL`이 채워져 있으면 짧은 생성 테스트도 실행한다.
-- `.env` 값은 같은 이름의 Windows 환경 변수보다 우선한다.
-
-### RAG Index 만들기
-
-```powershell
-python -m scripts.build_index
-# 게시글 36개에서 Chunk 40개를 저장했습니다. (...\data\bulletin.db)
-```
-
-모든 Post를 RAG Document로 바꾸고 Chunk로 나눈 뒤, 각 Chunk의 Embedding을 만들어 `chunks` 테이블에 저장한다. 실행할 때마다 Index 전체를 새로 만든다.
-
-- `scripts.seed`를 실행했거나 새 Post나 Comment를 작성했다면 다시 실행한다. 그전까지 새 글과 댓글은 Index에 반영되지 않는다.
-- 한 요청에 Chunk를 최대 20개씩 담는다(Seed 기준 2회 요청).
-- Embedding API 호출이 실패하면(사용량 한도 초과 등) 기존 Index는 그대로 남는다. 잠시 후 다시 실행하면 된다.
-
-서버를 실행하면 아래 주소로 접속한다.
-
-| 주소 | 설명 |
-|---|---|
-| http://127.0.0.1:8000/ | 게시판 화면 |
-| http://127.0.0.1:8000/assistant.html | AI 도우미 (RAG 질의응답) |
-| http://127.0.0.1:8000/docs | API 문서 (FastAPI 자동 생성) |
-
-문제가 생기면 먼저 아래를 확인한다.
-
-- `Activate.ps1`이 스크립트 실행 정책 때문에 막히면 `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`를 한 번 실행하거나, 명령 프롬프트(cmd)에서 `.venv\Scripts\activate.bat`을 사용한다.
-- `python -m scripts.seed`는 기존 Post와 Comment를 모두 지우고 처음 상태로 되돌린다. 직접 작성한 글도 사라진다. RAG Index도 함께 지워지므로 `python -m scripts.build_index`를 다시 실행한다.
-- DB 파일(`data/bulletin.db`)은 처음 실행할 때 생성되며 Git에는 포함되지 않는다.
-- MCP Tool이 "RAG Index가 비어 있습니다" 오류를 반환하면 `python -m scripts.build_index`를 실행한다.
-- AI 도우미가 503을 반환하면 RAG Index가 없거나 다른 Embedding 모델로 만들어진 것이다. `python -m scripts.build_index`를 실행한다.
-- AI 도우미가 502 "AI 서비스 호출에 실패했습니다."를 반환하면 `.env` 값(특히 `GEMINI_CHAT_MODEL`)과 서버 콘솔의 오류를 확인한다.
-
-### MCP Server 확인
-
-```powershell
-python -m scripts.check_mcp
-```
-
-MCP Client가 `python -m app.mcp_server`를 자식 프로세스로 띄워 Tool 목록을 조회하고 3개 Tool과 실패 경로(없는 ID, 빈 본문)를 호출한다. 실제 DB를 읽기만 하고, Embedding API를 2번 호출한다. Server 로그는 같은 터미널에 stderr로 보인다. 다른 MCP Client에 연결할 때도 실행 명령은 `python -m app.mcp_server`(작업 폴더는 리포 최상위)다.
-
-### Agent 확인
-
-```powershell
-python -m scripts.check_agent              # 테스트 요청 6개
-python -m scripts.check_agent --repeat 5   # LMS 예시 Draft 점검 5회, 판단 분포
-```
-
-실제 stdio MCP Server와 Gemini API로 Agent를 실행한다. 실제 DB를 읽기만 하고 글을 저장하지 않는다. 실행 기록은 콘솔과 `logs/agent.log`에 남는다. 반복 실행은 무료 등급 분당 요청 한도 때문에 실행 사이에 25초를 쉰다.
-
-### 테스트 실행
+### 검증 명령
 
 ```powershell
 pytest
@@ -411,113 +332,103 @@ ruff check
 ruff format --check
 ```
 
-게시판 테스트는 FastAPI TestClient로 API를 호출해 상태 코드와 응답 JSON을 검증한다. 테스트마다 임시 DB 파일을 쓰므로 실제 `data/bulletin.db`는 바뀌지 않는다.
+구현 완료 시점 기록은 pytest 139개 통과(게시판 21, RAG 인덱스 11, RAG 질의응답 23, MCP 28, Agent 56), Ruff 검사와 형식 검사 통과. 기본 데이터에서 RAG 문서 36개, 청크 40개, 길이를 약 1로 맞춘 768차원 벡터 40개 저장을 확인함.
 
-RAG 테스트는 RAG Document 변환, Chunk 분할, RAG Index 저장(`test_rag.py`)과 검색, Threshold, 답변 형식 검증, 참고 게시글 검증, 오류 응답(`test_rag_ask.py`)을 검증한다. 실제 Gemini API는 호출하지 않는다. API를 호출하는 Client만 가짜로 바꾸고, 나머지는 실제 코드로 실행한다. 검색 순위를 검증하려고 방향이 서로 다른 가짜 Vector를 쓴다.
+- 게시판 테스트는 FastAPI TestClient와 테스트별 임시 SQLite DB로 상태 코드와 응답 JSON을 검증함.
+- RAG 테스트는 Gemini 클라이언트를 테스트용으로 교체함. RAG 문서 변환·청크 분할, 벡터 정규화·저장, 검색 순위, 기준값, 생성 응답과 참고 게시글 검증, 오류 응답 확인.
+- MCP 테스트는 같은 프로세스 안의 서버에 클라이언트를 연결해 실제 MCP 메시지로 호출함. 입출력 스키마, 입력 검증, 게시글별 최고 점수, 기준값과 반올림 순서, 태그 집계와 동점 순서, 오류 변환 확인.
+- Agent 테스트는 Gemini의 호출 요청 순서를 정해 두고 MCP는 같은 프로세스 안의 서버에 연결함. 유형과 요청 필드, 게시글 ID 추출, 여러 호출의 응답 순서, 같은 호출·후보 밖 조회 거부, 반복 상한, 필수 호출 보완, 부분 실패, 비교 대상·추천 대상 검증, 로그 및 저장 분리 확인.
 
-MCP 테스트(`test_mcp.py`)는 MCP Client를 같은 프로세스 안의 Server에 연결해 실제 MCP 메시지로 Tool을 호출한다. Tool 목록과 Schema, 입력 검증, Post별 최고 Score, Threshold와 반올림 순서, Tag 집계와 동점 순서, 오류 변환을 검증한다.
+```powershell
+python -m scripts.check_mcp
+python -m scripts.check_agent
+python -m scripts.check_agent --repeat 5
+```
 
-Agent 테스트(`test_agent.py`)는 가짜 Gemini가 정해 둔 Function Call 순서를 돌려주고, MCP는 같은 프로세스 안의 Server에 연결한다. 실제 모델로는 재현하기 어려운 Loop 정책을 검증한다: 요청 Field 조합, 분류 분기와 `needs_input`, Post ID 추출, 한 응답의 여러 호출과 Function Response 개수, 후보 밖 ID·검색 전 조회·같은 호출의 거부, 라운드 상한, 필수 호출 보완과 다음 후보 조회, 상태별 결과(`ok`, `partial`, `failed`), 중복 판단 Label과 비교 결과 검증, 추천 대상 검증, 로그 파일 내용, 글이 저장되지 않음.
+`check_mcp`는 자식 프로세스와 연결해 도구 목록, 도구 3개, 실패 경로 두 개를 확인하고 임베딩을 두 번 요청함. 다른 MCP 클라이언트도 프로젝트 최상위에서 `python -m app.mcp_server`로 연결할 수 있음. `check_agent`는 실제 MCP 서버와 Gemini API에 연결해 요청 6개를 처리함. `--repeat 5`는 유형을 지정한 통합 시나리오를 반복하며, 분당 요청 한도 때문에 실행 사이를 25초 띄움. 두 확인 스크립트는 게시판 DB를 조회하고, Agent 실행 기록은 콘솔과 `logs/agent.log`에 남김.
 
-## 폴더 구조
+### 구현 순서
+
+| 단계 | 구현 내용 |
+|---|---|
+| Day 1 | 게시판 목록·상세·작성·댓글·태그 필터 |
+| Day 2 | Gemini API 연동과 RAG 문서·청크·임베딩 저장 |
+| Day 3 | RAG 질의응답과 AI 도우미 화면 |
+| Day 4 | MCP 서버와 도구 3개 |
+| Day 5 | Agent의 네 요청 유형, 화면 기능 연결, 통합 시나리오 검증 |
+
+## 구현하며 배운 점
+
+### 검색과 생성
+
+- 인덱스 생성과 질문 검색을 나눠 두면 게시글 임베딩을 질문마다 만들 필요가 없음. 양쪽 벡터 길이를 1로 맞추면 내적만으로 코사인 유사도를 계산할 수 있음.
+- 임베딩이 모두 준비된 뒤 트랜잭션에서 청크를 교체하면 외부 호출 실패와 DB 저장 중 실패 모두에서 기존 인덱스를 보존할 수 있음. 테스트에서 Gemini 클라이언트만 바꿔 응답 검증부터 정규화와 DB 저장까지 확인함.
+- 상위 `k`개를 고르면 무관한 질문에도 순위가 생김. 실제로 무관한 질문에서도 0.5 이상을 받았으므로 별도 기준값이 필요했고, 유사도를 정답 확률로 볼 수 없었음.
+- 나노초 수치 질문은 0.718로 관련 글을 찾았지만 그 글에 수치가 없었음. 검색 점수로 알 수 있는 것은 질문과 글의 관련성이었고, 답하기에 충분한지는 응답 모델이 따로 판단함.
+- 검색 1위가 답변의 근거인 것은 아님. 뮤텍스 질문에서는 실제 근거인 2위 게시글만 표시하는 편이 정확했음. 답변에 사용한 글 번호와 근거 부족 여부를 구조화된 값으로 받아 코드에서 확인함.
+- SDK의 `parsed`는 형식 검증 실패 시 이유를 드러내지 않고 `None`을 반환했음. 응답 텍스트를 Pydantic으로 직접 검증해 어느 단계에서 거부됐는지 기록함.
+
+### MCP
+
+- 도구에 이름, 설명, 입출력 형식을 붙이면 스크립트에서도 다른 프로세스의 함수를 조회하고 실행할 수 있음. Agent를 붙인 후에는 모델이 필요한 도구를 선택함.
+- 함수 타입 힌트에서 입출력 스키마를 만들 수 있었음. 일반 `dict` 반환은 구조화된 필드를 제공하지 않아, 클라이언트에서 필요한 필드를 읽을 수 있도록 `TypedDict`로 반환 형식을 지정함.
+- 발생할 수 있는 실패는 `ToolError`에 이유를 넣어야 클라이언트까지 전달됨. 일반 예외는 클라이언트에 공통 오류가 보이고 원인은 서버 로그에 남음.
+- stdio의 stdout에 `print()`를 쓰면 프로토콜 메시지와 섞임. 테스트의 monkeypatch도 자식 프로세스로 넘어가지 않아, 자동 테스트는 같은 프로세스에서 실행하고 실제 stdio는 확인 스크립트에서 따로 확인함.
+- 청크 단위 상위 검색 결과만 쓰면 한 게시글의 여러 청크가 후보 자리를 차지할 수 있음. 전체 점수를 받아 게시글별 최고 점수로 다시 묶어 중복 점검 후보를 골랐음.
+- 글자 수와 토큰 수는 다름. 한국어 5,000자는 임베딩 입력 한도를 넘었고, 초과한 뒷부분이 오류 없이 잘린 것으로 관찰됨.
+
+### Agent
+
+- Gemini의 Function Calling은 호출 요청을 반환함. Agent가 도구 목록과 인자, 후보 ID를 검증한 뒤 MCP `tools/call`로 실행하고 결과를 모델의 Function Response로 돌려줌. MCP 도구의 `input_schema`를 Gemini 선언에 재사용함.
+- 모델에 초안 인자를 맡겼더니 없는 제목을 만들어 검색 점수가 바뀌었음. 코드에서 원본 초안을 채운 뒤부터 도구 선택과 입력 보존을 분리할 수 있었음.
+- 질문 답변·요약·제목 추천은 처리 경로가 정해져 있었음. 검색 후 어떤 원문을 더 읽을지 선택해야 하는 중복 점검에만 반복을 둠.
+- 모델에 결론만 받으면 근거와 어긋난 판단을 검증하기 어려웠음. 읽은 게시글별로 비교 결과를 받고 그 결과를 코드에서 집계하니 비교 대상 누락과 조회하지 않은 글의 사용을 확인할 수 있었음.
+- 도구 목록을 실제 호출 기록으로 만들면 모델이 선택한 도구와 코드가 보완한 도구, 실패·거부 이유를 확인할 수 있음.
+- MCP 클라이언트 블록 밖으로 나온 예외는 내부 TaskGroup이 `ExceptionGroup`으로 감쌌음. 모델 호출·출력 오류는 클라이언트를 닫기 전에 잡아 Agent 실행 결과로 변환함.
+
+## 한계점과 개선 아이디어
+
+| 현재 한계 | 영향 또는 개선 방향 |
+|---|---|
+| 새 게시글과 댓글이 검색 인덱스에 즉시 반영되지 않음 | `get_post`는 새 댓글도 바로 읽지만 RAG와 두 MCP 검색 도구는 재생성 전 데이터를 사용함. 게시글 단위의 인덱스 갱신이 필요해지면 새 댓글을 포함해 해당 글의 청크를 다시 만드는 방식 검토 |
+| 청크 500자·겹침 100자, 검색 기준 0.60 | 기본 데이터와 현재 모델 기준. 37개 질문 중 무관한 주식 투자 질문(0.615)이 관련 질문 최저점(0.611)보다 높았고, 생성 모델에서 근거 부족으로 처리함. 모델이나 기본 데이터가 바뀌면 그 조건에서 검색 순위와 적절한 기준 재측정 |
+| 생성 모델이 근거 부족 여부를 판단함 | 참고 게시글 ID가 전달한 글인지까지 확인함. 답변의 각 문장을 실제로 뒷받침하는지는 확인하지 않아, 근거 문장 단위의 검증이 추가 과제 |
+| 게시글을 프롬프트의 참고 자료로 전달함 | 게시글 안의 지시를 따르지 않도록 지시하지만, 자료 속 지시가 답변에 영향을 주는 프롬프트 인젝션 가능성이 남음 |
+| 긴 초안의 검색 텍스트는 앞 2,000자 | 질문이 뒤에 있는 실험에서 기대 글이 12위였음. 앞에 있어도 배경 설명이 길면 거의 모든 점수가 0.60을 넘었음. 핵심 질문 추출은 효과 측정과 긴 초안 평가가 필요한 개선 후보. 현재 자유 입력은 500자 제한이므로 긴 글 점검은 작성 화면에서 가능 |
+| MCP 검색 기준은 초안 11개로 정한 초기값 | 유사도 0.60, 후보 5개, 태그 집계용 후보 3개는 작은 표본에서 측정한 값. 무관하거나 장르만 비슷한 글도 후보로 남을 수 있어 Agent가 원문을 확인함 |
+| 기존 태그 집계에 `회고`, `proxy` 같은 후보가 섞임 | MCP 태그 도구는 게시판에 있는 태그만 반환함. Agent가 초안과 출처 글을 고려해 걸러 내거나 새 태그를 생성함 |
+| 자유 입력 분류와 중복 판단이 모델에 의존함 | 초안 유무를 잘못 분류한 사례가 있었고, 프롬프트 수정 후 검증은 24회 규모. 같은 자료로 게시글별 판단이 달라질 수 있으며, 읽은 글을 비교에서 누락하면 출력 검증 실패로 처리함 |
+| Gemini에 요청을 몰아서 보낼 때 사용량 한도를 넘을 수 있음 | 임베딩 요청당 20개 제한은 분당 토큰 한도를 보장하지 않음. 중복 점검은 관측 기준 생성 4~5회로, 검증에 사용한 무료 등급의 분당 15회 한도에서는 연속 실행 중 429 발생. 반복 스크립트에 25초 간격 적용 |
+| 실행마다 MCP 서버를 새로 시작하고 동기 Gemini 호출이 스레드를 점유함 | MCP 프로세스 시작·종료에 약 1초 소요. 동시 사용자가 늘면 연결과 모델 호출에 드는 시간을 따로 측정할 필요가 있음 |
+
+## 폴더 구조와 설계 문서
 
 ```text
 w16-AI-bulletin/
 ├── app/
-│   ├── main.py          FastAPI 앱, 라우트, 입력 검증, 정적 파일 서빙
-│   ├── db.py            DB 연결, SQL 함수, Tag 정규화 (FastAPI에 의존하지 않음)
-│   ├── llm.py           Gemini Client, 텍스트 생성, Embedding 생성·검증·정규화
-│   ├── rag.py           RAG Index 생성, 검색(search), 답변 생성(answer)
-│   ├── mcp_server.py    MCP Server와 Tool 3개 (python -m app.mcp_server)
-│   ├── agent.py         Agent: 요청 유형 결정, Tool 실행, 판단, 실행 로그
-│   ├── schema.sql       테이블 정의
-│   └── static/          화면별 HTML, JS와 공통 JS, CSS
+│   ├── main.py          FastAPI 라우트, 입력 검증, 정적 파일 제공
+│   ├── db.py            SQLite 연결, 게시판 조회·저장, 태그 정규화
+│   ├── schema.sql       게시판과 RAG 인덱스 테이블
+│   ├── llm.py           Gemini 텍스트 생성, 임베딩 검증·정규화
+│   ├── rag.py           RAG 문서 변환, 인덱스 생성, 검색과 답변
+│   ├── mcp_server.py    MCP 서버 및 도구 3개
+│   ├── agent.py         요청 분류, 도구 실행, 결과 검증과 로그
+│   └── static/          화면별 HTML·JS, 공통 JS·CSS
 ├── scripts/
-│   ├── seed.py          DB 초기화와 seed data 적재
-│   ├── build_index.py   RAG Index 전체 재생성
-│   ├── check_llm.py     Gemini 모델 ID 확인과 생성 테스트
-│   ├── check_mcp.py     MCP Server를 stdio로 띄워 Tool 호출 확인
-│   └── check_agent.py   실제 stdio와 Gemini로 Agent 요청 실행
-├── data/seed_posts.json seed 원본
-├── tests/               API 테스트, RAG 테스트, MCP 테스트, Agent 테스트
-├── logs/agent.log       Agent 실행 로그 (실행 시 생성, Git 제외)
-├── docs/                PRD, ADR (설계 결정 기록)
-└── GLOSSARY.md          용어 정의
+│   ├── seed.py          기본 데이터 적재
+│   ├── build_index.py   RAG 인덱스 생성
+│   ├── check_llm.py     Gemini 모델 ID와 생성 호출 확인
+│   ├── check_mcp.py     실제 stdio로 MCP 호출 확인
+│   └── check_agent.py   실제 MCP와 Gemini로 Agent 실행 확인
+├── data/seed_posts.json 기본 데이터 원본
+├── logs/agent.log       실행 시 생성되는 Agent 로그
+├── tests/               게시판 API·RAG·MCP·Agent 테스트
+├── docs/                PRD와 설계 결정 기록
+└── GLOSSARY.md          용어집
 ```
 
-`db.py`와 `llm.py`가 FastAPI에 의존하지 않는 이유는 Web API, seed script, RAG Index 생성, 이후의 MCP server와 Agent가 같은 함수를 재사용하기 위해서다.
+`db.py`와 `llm.py`를 FastAPI와 분리해 웹 API, 적재 및 인덱스 스크립트, MCP 서버, Agent가 같은 함수를 재사용함.
 
-## API
-
-| Method | Path | 설명 |
-|---|---|---|
-| GET | `/api/posts` | Post 목록 (최신순). `?tag=rag`로 Tag 필터 |
-| GET | `/api/posts/{id}` | Post 상세 (Comment 포함) |
-| POST | `/api/posts` | Post 작성 |
-| POST | `/api/posts/{id}/comments` | Comment 작성 |
-| POST | `/api/rag/ask` | 게시판 근거 질의응답 |
-| POST | `/api/agent/run` | Agent 실행 (AI로 점검, AI 요약, AI 도우미) |
-
-`/api/rag/ask` 요청과 응답:
-
-```json
-{"question": "잠근 사람만 해제할 수 있는 동기화 도구는 무엇인가요?"}
-```
-
-```json
-{
-  "answer": "뮤텍스는 소유권이 있어서 잠근 스레드만 해제할 수 있습니다.",
-  "insufficient_evidence": false,
-  "sources": [{"id": 22, "title": "뮤텍스와 세마포어, 언제 무엇을 쓰나요?"}]
-}
-```
-
-입력 검증은 Pydantic으로 한다.
-
-| 필드 | 규칙 |
-|---|---|
-| Post 제목 | 1~100자 |
-| Post 본문 | 1~5,000자 |
-| 작성자 | 1~30자 |
-| Comment 본문 | 1~1,000자 |
-| Tag | 정규화 후 최대 5개, 각 20자 이하 |
-| 질문 | 1~500자 |
-
-없는 Post는 404, 입력 검증 실패는 422를 반환한다. `/api/rag/ask`는 근거가 부족해도 200으로 답하고, Gemini 호출 실패나 잘못된 AI 응답은 502, RAG Index 문제는 503을 반환한다.
-
-`/api/agent/run`은 화면 버튼이면 `type`과 필요한 값 하나를, 자유 입력이면 `message`만 보낸다.
-
-```json
-{"type": "duplicate_check", "draft": {"title": "", "body": "..."}}
-{"type": "summarize", "post_id": 34}
-{"message": "#34 게시글 댓글 흐름 정리해 줘"}
-```
-
-```json
-{
-  "run_id": "15be19be",
-  "type": "duplicate_check",
-  "type_source": "ui",
-  "status": "ok",
-  "result": {"assessment": "likely", "related_posts": [], "recommendation": "comment_on_existing", "target_post_id": 34, "...": "..."},
-  "message": null,
-  "tools": [{"name": "get_post", "kind": "mcp", "by": "model", "args": {"post_id": 34}, "outcome": "ok", "error": null}]
-}
-```
-
-Tool 실패나 AI 호출 실패도 200으로 보내고 `status`(`partial`, `failed`)와 `message`, `tools[].error`로 이유를 알린다. 422는 입력 검증, 500은 예상하지 못한 오류에만 쓴다. 전체 계약은 [PRD §10.10](docs/PRD.md#1010-post-apiagentrun)에 있다.
-
-## 데이터 모델
-
-테이블은 게시판용 `posts`, `comments`, `post_tags`와 RAG Index용 `chunks`, 모두 4개다.
-
-- Post와 Comment는 저장 후 수정하거나 삭제하지 않는다. RAG Index 동기화를 단순하게 유지하기 위한 결정이다. 새 Post나 Comment는 Index를 수동으로 다시 만들 때 반영된다. ([ADR-0001](docs/adr/0001-post-comment-append-only.md))
-- Tag는 별도 테이블 없이 `post_tags`에 소문자 문자열로 저장한다. ([ADR-0002](docs/adr/0002-tags-stored-as-strings-in-post-tags.md))
-- Tag는 저장할 때 앞뒤 공백과 앞의 `#`을 지우고 소문자로 바꾼 뒤 중복을 뺀다. (`#RAG`와 `rag`는 같은 Tag)
-- `chunks`는 Chunk 텍스트와 정규화한 768차원 Embedding(float32 BLOB)을 `post_id`로 원본 Post에 연결해 저장한다. 같은 Post의 같은 순번 Chunk는 한 번만 저장된다.
-
-## 설계 문서
-
-- [PRD](docs/PRD.md): 범위, 구조, API, 테스트 기준
-- [ADR](docs/adr/): 주요 설계 결정과 이유
-- [GLOSSARY](GLOSSARY.md): Post, Comment, Author, Tag, RAG Document, Chunk, RAG Index, Source(참고 게시글), Insufficient Evidence(근거 부족), Draft(초안), Similar Post(유사 게시글), Duplicate Post(중복 게시글), Duplicate Assessment(중복 판단), Recommendation(추천 행동), Request Type(요청 유형), Agent Run(Agent 실행), Tool Trace(사용 Tool 목록) 용어
+- [PRD](docs/PRD.md) · 범위, 상세 설계, 입출력 명세와 검증 범위
+- [ADR](docs/adr/) · 주요 설계 결정과 검토한 대안
+- [용어집](GLOSSARY.md) · 게시판, RAG, 글쓰기 보조, Agent에서 쓰는 용어

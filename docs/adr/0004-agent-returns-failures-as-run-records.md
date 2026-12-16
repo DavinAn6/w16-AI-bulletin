@@ -1,13 +1,18 @@
-# Agent는 처리된 실패도 HTTP 200 실행 기록으로 반환한다
+# ADR-0004. Agent가 처리한 실패는 HTTP 200 실행 결과로 반환
 
-`POST /api/agent/run`은 Tool 실패, Gemini 호출 실패, LLM 출력 오류처럼 예상하고 처리한 실패도 HTTP 200으로 응답한다. 응답 본문의 `status`(`ok`, `partial`, `failed`, `needs_input`, `unsupported`)로 결과를 구분한다. 422는 입력 검증 실패에만, 500은 예상하지 못한 예외에만 쓴다. LMS는 Tool 실패 이유를 최종 답변에 반영하고 사용한 Tool 목록을 표시하도록 요구한다. 실패를 4xx·5xx로 보내면 `detail` 문자열만 남아서, 실패하기까지 실행한 Tool과 각 실패 이유를 사용자에게 보여 줄 수 없다.
+## 결정
 
-## Considered Options
+`POST /api/agent/run`은 도구 실패, Gemini 호출 실패, 출력 검증 실패를 처리한 뒤 HTTP 200과 실행 결과를 반환함. 호출자는 본문의 `status`로 `ok`, `partial`, `failed`, `needs_input`, `unsupported`를 구분함. 입력 검증 실패는 422, 예상하지 못한 예외는 500으로 응답함.
 
-- **기존 `/api/rag/ask` 관례 (Index 문제 503, AI 호출·출력 오류 502)**: 기존 API와 일관되고 HTTP Status만으로 실패를 알 수 있다. 대신 실패한 실행의 Tool Trace와 부분 결과를 응답에 담을 수 없다.
+## 이유
 
-## Consequences
+과제에서는 도구가 실패한 이유와 그때까지 사용한 도구 목록을 화면에 표시해야 함. 현재 FastAPI의 기본 오류 응답처럼 `detail` 문자열만 보내면 부분 결과와 개별 도구의 실패 이유가 사라짐.
 
-- 프런트엔드는 HTTP 성공 여부가 아니라 `status`를 보고 결과, 안내 문구, 실패를 나눠 표시해야 한다.
-- 모니터링이나 테스트에서 HTTP Status만 보면 Agent 실패를 놓친다. `status`와 `logs/agent.log`를 함께 확인한다.
-- `/api/rag/ask`는 기존 502·503 관례를 유지한다. 같은 RAG 실패라도 두 API의 HTTP Status가 다르다.
+## 검토한 대안
+
+`/api/rag/ask`처럼 AI 호출·출력 오류는 502, 인덱스 문제는 503으로 응답하는 방식. 상태 코드만으로 실패 원인을 나눌 수 있음. Agent 실행 기록도 전달하려면 기본 오류 응답과 별도로 오류 본문을 정의하고 화면에서 파싱해야 함.
+
+## 영향
+
+- 화면은 `status`에 따라 결과와 안내를 표시함. 테스트와 운영 시 상태 코드 외에 응답의 `status`와 `logs/agent.log`를 확인함.
+- 같은 RAG 실패도 `/api/rag/ask`에서는 502·503, Agent를 거친 경우에는 HTTP 200과 `status: failed`로 전달됨.
