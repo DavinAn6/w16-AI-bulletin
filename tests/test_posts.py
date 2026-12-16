@@ -27,7 +27,10 @@ def test_web_entry_and_assets(client):
     assert response.status_code == 200
     assert response.content_type.startswith('text/html')
     assert '자취 생활 Q&A' in response.get_data(as_text=True)
-    assert client.get('/static/app.js').status_code == 200
+    assert 'type="module" src="/static/js/app.js"' in response.get_data(as_text=True)
+    for module in ('app', 'common', 'posts', 'assistant', 'review'):
+        asset = client.get(f'/static/js/{module}.js')
+        assert asset.status_code == 200 and 'javascript' in asset.mimetype
     assert client.get('/static/style.css').status_code == 200
 
 
