@@ -877,3 +877,21 @@ def test_compose_draft_schema_requires_topic():
     assert schema["properties"]["body"]["default"] == ""
     assert "저장" in tools["compose_draft"]["description"]
     assert "발행하지 않는다" in tools["compose_draft"]["description"]
+
+
+def test_search_posts_includes_comment_count(db, monkeypatch):
+    post = add_post("댓글 있는 글", ["rag"], [1.0, 0.0])
+    repo.add_comment(post["id"], "student01", "첫 번째 댓글입니다.")
+    repo.add_comment(post["id"], "student02", "두 번째 댓글입니다.")
+    monkeypatch.setattr(llm, "embed", lambda texts: [[1.0, 0.0] for _ in texts])
+
+    query = registry.run("search_posts", {"query": "댓글", "limit": 3})
+    browse = registry.run("search_posts", {"tag": "rag", "limit": 3})
+    duplicate = registry.run(
+        "detect_duplicate",
+        {"title": "댓글 있는 글", "body": "본문"},
+    )
+
+    assert query["result"]["results"][0]["comment_count"] == 2
+    assert browse["result"]["results"][0]["comment_count"] == 2
+    assert duplicate["result"]["candidates"][0]["comment_count"] == 2

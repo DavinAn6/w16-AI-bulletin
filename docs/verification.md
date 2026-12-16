@@ -605,6 +605,16 @@
 - 정적 프론트 테스트 1개 추가, JS 문법 검사 통과
 - 전체 **364개 통과**, 문서 **187개 OK**
 
+### 후보에 comment_count 포함 (2026-12-16)
+
+- `retriever.search`가 글의 댓글 수(`len(post["comments"])`)를 결과에 포함
+- `search_posts` query/browse 결과와 `_candidate`(`search_posts`·`detect_duplicate` 후보)에 `comment_count` 추가
+- `post_summary`의 `needs_choice` 후보와 `agent.evidence` sources에 `comment_count` 전달
+- AI 도우미 후보/근거 목록과 글쓰기 중복 후보 UI에 `댓글 N` 표시
+- live `search_posts(tag="rag")`: 후보 3개의 댓글 수 2, 2, 1 확인
+- 테스트 1개 추가 + 기존 후보/근거/프론트 테스트 보강, JS 문법 검사 통과
+- 전체 **365개 통과**, 문서 **187개 OK**
+
 ### AI 태그 파생 데이터 (2026-12-12)
 
 - `posts.tags`는 작성자 표시용으로 그대로 유지

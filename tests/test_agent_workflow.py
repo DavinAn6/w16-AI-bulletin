@@ -164,6 +164,7 @@ def candidate(post_id, title, score):
         "score": score,
         "source_type": "post",
         "snippet": "내용",
+        "comment_count": 3,
     }
 
 
@@ -190,6 +191,7 @@ def test_post_summary_needs_choice_for_close_candidates():
         "p1",
         "p2",
     ]
+    assert result["result"]["candidates"][0]["comment_count"] == 3
     assert result["tools_used"] == ["search_posts"]
 
 

@@ -57,6 +57,7 @@ def search(question, *, k=None, embed_fn=None, tag=None, days=None, include_ai_t
                 "comment_id": chunk["comment_id"],
                 "created_at": post["created_at"],
                 "tags": post["tags"],
+                "comment_count": len(post.get("comments") or []),
             }
         )
     return results

@@ -209,7 +209,7 @@ assistant.html #ask
 ├─ router.RequestRouter: auto → agent
 ├─ AgentLoop: system prompt → tool 선택·실행 반복
 ├─ Evidence: tool 결과 → sources/related/max_score
-└─ renderAgentResult(): answer + tools_used/tools_failed + sources + related
+└─ renderAgentResult(): answer + tools_used/tools_failed + sources/related/candidates(comment_count)
 
 assistant.html #summarize
 └─ POST /api/agent/run {intent:"post_summary", question [, post_id]}
@@ -504,7 +504,7 @@ python scripts/check_docs.py
 | `indexer.index_all(missing_only)` | bool | 총 청크 수 | — |
 | `indexer.submit(post_id)` | ID | 청크 수 | 동기, 큐 교체 지점 |
 | `retriever._dot(a, b)` | 벡터 2개 | 유사도 | L2 정규화 가정 |
-| `retriever.search(question, k, embed_fn, tag, days, include_ai_tags, keyword)` | 질문 | 글 단위 결과 | Dense 단일 순위, 생성일·태그 포함 |
+| `retriever.search(question, k, embed_fn, tag, days, include_ai_tags, keyword)` | 질문 | 글 단위 결과 | Dense 단일 순위, 생성일·태그·comment_count 포함 |
 | `retriever.search_chunks(question, k, embed_fn, ...)` | 질문 | 청크 후보 + vector | MMR용 |
 | `retriever.group_posts(chunks, k)` | 청크 목록 | 글 단위 결과 | 글별 최고 점수 |
 | `answer.build_prompt(question, results)` | 질문·결과 | 프롬프트 | 글 + 청크 묶음 |
@@ -598,7 +598,7 @@ python scripts/check_docs.py
 | `agent.ledger.CallLedger` | `(tool, canonical args)` 상태 | execute/skip/finalize | 성공 반복 skip, 오류 1회 재시도 |
 | `agent.runlog.StepRecorder` | tool 호출 1건 | step 요약 | args는 redaction |
 | `workflows.run_writing_check(draft, executor, trace_id, recorder)` | draft | writing_check envelope | duplicate/title/tags |
-| `workflows.run_post_summary(question, post_id, executor, trace_id, recorder)` | 질문·post_id | post_summary envelope | 후보 검색/needs_choice/요약 |
+| `workflows.run_post_summary(question, post_id, executor, trace_id, recorder)` | 질문·post_id | post_summary envelope | 후보 검색/needs_choice/요약, 후보에 comment_count |
 
 ### `autotag.py`
 
@@ -630,7 +630,7 @@ python scripts/check_docs.py
 | `audit.result_summary(response)` | 응답 | `result_keys`/`result_count` | 결과 본문 제외 |
 | `audit._rotate(path, backups)` | 경로·개수 | — | `.1`~`.N` 교체 |
 | `audit.write(entry)` | 로그 항목 | — | JSONL append + rotation |
-| `handlers._candidate(result)` | 검색 결과 | 요약 dict | snippet 160자 |
+| `handlers._candidate(result)` | 검색 결과 | 요약 dict | snippet 160자, comment_count 포함 |
 | `handlers._duplicate_level(max_score)` | 점수 | duplicate/similar/none | 임계값 2개 |
 | `handlers._contains_tag(text, tag)` | 텍스트·태그 | bool | ASCII 경계, 한글 substring |
 | `handlers._fallback_tags(title, body, limit)` | 제목·본문 | 태그 목록 | 기존 태그 빈도 매칭 |

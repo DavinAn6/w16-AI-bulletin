@@ -141,6 +141,7 @@ def test_write_page_connects_agent_writing_check(client):
     assert "tags" in html
     assert "Day 5에 연결됩니다" not in html
     assert "/api/posts" in html
+    assert "comment_count" in html
 
 
 def test_write_page_guards_duplicate_check_requests(client):
@@ -192,3 +193,4 @@ def test_assistant_page_shows_tool_usage(client):
     assert "tools_failed" in html
     assert "사용한 tool" in html
     assert "실패한 tool" in html
+    assert "comment_count" in html

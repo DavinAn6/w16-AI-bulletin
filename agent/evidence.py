@@ -50,6 +50,7 @@ class Evidence:
             "score": 0.0,
             "source_type": "post",
             "snippet": (post.get("body") or "")[:120],
+            "comment_count": len(post.get("comments") or []),
         }
         self._append_source(source)
         self._append_related(source)
@@ -73,6 +74,7 @@ class Evidence:
             "score": score,
             "source_type": item.get("source_type", "post"),
             "snippet": (item.get("snippet") or item.get("text") or "")[:120],
+            "comment_count": item.get("comment_count") or 0,
         }
 
     def _score(self, value):

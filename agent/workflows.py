@@ -158,6 +158,7 @@ def run_post_summary(
             "score": item.get("score"),
             "source_type": item.get("source_type", "post"),
             "snippet": item.get("snippet", ""),
+            "comment_count": item.get("comment_count") or 0,
         }
 
     def summary_result(result, score=0.0):

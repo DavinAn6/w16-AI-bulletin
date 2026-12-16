@@ -47,10 +47,13 @@
       el.className = 'sources';
       el.innerHTML = items.map((s, i) => {
         const score = typeof s.score === 'number' ? s.score.toFixed(3) : '-';
+        const comments = typeof s.comment_count === 'number'
+          ? ` · 댓글 ${s.comment_count}`
+          : '';
         return `
         <div class="comment">
           <a href="/post.html?id=${s.post_id}">[${label} ${i + 1}] ${esc(s.title)}</a>
-          <span class="meta">${s.source_type === 'comment' ? '댓글' : '본문'} · ${score}</span>
+          <span class="meta">${s.source_type === 'comment' ? '댓글' : '본문'} · ${score}${comments}</span>
           <div class="meta">${esc(s.snippet)}…</div>
         </div>`;
       }).join('');
@@ -116,12 +119,17 @@
       out.innerHTML = `<div class="answer">${esc(answer)}</div>`;
 
       if (result.needs_choice && (result.candidates || []).length) {
-        out.innerHTML += result.candidates.map((candidate) => `
+        out.innerHTML += result.candidates.map((candidate) => {
+          const comments = typeof candidate.comment_count === 'number'
+            ? ` · 댓글 ${candidate.comment_count}`
+            : '';
+          return `
           <div class="comment">
             <button type="button" class="secondary" data-post-id="${esc(candidate.post_id)}">${esc(candidate.title)}</button>
-            <span class="meta">${Number(candidate.score || 0).toFixed(3)}</span>
+            <span class="meta">${Number(candidate.score || 0).toFixed(3)}${comments}</span>
             <div class="meta">${esc(candidate.snippet || '')}…</div>
-          </div>`).join('');
+          </div>`;
+        }).join('');
         out.querySelectorAll('[data-post-id]').forEach((button) => {
           button.onclick = () => askSummary(lastSummaryQuestion, button.dataset.postId);
         });

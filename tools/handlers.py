@@ -41,6 +41,7 @@ def _candidate(result, snippet_len=160):
         "snippet": result["text"][:snippet_len],
         "created_at": result.get("created_at"),
         "tags": result.get("tags", []),
+        "comment_count": result.get("comment_count") or 0,
     }
 
 
@@ -90,6 +91,7 @@ def search_posts(args):
                 "source_type": "post",
                 "created_at": post["created_at"],
                 "tags": post["tags"],
+                "comment_count": post.get("comment_count") or 0,
             }
             for post in posts
         ]

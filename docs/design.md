@@ -93,7 +93,7 @@ scripts/backfill_ai_tags.py  AI 태그 재생성
 seed/generate.py       LLM으로 seed 생성
 seed/load.py           날짜 shift + 적재
 static/                목록·상세·작성·도우미 (common.js 공용)
-tests/                 364개
+tests/                 365개
 docs/                  설계 · 함수 흐름 · 아키텍처 · ADR · 검증 · 백로그
 ```
 
@@ -199,6 +199,7 @@ post_ai_tags(post_id, tag, model, created_at)
 - MCP 경계: `tools/mcp.py`가 JSON-RPC `initialize`/`tools/list`/`tools/call`을 처리하고, core 응답을 `content`+`structuredContent`+`isError`로 변환 ([ADR-0019](adr/0019-mcp-adapter.md))
 - MCP transport는 교체 가능한 경계다. 제품 데모는 Agent→registry, MCP 데모는 `/mcp` 테스트 클라이언트로 확인한다. 외부 실제 클라이언트 연결은 선택.
 - `search_posts`: `query`가 있으면 Dense 의미 검색, 없으면 `tag`·`days`·`keyword` 중 최소 하나로 최신순 조회 (`score=null`)
+- 후보 응답 공통: `comment_count` 포함. `search_posts` query/browse, `detect_duplicate` 후보, `post_summary` `needs_choice` 후보, Evidence sources에 전달하고 UI에 `댓글 N` 표시
 - `search_posts` 검색 모드: `keyword`·`tag`·`days`가 있으면 검색 전에 해당 조건으로 청크를 제한. `include_ai_tags=true`면 AI 태그도 필터에 포함
 - `get_post`: 본문+댓글 full. Agent context 제한은 `agent/context.py`가 LLM messages에 넣기 전에 적용 ([ADR-0022](adr/0022-agent-context-limit.md))
 - `/api/tools*`, `/mcp`, `/api/agent/run`, `/api/agent/runs`는 localhost 전제이며 인증이 없다. 외부 노출 시 reverse proxy 인증·HTTPS·`debug=False`가 필요하다 ([ADR-0026](adr/0026-http-localhost-only.md))
