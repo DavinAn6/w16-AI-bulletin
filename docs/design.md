@@ -64,6 +64,7 @@ rag/summary.py         제목 명시 글 요약 (scope)
 rag/packaging.py       청크 선택(window/MMR/single)
 rag/answer_eval.py     답변 eval 결정적 검사
 rag/eval.py            임계값 스윕
+rag/tag_eval.py        태그 품질 eval(coverage/precision/must_not)
 rag/index.py           재인덱싱 CLI
 agent/context.py       tool별 trim + global context 예산
 agent/evidence.py      tool 결과 → sources/related/max_score
@@ -80,20 +81,22 @@ tools/mcp.py           MCP JSON-RPC adapter
 tools/audit.py         로그 redaction·rotation
 tools/handlers.py      tool 구현
 tools/errors.py        ToolError
-eval/questions.json    검색 평가 42개 (tune 23 + heldout 19)
+eval/questions.json    검색 평가 60개 (tune 30 + heldout 30)
 eval/answer_questions.json  답변 평가 13개
 eval/agent_questions.json   Agent eval 5개
 eval/chunking_questions.json 청킹 구간 평가 20개
+eval/tag_questions.json    태그 품질 평가 10개
 scripts/eval_retrieval.py 검색 평가 CLI
 scripts/eval_answer.py    답변 평가 CLI
 scripts/eval_agent.py     Agent tool 선택·근거 eval CLI
 scripts/eval_chunking.py  청킹 전략 비교 실험 CLI
+scripts/eval_tag.py       태그 품질 평가 CLI
 scripts/check_docs.py     문서 링크·함수 카탈로그 검사
 scripts/backfill_ai_tags.py  AI 태그 재생성
 seed/generate.py       LLM으로 seed 생성
 seed/load.py           날짜 shift + 적재
 static/                목록·상세·작성·도우미 (common.js 공용)
-tests/                 377개
+tests/                 385개
 docs/                  설계 · 함수 흐름 · 아키텍처 · ADR · 검증 · 백로그
 ```
 
@@ -265,25 +268,28 @@ post_ai_tags(post_id, tag, model, created_at)
 
 ## 10. 평가
 
-- `eval/questions.json`: **tune 23 + held-out 19 = 42문항**
-- `eval/duplicate_pairs.json`: duplicate/similar/none 각 15쌍, `scripts/eval_duplicate.py`로 sweep
+- `eval/questions.json`: **tune 30 + held-out 30 = 60문항**
+- `eval/duplicate_pairs.json`: duplicate/similar/none 각 20쌍 = 60쌍, `scripts/eval_duplicate.py`로 sweep
 - `eval/agent_questions.json`: Agent 5문항. `scripts/eval_agent.py`가 tool 선택·sources·insufficient·needs_choice를 확인
 - `eval/chunking_questions.json`: 긴 글 구간 20문항. `scripts/eval_chunking.py`가 fixed/sentence/semantic/hierarchical을 비교
   - 결과: 현재 문장 청킹 유지. 긴 글 chunk@3/context@3 20/20, hierarchical은 chunk@1만 높고 비용 증가, semantic은 느리고 recall 하락 ([ADR-0038](adr/0038-chunking-strategy-experiment.md))
+- `eval/tag_questions.json`: 태그 품질 10문항. `scripts/eval_tag.py`가 core coverage, acceptable precision, must_not 위반, llm/fallback source를 집계
 - `scripts/eval_retrieval.py`: hit@1/hit@3, threshold별 false refusal/answer, related retrieved, avoid(오탐)
 - `scripts/check_docs.py`: 문서 링크 + `모듈.함수` 카탈로그 (경로 기준)
 - 결과:
-  - tune answerable 11: hit@1 8, hit@3 11, 최저 0.624
-  - held-out answerable 17: hit@1 16, hit@3 17, 최저 0.624
+  - tune answerable 18: hit@1 15, hit@3 18, 최저 0.624
+  - held-out answerable 25: hit@1 24, hit@3 25, 최저 0.569
   - unrelated 최고: tune 0.546, held-out 0.486
   - threshold 0.55: tune/held-out 모두 false refusal 0, false answer 0
-- tune hit@1이 10→8로 떨어진 것은 hard negative 증가 때문이며 hit@3는 유지됐다.
+- 60문항 확장 후에도 answerable hit@3는 43/43, threshold 0.55 false refusal/answer 0.
+- duplicate 60쌍: duplicate 20/20·similar 18/20 expected hit@3, 0.80 recall 0.600 (긴 글 구간 패러프레이즈에서 하락).
+- 태그 품질 10문항: full 5/10, avg coverage 0.775, avg precision 0.520, must_not 0, llm 10.
 - **hybrid vs dense-only**: 초기 23문항에서 모든 지표가 동일 → dense-only 채택 ([ADR-0012](adr/0012-dense-only-ranking.md))
 - "시간 동기화" 오탐은 top-3에 1건. 2콜 grading으로 답변에서 제외.
 - **답변 eval은 결정적 검사 + 수동 리뷰**다. `eval/answer_questions.json` 13문항으로 source/refusal/must_not/키포인트를 확인한다. LLM judge 자동화는 아직 없다.
 - **청크 패키징 A/B**: single/adaptive/MMR. MMR은 다중 청크 질문을 3/3으로 올렸고 프롬프트는 single과 비슷, adaptive보다 작다. 기본 MMR ([ADR-0017](adr/0017-mmr-default.md)).
 - **긴 글(11청크) 검증**: MMR 3청크는 context recall 3/4·2/4, 답변 키포인트 2/4·0~1/4. 5청크는 context recall 4/4·3/4로 올랐지만 키포인트는 1/4·0/4로 악화됐다. 8B가 긴 context에서 핵심을 놓치는 생성 병목이라 `RAG_MMR_CHUNKS=3`을 유지한다. 이 결론은 로컬 8B 기준이며, 운영 Gemini 전환 시 3 vs 5를 재평가한다.
-- **duplicate eval**: duplicate median 0.8307, similar median 0.7234, none max 0.5134. 3단계 0.80/0.70 채택 ([ADR-0023](adr/0023-duplicate-levels.md)).
+- **duplicate eval**: 60쌍에서 duplicate median 0.8146, similar median 0.7188, none max 0.5134. 0.80 recall 0.600으로 긴 글 구간 하락. 3단계 0.80/0.70 유지, 긴 글 기준 재검토는 백로그 ([ADR-0023](adr/0023-duplicate-levels.md)).
 - **리랭커는 보류**: hit@3는 좋지만 top-3 정밀도에 오탐이 있다. 코퍼스가 커지거나 오탐이 늘면 도입한다.
 
 확장·보류 항목과 트리거는 [백로그](backlog.md)에 정리한다.

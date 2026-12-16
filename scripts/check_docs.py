@@ -29,6 +29,7 @@ MODULES = {
     "retriever": "rag/retriever.py",
     "eval": "rag/eval.py",
     "duplicate_eval": "rag/duplicate_eval.py",
+    "tag_eval": "rag/tag_eval.py",
     "index": "rag/index.py",
     "generate": "seed/generate.py",
     "load": "seed/load.py",
@@ -50,6 +51,7 @@ MODULES = {
     "answer_eval": "rag/answer_eval.py",
     "eval_answer": "scripts/eval_answer.py",
     "eval_agent": "scripts/eval_agent.py",
+    "eval_tag": "scripts/eval_tag.py",
     "eval_chunking": "scripts/eval_chunking.py",
     "check_docs": "scripts/check_docs.py",
 }

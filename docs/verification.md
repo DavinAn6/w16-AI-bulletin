@@ -647,6 +647,31 @@
   - canonical 태그 종류 76 → 74 (`embeddings`/`embedding`, `db`/`database` 합산)
 - 테스트 5개 추가 + 기존 태그 기대값 갱신, 전체 **377개 통과**, 문서 **189개 OK**
 
+### eval 확장: 검색 60 · duplicate 60 · 태그 10 · Agent 실패 분류 (2026-12-16)
+
+- **검색 eval 42 → 60문항**
+  - tune 23 → 30 (긴 글 신규 7 answerable)
+  - held-out 19 → 30 (긴 글 신규 8 answerable + unrelated 3)
+  - live 결과: tune answerable 18 (hit@1 15, hit@3 18), held-out answerable 25 (hit@1 24, hit@3 25)
+  - 전체 answerable hit@3 43/43, unrelated max tune 0.546 / held-out 0.486
+  - threshold 0.55: tune/held-out 모두 false refusal 0, false answer 0
+- **duplicate eval 45 → 60쌍** (duplicate 20, similar 20, none 20; 긴 글 5쌍 + 기존 주제 10쌍 추가)
+  - 점수 분포: duplicate min 0.6925 / median 0.8146 / max 0.9159, similar 0.5674 / 0.7188 / 0.8153, none 0.3864 / 0.4407 / 0.5134
+  - expected_post hit@3: duplicate 20/20, similar 18/20
+  - threshold 0.75: precision 0.895, recall 0.850, F1 0.872
+  - threshold 0.78: 0.933 / 0.700 / 0.800
+  - threshold 0.80: 0.923 / 0.600 / 0.727
+  - threshold 0.82: 1.000 / 0.450 / 0.621
+  - **발견**: 새 긴 다주제 글의 한 구간을 패러프레이즈한 duplicate 쌍이 0.69~0.77로 낮게 나왔다. 후보 top에는 모두 올랐지만 전체 글 유사도가 희석됨. 3단계 0.80/0.70 정책은 유지하고 긴 글 기준 threshold 재검토를 백로그에 추가.
+- **태그 품질 eval 10문항** (`eval/tag_questions.json`, `scripts/eval_tag.py`)
+  - `suggest_tags` 실제 LLM 결과를 expected/acceptable/must_not으로 채점
+  - full coverage 5/10, avg coverage 0.775, avg precision 0.520, must_not 0, source llm 10 / fallback 0
+  - LLM이 `스레드풀`, `최적부분구조`, `networkdebugging`, `http2`, `hitk` 같은 비canonical 태그를 만들어 precision이 낮아짐
+- **Agent eval 실패 유형 분류**
+  - `classify_failures`: `tool_selection` / `status_mismatch` / `missing_sources` / `missing_evidence` / `exception`
+  - live Agent eval 5/5 통과, 66.8초 (실패 유형 없음)
+- 테스트 8개 추가 (eval 데이터 정합성 4, 태그 지표 2, Agent 실패 분류 2), 전체 **385개 통과**, 문서 **193개 OK**
+
 ### AI 태그 파생 데이터 (2026-12-12)
 
 - `posts.tags`는 작성자 표시용으로 그대로 유지

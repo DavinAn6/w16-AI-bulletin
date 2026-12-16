@@ -25,6 +25,7 @@
 | `rag/document.py` | 글/댓글 → `[제목][태그][본문]`, `[글: 제목][댓글 작성자]` |
 | `rag/chunker.py` | 운영 청킹: 문단·문장 경계, 마지막 문장 overlap, 강제 분할 |
 | `rag/chunkers.py` | 실험용 fixed/semantic/hierarchical 청킹 |
+| `rag/tag_eval.py` | 태그 품질 eval 지표(coverage/precision/must_not) |
 | `rag/text.py` | LLM 출력의 코드 펜스 제거 |
 | `rag/indexer.py` | 글/댓글 → 청크 → 임베딩 → `chunks` 저장, 재인덱싱 |
 | `rag/retriever.py` | Dense 청크 점수, 글 단위 대표 top-k, MMR 후보 `search_chunks`, `chunk_index` |
@@ -56,7 +57,9 @@
 | `scripts/eval_duplicate.py` | duplicate 평가 CLI |
 | `scripts/eval_answer.py` | 답변 평가 CLI(결정적 검사 + 수동 리뷰) |
 | `scripts/eval_agent.py` | Agent tool 선택·근거·거절 eval |
+| `eval/tag_questions.json` | 태그 품질 eval 10문항 |
 | `scripts/eval_chunking.py` | 청킹 전략 비교 실험 CLI |
+| `scripts/eval_tag.py` | 태그 품질 eval CLI |
 | `scripts/check_docs.py` | 문서 링크·함수 카탈로그 검사 |
 | `scripts/backfill_ai_tags.py` | 기존 글의 AI 태그 일괄 재생성 |
 | `seed/generate.py` | LLM으로 seed 글 배치 생성 |
@@ -85,6 +88,9 @@
 | `tests/test_boundaries.py` | `flask`/`sqlite3`/`openai` 모듈 경계 |
 | `tests/test_docs_check.py` | 문서 링크·함수 카탈로그 검사 |
 | `tests/test_eval.py` | 임계값 스윕 |
+| `tests/test_eval_data.py` | eval 데이터셋 규모·정합성 |
+| `tests/test_tag_eval.py` | 태그 품질 지표 |
+| `tests/test_eval_agent.py` | Agent 실패 유형 분류 |
 
 ## 1. 요청 흐름
 
@@ -229,7 +235,7 @@ eval_chunking.main()
    ├─ 게시글마다 repo.insert_seed_post()
    ├─ rag.chunker 또는 rag.chunkers로 post/comment 청크 생성
    ├─ llm.embed(chunks) → repo.replace_chunks()
-   ├─ evaluate_existing(42문항)        retriever.search, post hit@1/3
+   ├─ evaluate_existing(당시 42문항)        retriever.search, post hit@1/3
    └─ evaluate_long(20문항)            search_chunks, parent 확장 context, phrase 포함
 ```
 
@@ -570,6 +576,13 @@ python scripts/check_docs.py
 | `chunkers.semantic_chunks(text, target, max_len, min_size, threshold, overlap, embed_fn)` | 텍스트·설정 | 청크 목록 | 문장 임베딩 유사도로 분할 |
 | `chunkers.hierarchical_chunks(text, child_target, child_max, child_overlap, parent_target, parent_max)` | 텍스트·설정 | `{parents, children}` | child → parent_index |
 
+### `rag/tag_eval.py`
+
+| 함수 | 입력 | 출력 | 비고 |
+|---|---|---|---|
+| `tag_eval.evaluate_tags(case, result)` | 기대/허용/must_not·태그 결과 | 지표 dict | alias 정규화 후 coverage·precision·must_not |
+| `tag_eval.summarize(rows)` | 지표 목록 | 요약 dict | full·평균·위반·source 집계 |
+
 ### `rag/duplicate_eval.py`
 
 | 함수 | 입력 | 출력 | 비고 |
@@ -704,12 +717,14 @@ python scripts/check_docs.py
 | `eval_answer._mark(value)` | bool/None | `OK`/`FAIL`/`-` | 표 출력 |
 | `eval_agent.main()` (`scripts/`) | — | stdout, exit 1 | `app.run_agent`, `_check` |
 | `eval_agent._check(case, result)` | case·result | checks dict | tools/status/sources/evidence |
+| `eval_agent.classify_failures(checks, error)` | checks·error | 실패 유형 목록 | tool_selection/status/source/evidence/exception |
 | `eval_chunking.main()` (`scripts/`) | — | stdout | 임시 DB, 전략별 `build_index`, eval |
 | `eval_chunking._split(strategy, text, embed_fn)` | 전략·텍스트 | `{chunks, parents, parent_indices}` | 전략 디스패치 |
 | `eval_chunking.build_index(strategy, posts)` | 전략·seed | 통계·parent_map | 임시 DB 인덱싱 |
-| `eval_chunking.evaluate_existing(cases)` | 기존 42문항 | post-level 지표 | hit@1/3, unrelated |
+| `eval_chunking.evaluate_existing(cases)` | 당시 42문항 | post-level 지표 | hit@1/3, unrelated |
 | `eval_chunking._context(results, parent_map, budget)` | 상위 결과 | context 텍스트 | hierarchical parent 확장 |
 | `eval_chunking.evaluate_long(cases, parent_map)` | 20문항 | chunk/context 지표 | phrase 포함 여부 |
+| `eval_tag.main()` (`scripts/`) | — | stdout | `registry.run("suggest_tags")`, `tag_eval.evaluate_tags` |
 
 ### 검사 도구
 

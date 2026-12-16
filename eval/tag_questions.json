@@ -1,0 +1,211 @@
+[
+  {
+    "title": "DB 인덱스와 트랜잭션 격리 수준 실전 정리",
+    "expected_tags": [
+      "database",
+      "index",
+      "transaction"
+    ],
+    "acceptable_tags": [
+      "database",
+      "index",
+      "transaction",
+      "isolation",
+      "mvcc",
+      "db"
+    ],
+    "must_not": [
+      "rag",
+      "kubernetes"
+    ]
+  },
+  {
+    "title": "네트워크 성능 디버깅: TLS, HTTP/2, 타임아웃",
+    "expected_tags": [
+      "network",
+      "tls",
+      "http",
+      "timeout"
+    ],
+    "acceptable_tags": [
+      "network",
+      "tls",
+      "http",
+      "timeout",
+      "performance",
+      "tcp",
+      "dns",
+      "proxy",
+      "https"
+    ],
+    "must_not": [
+      "database",
+      "rag"
+    ]
+  },
+  {
+    "title": "컨테이너와 쿠버네티스 운영 체크리스트",
+    "expected_tags": [
+      "kubernetes",
+      "container",
+      "deployment",
+      "probe"
+    ],
+    "acceptable_tags": [
+      "kubernetes",
+      "container",
+      "deployment",
+      "probe",
+      "ops",
+      "scaling"
+    ],
+    "must_not": [
+      "rag",
+      "database"
+    ]
+  },
+  {
+    "title": "RAG 청킹 실전 가이드: chunk size, overlap, 평가",
+    "expected_tags": [
+      "rag",
+      "chunking",
+      "embedding"
+    ],
+    "acceptable_tags": [
+      "rag",
+      "chunking",
+      "embedding",
+      "evaluation",
+      "retrieval",
+      "overlap",
+      "chunk-size"
+    ],
+    "must_not": [
+      "os",
+      "kubernetes"
+    ]
+  },
+  {
+    "title": "문맥 교환 비용을 줄이는 방법",
+    "expected_tags": [
+      "context-switching",
+      "performance",
+      "os"
+    ],
+    "acceptable_tags": [
+      "context-switching",
+      "performance",
+      "os",
+      "process",
+      "thread",
+      "scheduler",
+      "tlb",
+      "memory"
+    ],
+    "must_not": [
+      "rag",
+      "network"
+    ]
+  },
+  {
+    "title": "동적 계획법(DP)이란 무엇인가",
+    "expected_tags": [
+      "dp",
+      "algorithm"
+    ],
+    "acceptable_tags": [
+      "dp",
+      "algorithm",
+      "graph",
+      "time-complexity",
+      "tutorial"
+    ],
+    "must_not": [
+      "os",
+      "rag"
+    ]
+  },
+  {
+    "title": "SQLite WAL 모드와 동시성",
+    "expected_tags": [
+      "sqlite",
+      "wal",
+      "database",
+      "concurrency"
+    ],
+    "acceptable_tags": [
+      "sqlite",
+      "wal",
+      "database",
+      "concurrency",
+      "transaction",
+      "isolation",
+      "db"
+    ],
+    "must_not": [
+      "rag",
+      "network"
+    ]
+  },
+  {
+    "title": "pytest fixture로 테스트 격리하기",
+    "expected_tags": [
+      "testing",
+      "pytest",
+      "python"
+    ],
+    "acceptable_tags": [
+      "testing",
+      "pytest",
+      "python",
+      "automation",
+      "quality_assurance",
+      "ci_cd"
+    ],
+    "must_not": [
+      "os",
+      "rag"
+    ]
+  },
+  {
+    "title": "TCP 연결 실패 시 대처 방법",
+    "expected_tags": [
+      "tcp",
+      "proxy"
+    ],
+    "acceptable_tags": [
+      "tcp",
+      "proxy",
+      "network",
+      "error",
+      "timeout",
+      "dns",
+      "http"
+    ],
+    "must_not": [
+      "rag",
+      "dp"
+    ]
+  },
+  {
+    "title": "RAG 검색 평가 지표: hit@k와 false answer",
+    "expected_tags": [
+      "rag",
+      "evaluation",
+      "retrieval"
+    ],
+    "acceptable_tags": [
+      "rag",
+      "evaluation",
+      "retrieval",
+      "similarity",
+      "threshold",
+      "chunking",
+      "embedding"
+    ],
+    "must_not": [
+      "os",
+      "kubernetes"
+    ]
+  }
+]

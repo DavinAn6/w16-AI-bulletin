@@ -116,6 +116,48 @@
     "expected": null
   },
   {
+    "question": "커버링 인덱스는 테이블 룩업을 어떻게 줄이나요?",
+    "label": "answerable",
+    "expected": "DB 인덱스와 트랜잭션 격리 수준 실전 정리",
+    "split": "tune"
+  },
+  {
+    "question": "MVCC에서 읽기와 쓰기가 서로 막히지 않는 이유는?",
+    "label": "answerable",
+    "expected": "DB 인덱스와 트랜잭션 격리 수준 실전 정리",
+    "split": "tune"
+  },
+  {
+    "question": "TLS 1.3 핸드셰이크는 몇 RTT인가요?",
+    "label": "answerable",
+    "expected": "네트워크 성능 디버깅: TLS, HTTP/2, 타임아웃",
+    "split": "tune"
+  },
+  {
+    "question": "HTTP/2는 여러 요청을 어떻게 다중화하나요?",
+    "label": "answerable",
+    "expected": "네트워크 성능 디버깅: TLS, HTTP/2, 타임아웃",
+    "split": "tune"
+  },
+  {
+    "question": "readiness probe와 liveness probe는 무엇이 다른가요?",
+    "label": "answerable",
+    "expected": "컨테이너와 쿠버네티스 운영 체크리스트",
+    "split": "tune"
+  },
+  {
+    "question": "컨테이너에서 namespace와 cgroup은 어떤 역할인가요?",
+    "label": "answerable",
+    "expected": "컨테이너와 쿠버네티스 운영 체크리스트",
+    "split": "tune"
+  },
+  {
+    "question": "인덱스가 많을 때 쓰기 성능은 왜 느려지나요?",
+    "label": "answerable",
+    "expected": "DB 인덱스와 트랜잭션 격리 수준 실전 정리",
+    "split": "tune"
+  },
+  {
     "question": "동적 계획법이 뭐야?",
     "label": "answerable",
     "expected": "동적 계획법(DP)이란 무엇인가",
@@ -227,6 +269,72 @@
     "question": "RAG 청킹과 검색 평가를 한 번에 정리해줘",
     "label": "answerable",
     "expected": "RAG 검색·청킹·평가 실전 가이드",
+    "split": "heldout"
+  },
+  {
+    "question": "B-tree 인덱스가 범위 조건에 유리한 이유는?",
+    "label": "answerable",
+    "expected": "DB 인덱스와 트랜잭션 격리 수준 실전 정리",
+    "split": "heldout"
+  },
+  {
+    "question": "복합 인덱스에서 왼쪽 컬럼부터 써야 하는 이유는?",
+    "label": "answerable",
+    "expected": "DB 인덱스와 트랜잭션 격리 수준 실전 정리",
+    "split": "heldout"
+  },
+  {
+    "question": "트랜잭션 격리 수준에서 dirty read와 phantom read는?",
+    "label": "answerable",
+    "expected": "DB 인덱스와 트랜잭션 격리 수준 실전 정리",
+    "split": "heldout"
+  },
+  {
+    "question": "데이터베이스 데드락은 왜 생기고 어떻게 재시도하나요?",
+    "label": "answerable",
+    "expected": "DB 인덱스와 트랜잭션 격리 수준 실전 정리",
+    "split": "heldout"
+  },
+  {
+    "question": "TLS 0-RTT는 어떤 위험이 있나요?",
+    "label": "answerable",
+    "expected": "네트워크 성능 디버깅: TLS, HTTP/2, 타임아웃",
+    "split": "heldout"
+  },
+  {
+    "question": "네트워크 타임아웃은 connect/read/total을 어떻게 구분하나요?",
+    "label": "answerable",
+    "expected": "네트워크 성능 디버깅: TLS, HTTP/2, 타임아웃",
+    "split": "heldout"
+  },
+  {
+    "question": "쿠버네티스 requests와 limits를 설정하지 않으면 어떻게 되나요?",
+    "label": "answerable",
+    "expected": "컨테이너와 쿠버네티스 운영 체크리스트",
+    "split": "heldout"
+  },
+  {
+    "question": "preStop 훅과 SIGTERM은 롤링 업데이트에서 왜 필요한가요?",
+    "label": "answerable",
+    "expected": "컨테이너와 쿠버네티스 운영 체크리스트",
+    "split": "heldout"
+  },
+  {
+    "question": "강아지 발바닥 보호 크림 추천해줘",
+    "label": "unrelated",
+    "expected": null,
+    "split": "heldout"
+  },
+  {
+    "question": "자전거 체인 윤활유 뭐가 좋아?",
+    "label": "unrelated",
+    "expected": null,
+    "split": "heldout"
+  },
+  {
+    "question": "홈베이킹 사워도우 스타터 만드는 법",
+    "label": "unrelated",
+    "expected": null,
     "split": "heldout"
   }
 ]

@@ -9,6 +9,7 @@ tools_used/status를 보고 원인을 분리한다.
 import json
 import sys
 import time
+from collections import Counter
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -41,6 +42,22 @@ def _check(case, result):
     return checks
 
 
+def classify_failures(checks=None, *, error=False):
+    if error:
+        return ["exception"]
+    checks = checks or {}
+    failures = []
+    if checks.get("tools") is False:
+        failures.append("tool_selection")
+    if checks.get("status") is False:
+        failures.append("status_mismatch")
+    if checks.get("sources") is False:
+        failures.append("missing_sources")
+    if checks.get("evidence") is False:
+        failures.append("missing_evidence")
+    return failures
+
+
 def main():
     cases = json.loads(CASES.read_text(encoding="utf-8"))
     rows = []
@@ -52,17 +69,27 @@ def main():
             result = app.run_agent(payload)
         except Exception as exc:  # noqa: BLE001
             print(f"[error] {case['question']}: {exc}")
-            rows.append({"case": case, "ok": False, "error": True})
+            rows.append(
+                {
+                    "case": case,
+                    "ok": False,
+                    "error": True,
+                    "failures": ["exception"],
+                    "elapsed": time.perf_counter() - started,
+                }
+            )
             continue
 
         checks = _check(case, result)
-        ok = all(checks.values())
+        failures = classify_failures(checks)
+        ok = not failures
         payload_result = result["result"]
         rows.append(
             {
                 "case": case,
                 "ok": ok,
                 "checks": checks,
+                "failures": failures,
                 "status": result["status"],
                 "tools": result["tools_used"],
                 "sources": len(payload_result.get("sources") or []),
@@ -81,12 +108,22 @@ def main():
             f"| {time.perf_counter() - started:.1f}s"
         )
         if not ok:
-            print(f"  checks={checks} trace={result['trace_id']}")
+            print(
+                f"  failures={failures} checks={checks} trace={result['trace_id']}"
+            )
 
     failed = [row for row in rows if not row.get("ok")]
+    failure_counts = Counter()
+    for row in rows:
+        for failure in row.get("failures") or []:
+            failure_counts[failure] += 1
     elapsed = sum(row.get("elapsed", 0.0) for row in rows)
     print()
     print(f"cases: {len(rows)} | pass: {len(rows) - len(failed)} | fail: {len(failed)}")
+    if failure_counts:
+        print("실패 유형:")
+        for name, count in failure_counts.most_common():
+            print(f"  - {name}: {count}")
     print(f"total: {elapsed:.1f}s")
     if failed:
         print("실패 trace_id:")

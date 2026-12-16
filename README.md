@@ -26,7 +26,7 @@
 | Embedding | `bge-m3` (1024차원) |
 | 검색 | Dense (코사인) |
 | Tool | in-process registry + MCP adapter (8개) |
-| Test | pytest (377개) |
+| Test | pytest (385개) |
 
 ## 실행
 
@@ -61,7 +61,7 @@ ollama pull bge-m3
 ## 테스트
 
 ```bash
-.venv/bin/pytest -q     # 377 passed
+.venv/bin/pytest -q     # 385 passed
 ```
 
 테스트마다 임시 SQLite 파일을 쓰고 끝나면 사라진다. 실제 `board.db`는 바뀌지 않는다.
@@ -116,15 +116,17 @@ ai-board-helper/
 │   ├── handlers.py        tool 구현
 │   └── errors.py          구조화된 ToolError
 ├── eval/
-│   ├── questions.json     검색 평가 42개 (tune 23 + heldout 19)
+│   ├── questions.json     검색 평가 60개 (tune 30 + heldout 30)
 │   ├── answer_questions.json  답변 평가 13개
 │   ├── agent_questions.json   Agent eval 5개
 │   ├── chunking_questions.json 청킹 구간 평가 20개
-│   └── duplicate_pairs.json   duplicate 평가 45쌍
+│   ├── tag_questions.json     태그 품질 평가 10개
+│   └── duplicate_pairs.json   duplicate 평가 60쌍
 ├── scripts/eval_retrieval.py  검색 평가 CLI
 ├── scripts/eval_answer.py     답변 평가 CLI
 ├── scripts/eval_agent.py      Agent tool 선택·근거 eval CLI
 ├── scripts/eval_chunking.py   청킹 전략 비교 실험 CLI
+├── scripts/eval_tag.py        태그 품질 평가 CLI
 ├── scripts/eval_duplicate.py  duplicate 평가 CLI
 ├── scripts/check_docs.py      문서 링크·함수 카탈로그 검사
 ├── scripts/backfill_ai_tags.py  AI 태그 재생성
@@ -133,7 +135,7 @@ ai-board-helper/
 │   ├── load.py            날짜 shift + DB 적재
 │   └── posts.json         seed 57개 (3,000자 이상 긴 글 5개 포함)
 ├── static/                목록·상세·작성·도우미 (common.js 공용)
-├── tests/                 377개
+├── tests/                 385개
 └── docs/                  설계 · 함수 흐름 · 아키텍처 · ADR · 검증 · 백로그
 ```
 
@@ -353,7 +355,7 @@ post_ai_tags      ← AI 파생 태그. 화면에 표시하지 않고 검색에�
 
 ## 평가
 
-검색 품질을 `eval/questions.json` 42문항으로 측정한다. **tune 23 + held-out 19**로 나눠 임계값 과대적합을 줄였다.
+검색 품질을 `eval/questions.json` 60문항으로 측정한다. **tune 30 + held-out 30**로 나눠 임계값 과대적합을 줄였다.
 
 ```bash
 .venv/bin/python scripts/eval_retrieval.py
@@ -361,16 +363,16 @@ post_ai_tags      ← AI 파생 태그. 화면에 표시하지 않고 검색에�
 
 | 항목 | 결과 |
 |---|---|
-| tune answerable 11 | hit@1 **8**, hit@3 11, 최저 0.624 |
-| held-out answerable 17 | hit@1 **16**, hit@3 17, 최저 0.624 |
+| tune answerable 18 | hit@1 **15**, hit@3 18, 최저 0.624 |
+| held-out answerable 25 | hit@1 **24**, hit@3 25, 최저 0.569 |
 | tune related 2 | hit@3 2 |
 | held-out related 0 | - |
 | tune unrelated 10 | 최고 0.546 |
-| held-out unrelated 2 | 최고 0.486 |
+| held-out unrelated 5 | 최고 0.486 |
 | threshold 0.55 | tune/held-out 모두 false refusal 0, false answer 0 |
 | 오탐(avoid) | tune 1, held-out 0 |
 
-tune hit@1이 10→8로 떨어진 것은 새 hard negative가 늘었기 때문이고, hit@3는 11/11로 유지됐다. `MIN_SIMILARITY=0.55`는 held-out에서도 오류 0이라 유지한다. dense-only 비교는 **초기 23문항**에서 했다 ([ADR-0012](docs/adr/0012-dense-only-ranking.md)).
+긴 글·새 주제 질문을 추가한 뒤에도 answerable hit@3는 tune 18/18, held-out 25/25로 유지됐다. `MIN_SIMILARITY=0.55`는 held-out에서도 false refusal 0, false answer 0이라 유지한다. dense-only 비교는 **초기 23문항**에서 했다 ([ADR-0012](docs/adr/0012-dense-only-ranking.md)).
 
 ### 답변 평가
 
@@ -407,7 +409,7 @@ source fail: 0 | refusal fail: 0 | must_not fail: 0
 .venv/bin/python scripts/eval_chunking.py
 ```
 
-긴 다주제 글 3개를 추가한 57개 seed로 `fixed` / `sentence`(현재) / `semantic` 0.50·0.60 / `hierarchical`을 비교한다. 같은 seed, `bge-m3`, 검색·패키징을 고정하고 기존 검색 42문항 + 긴 글 구간 20문항을 측정한다.
+긴 다주제 글 3개를 추가한 57개 seed로 `fixed` / `sentence`(현재) / `semantic` 0.50·0.60 / `hierarchical`을 비교한다. 같은 seed, `bge-m3`, 검색·패키징을 고정하고 당시 검색 42문항 + 긴 글 구간 20문항을 측정한다.
 
 | 전략 | 청크 | 문장 끝 | 인덱싱 | 긴 글 chunk@3 | 긴 글 context@3 |
 |---|---:|---:|---:|---:|---:|
@@ -433,9 +435,29 @@ source fail: 0 | refusal fail: 0 | must_not fail: 0
 
 모델 비결정성 때문에 1회 통과가 보장은 아니다. 실패하면 `trace_id`와 `tools_used`/`status`로 tool 선택 문제인지 답변 문제인지 분리한다.
 
+실패는 `tool_selection`, `status_mismatch`, `missing_sources`, `missing_evidence`, `exception` 유형으로 집계한다.
+
+### 태그 품질 eval
+
+```bash
+.venv/bin/python scripts/eval_tag.py
+```
+
+`eval/tag_questions.json` 10문항으로 `suggest_tags` 결과를 측정한다. 각 문항은 core `expected_tags`, 허용 `acceptable_tags`, 금지 `must_not`를 가진다.
+
+| 지표 | 결과 |
+|---|---|
+| full coverage | 5/10 |
+| avg coverage | 0.775 |
+| avg precision | 0.520 |
+| must_not 위반 | 0 |
+| source | llm 10 / fallback 0 |
+
+LLM이 `스레드풀`, `최적부분구조`, `networkdebugging`, `http2`, `hitk` 같은 한국어/변형 태그를 만들면 canonical 사전에 없어 precision이 떨어진다. alias 후보 문서에 추가할지 검토할 수 있다.
+
 ### Duplicate eval
 
-`eval/duplicate_pairs.json` 45쌍(duplicate 15, similar 15, none 15)으로 점수 분포와 threshold를 측정한다.
+`eval/duplicate_pairs.json` 60쌍(duplicate 20, similar 20, none 20)으로 점수 분포와 threshold를 측정한다.
 
 ```bash
 .venv/bin/python scripts/eval_duplicate.py
@@ -443,17 +465,17 @@ source fail: 0 | refusal fail: 0 | must_not fail: 0
 
 | label | n | min | median | max |
 |---|---|---|---|---|
-| duplicate | 15 | 0.7694 | 0.8307 | 0.9159 |
-| similar | 15 | 0.6144 | 0.7234 | 0.8153 |
-| none | 15 | 0.4137 | 0.4445 | 0.5134 |
+| duplicate | 20 | 0.6925 | 0.8146 | 0.9159 |
+| similar | 20 | 0.5674 | 0.7188 | 0.8153 |
+| none | 20 | 0.3864 | 0.4407 | 0.5134 |
 
-- `expected_post` hit@3: duplicate 15/15, similar 13/15
-- threshold 0.78: precision 0.933, recall 0.933, F1 0.933, similar FP 1, none FP 0
-- threshold 0.80: precision 0.923, recall 0.800, F1 0.857, similar FP 1, none FP 0
-- threshold 0.75: precision 0.882, recall 1.000, F1 0.938, similar FP 2
-- threshold 0.82: precision 1.000, recall 0.600, F1 0.750, similar FP 0
+- `expected_post` hit@3: duplicate 20/20, similar 18/20
+- threshold 0.78: precision 0.933, recall 0.700, F1 0.800, similar FP 1, none FP 0
+- threshold 0.80: precision 0.923, recall 0.600, F1 0.727, similar FP 1, none FP 0
+- threshold 0.75: precision 0.895, recall 0.850, F1 0.872, similar FP 2, none FP 0
+- threshold 0.82: precision 1.000, recall 0.450, F1 0.621, similar FP 0, none FP 0
 
-즉 단일 threshold로 duplicate와 similar를 완전히 분리하지는 못한다. 0.78은 균형점, 0.80은 보수적, 0.75는 재현율 우선이다. 최종 정책은 **3단계(duplicate 0.80, similar 0.70)**로 정했다 ([ADR-0023](docs/adr/0023-duplicate-levels.md)).
+60쌍 확장 후 새 긴 글의 구간을 패러프레이즈한 duplicate 쌍들이 0.69~0.77로 낮게 나와 0.80 recall이 0.600으로 떨어졌다. 후보 top에는 모두 올랐지만, 긴 다주제 글에서는 전체 글 유사도가 희석되는 경향이 있다. 현재 정책은 **3단계(duplicate 0.80, similar 0.70)**를 유지하고, 긴 글 기준 threshold 재검토는 백로그에 둔다 ([ADR-0023](docs/adr/0023-duplicate-levels.md)).
 
 ### 청크 패키징 A/B
 
@@ -501,7 +523,7 @@ source fail: 0 | refusal fail: 0 | must_not fail: 0
 
 ## 검증 요약
 
-- 테스트 **377개** 통과
+- 테스트 **385개** 통과
 - Tool 8개: 스키마 검증·구조화 에러·호출 로그·schema contract 테스트
 - Agent: native function calling selector, intent 기반 `RequestRouter`, `writing_check`·`post_summary` workflow, 공통 envelope
 - Agent 안전장치: run-level `CallLedger`(성공 반복 skip, 오류 1회 재시도), tool별 8000자 + global 24000자 context 예산
@@ -516,6 +538,7 @@ source fail: 0 | refusal fail: 0 | must_not fail: 0
 - 후보 `comment_count`: `search_posts` query/browse·`detect_duplicate`·`post_summary` 후보·Evidence sources·AI 도우미/글쓰기 후보 UI에 댓글 수 표시
 - 태그 alias: `TAG_ALIASES` 수동 사전 + 후보 문서. `tag=임베딩`이 `embedding`/`embeddings` 글 8개를 찾고, alias 인식 필터가 기존 저장 태그도 매칭
 - LLM 오류 분리: provider 오류를 `llm.LLMError`로 감싸 tool/Agent에서 `LLM_FAILED` 502로 반환, 일반 tool 예외는 `TOOL_FAILED` 500 유지
+- eval 확장: 검색 60문항(30/30) hit@3 43/43·threshold 0.55 오류 0, duplicate 60쌍(20/20/20), 태그 품질 10문항(coverage 0.775·precision 0.520·must_not 0), Agent 실패 유형 분류
 - AI 태그 6개: 생성·저장·표시 분리·AI 태그 필터·실패 허용
 - `search_posts`: `tag` 필터 (`#OS` → `os`), `days=7` 기간 필터, `include_ai_tags`
 - `weekly_report`: 최근 7일 글·댓글 수 + 상위 태그
@@ -525,7 +548,7 @@ source fail: 0 | refusal fail: 0 | must_not fail: 0
 - 제목 명시 요약: `scope=post/comments/all`로 본문·댓글·전체 요약, `sources`는 해당 글
 - 요약 범위 밖 섹션 제거: 댓글 요약 요청에 `[글 요약]`이 섞여도 댓글만 반환
 - 모듈 경계 테스트: `flask`→`app.py`, `sqlite3`→`repo.py`, `openai`→`llm.py`
-- `scripts/check_docs.py`: 깨진 링크 0, 함수 카탈로그 189개 일치
+- `scripts/check_docs.py`: 깨진 링크 0, 함수 카탈로그 193개 일치
 - seed 57개 / 댓글 75개 / 청크 195개
 - 도메인 질문: "문맥 교환 비용" → `mode=answer`, 출처 2개
 - 관련 질문: "O(nlogn) 알고리즘 알려줘" → `mode=partial`, 출처 2개, related 3개
@@ -540,7 +563,7 @@ source fail: 0 | refusal fail: 0 | must_not fail: 0
 ## 한계
 
 - 로컬 8B 모델이라 본문이 짧게 생성됨 → 11청크 긴 글 2개는 수동 보강
-- 평가 문항이 42개(tune 23 + held-out 19)라 아직 과대적합 위험이 있음
+- 평가 문항이 60개(tune 30 + held-out 30)로 늘었지만 여전히 과대적합 위험과 수동 라벨 편향이 있음
 - 긴 글 2건은 context recall 3/4·2/4여도 답변 키포인트는 2/4·0~1/4. 5청크로 늘리면 더 나빠져 생성 프롬프트/모델 개선이 필요
 - `RAG_MMR_CHUNKS=3`은 로컬 8B 기준. 운영 Gemini로 전환하면 13문항으로 3 vs 5를 다시 평가
 - Dense 단일이라 키워드 exact match 이점은 없음. eval 50문항+에서 손실이 보이면 hybrid/리랭커 재검토 ([ADR-0012](docs/adr/0012-dense-only-ranking.md))
@@ -555,7 +578,7 @@ source fail: 0 | refusal fail: 0 | must_not fail: 0
 - Tool core는 in-process registry이고, MCP 경계는 HTTP JSON-RPC adapter다. Streamable HTTP/SSE·stdio·세션·인증은 아직 없다
 - 조회 API는 메모리 최근 100건만 본다. JSONL 파일은 남지만 API가 파일을 읽지는 않는다. 다중 프로세스는 별도 writer가 필요
 - `LOG_VERBOSE=1`은 원문 preview를 남기므로 로컬 디버깅에서만 사용
-- `suggest_title`·`suggest_tags`는 LLM 출력 품질에 의존한다. `suggest_tags` fallback은 문자 그대로 등장하는 기존 태그만 잡고, `detect_duplicate`의 0.80/0.70은 45쌍 eval로 정한 경고 기준임
+- `suggest_title`·`suggest_tags`는 LLM 출력 품질에 의존한다. `suggest_tags` fallback은 문자 그대로 등장하는 기존 태그만 잡고, `detect_duplicate`의 0.80/0.70은 45쌍으로 정한 경고 기준이며 60쌍 확장에서 긴 글 duplicate recall 하락을 확인했다
 - 기존 글의 태그 표시는 canonical로 마이그레이션하지 않았다. 검색 필터만 alias 그룹으로 매칭하므로 화면에는 `embeddings`/`db` 같은 예전 표기가 남을 수 있다
 - `/api/tools*`, `/mcp`, `/api/agent/run`, `/api/agent/runs`는 **localhost 전제**이며 인증이 없다. 외부 노출 시 reverse proxy 인증·HTTPS·`debug=False`가 필요하다 ([ADR-0026](docs/adr/0026-http-localhost-only.md))
 - `search_posts.days`는 **글 작성일** 기준이며 최근 N일(24시간×N)이다. 달력상 “어제”와 댓글 작성일 기준 검색은 별도 기능
