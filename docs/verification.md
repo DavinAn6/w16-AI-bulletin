@@ -577,6 +577,24 @@
 - 결론: 현재 문장 경계 청킹 유지 ([ADR-0038](adr/0038-chunking-strategy-experiment.md)). 실험 모듈 `rag/chunkers.py`와 `scripts/eval_chunking.py`는 재현용으로 남긴다.
 - 테스트 6개 추가, 전체 **352개 통과**, 문서 **185개 OK**
 
+### compose_draft tool + write 화면 AI 초안 채우기 (2026-12-16)
+
+- `compose_draft` tool 추가 (Tool 7 → 8개)
+  - 입력: `topic` 필수, `title`/`body` 선택 힌트
+  - 처리: `search_posts(query=topic, limit=3)` → top 글 `get_post` → LLM 제목/본문 JSON → `suggest_tags`
+  - 출력: `{title, body, tags}`만 반환. 저장·발행하지 않는다
+  - 관련 글이 없으면 주제/힌트만으로 초안을 만들고 참고 글이 없음을 프롬프트에 명시
+- write 화면 "AI 초안 채우기" 버튼
+  - `topic = 현재 제목 || 현재 본문`, title/body를 힌트로 `POST /api/tools/compose_draft` 직접 호출
+  - 응답의 title/body/tags를 입력칸에 채움. 저장은 기존 `POST /api/posts`
+  - `draftInFlight` guard로 중복 요청 차단
+- Agent auto에서 compose_draft를 호출해도 성공한 작업 결과로 `answer` 상태 유지 (검색 근거는 없음)
+- 테스트 11개 추가 (test_tools 4, API 1, evidence 1, schema contract 4, 프론트 1)
+- live `compose_draft(topic="쿠버네티스 probe")`
+  - 45.8초, `title="쿠버네티스에서의 probe 기능과 운영 팁"`, tags 5개, body 1,154자
+  - DB 글 수 57 → 57 (저장 없음)
+- 전체 **363개 통과**, 문서 **187개 OK**
+
 ### AI 태그 파생 데이터 (2026-12-12)
 
 - `posts.tags`는 작성자 표시용으로 그대로 유지

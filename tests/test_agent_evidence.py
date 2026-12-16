@@ -142,3 +142,17 @@ def test_same_post_is_deduped():
 
     assert [source["post_id"] for source in evidence.sources] == ["p1"]
     assert [source["post_id"] for source in evidence.related] == ["p1"]
+
+
+def test_compose_draft_is_task_artifact_evidence():
+    evidence = Evidence()
+
+    evidence.add(
+        "compose_draft",
+        {"topic": "RAG"},
+        {"title": "초안", "body": "본문", "tags": ["rag"]},
+    )
+
+    assert evidence.sources == []
+    assert evidence.related == []
+    assert evidence.has_evidence is True

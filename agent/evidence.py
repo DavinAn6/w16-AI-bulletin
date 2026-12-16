@@ -29,7 +29,8 @@ class Evidence:
             self._add_post(result.get("post") or {})
         elif name == "summarize_thread":
             self._add_summary(result)
-        elif name == "weekly_report":
+        elif name in {"weekly_report", "compose_draft"}:
+            # 검색 근거는 없지만 성공한 작업 결과(통계/초안)도 답변 가능 상태로 둔다.
             self.report = result
 
     def _add_search(self, result):

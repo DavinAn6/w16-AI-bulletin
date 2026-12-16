@@ -170,3 +170,15 @@ def test_assistant_page_uses_agent_for_free_chat(client):
     assert "intent: 'auto'" in html
     assert "fetch('/api/agent/run'" in html
     assert "/api/rag/ask" not in html
+
+
+def test_write_page_connects_compose_draft(client):
+    html = client.get("/write.html").get_data(as_text=True)
+
+    assert "AI 초안 채우기" in html
+    assert "/api/tools/compose_draft" in html
+    assert "let draftInFlight = false;" in html
+    assert "if (draftInFlight) return;" in html
+    assert "draftInFlight = false;" in html
+    assert "topic" in html
+    assert "/api/posts" in html

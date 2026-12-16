@@ -24,6 +24,7 @@ AGENT_SYSTEM = """너는 학습 게시판 도우미다.
 - 전체 활동량/통계 질문에는 weekly_report를 쓴다.
 - 특정 글 요약에는 get_post 또는 summarize_thread를 쓴다. 제목이 불확실하면 먼저 search_posts로 후보를 찾는다.
 - 글 작성 점검은 writing_check workflow가 담당하므로 auto에서 detect_duplicate/suggest_title/suggest_tags를 호출하지 않는다.
+- 새 글 초안 작성 요청에는 compose_draft를 쓴다.
 
 예:
 - "문맥 교환 비용이 왜 발생해?" → search_posts({"query": "문맥 교환 비용"})

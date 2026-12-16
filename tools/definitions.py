@@ -66,6 +66,20 @@ SEARCH_TOOLS = {
 }
 
 WRITING_TOOLS = {
+    "compose_draft": {
+        "description": "게시판의 관련 글을 참고해 새 글 초안(title/body/tags)을 만든다. 저장·발행하지 않는다. topic은 주제, title/body는 기존 입력 힌트다.",
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "topic": {"type": "string", "minLength": 1, "maxLength": 200},
+                "title": {"type": "string", "maxLength": 200, "default": ""},
+                "body": {"type": "string", "maxLength": 5000, "default": ""},
+            },
+            "required": ["topic"],
+            "additionalProperties": False,
+        },
+        "handler": handlers.compose_draft,
+    },
     "suggest_title": {
         "description": "글 본문으로 제목 후보를 제안한다.",
         "input_schema": {

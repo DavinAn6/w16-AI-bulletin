@@ -93,7 +93,7 @@ scripts/backfill_ai_tags.py  AI 태그 재생성
 seed/generate.py       LLM으로 seed 생성
 seed/load.py           날짜 shift + 적재
 static/                목록·상세·작성·도우미 (common.js 공용)
-tests/                 352개
+tests/                 363개
 docs/                  설계 · 함수 흐름 · 아키텍처 · ADR · 검증 · 백로그
 ```
 
@@ -189,7 +189,7 @@ post_ai_tags(post_id, tag, model, created_at)
 
 ### Tool (Day 4 완료)
 
-- 7개: `search_posts`, `get_post`, `detect_duplicate`, `suggest_title`, `suggest_tags`, `weekly_report`, `summarize_thread`
+- 8개: `search_posts`, `get_post`, `detect_duplicate`, `suggest_title`, `suggest_tags`, `weekly_report`, `summarize_thread`, `compose_draft`
 - 정의: `name`, `description`, `inputSchema` (JSON Schema 부분집합)
 - 검증: 필수·타입·문자열 길이·정수 범위·알 수 없는 인자. 미지 인자 오류에는 `allowed` 키 목록 ([ADR-0018](adr/0018-custom-tool-validation.md), [ADR-0027](adr/0027-strict-validation-allowed.md))
 - 응답: `{ok:true, tool, result}` 또는 `{ok:false, tool, error:{code,message,details}}`
@@ -227,7 +227,7 @@ post_ai_tags(post_id, tag, model, created_at)
 - UI 역할: AI 도우미 "질문"은 자유 채팅 `auto`, "글 요약"은 `post_summary`, 글쓰기 "AI로 점검"은 `writing_check`. `/api/rag/ask`는 RAG 단독 호출/eval용으로 유지
 - `writing_check`는 LLM loop 없이 고정 tool 3단계. 응답 `steps=3`은 LLM 호출이 아니라 tool 단계 수
 - 요청 유형: UI/API intent + LLM tool 선택, classifier/router는 보류 ([ADR-0030](adr/0030-day5-request-intent.md))
-- Tool 선택: native function calling + tool 7개, prefilter 없음 ([ADR-0031](adr/0031-day5-default-model-seam.md))
+- Tool 선택: native function calling + tool 8개, prefilter 없음 ([ADR-0031](adr/0031-day5-default-model-seam.md))
 - 루프: step=LLM 호출, 전역 `MAX_STEPS=8` + `RouteDecision.max_steps`, step당 tool 최대 3개, 마지막 turn은 tool 없이 finalize ([ADR-0032](adr/0032-day5-loop-end.md))
 - 반복: run-level `CallLedger` + 정규화 args + 상태 기반 skip/retry ([ADR-0033](adr/0033-day5-call-ledger.md))
   - 구현: `agent/ledger.py`, key `(tool, canonical_json(args))`. 성공 반복 skip/finalize, 오류 1회 재시도
@@ -238,6 +238,7 @@ post_ai_tags(post_id, tag, model, created_at)
 - 실패 답변: `answer`/`partial`/`insufficient`/`error` status, related만 있으면 partial ([ADR-0035](adr/0035-day5-failure-answer.md))
   - 구현: `agent/evidence.py`가 tool 결과를 `sources`/`related`/`max_score`로 정리. 근거가 없으면 LLM 답변을 버리고 `insufficient` 고정 문구
   - 검색 결과는 top1 대비 `AGENT_SEARCH_MARGIN`(0.15) 미만을 제외. `snippet`은 미리보기, 요약은 `summarize_thread` 결과만 사용
+- write AI 초안: `compose_draft` tool(`topic` 필수, `title`/`body` 힌트)이 search→get→LLM→suggest_tags로 `{title, body, tags}`만 반환. UI는 `POST /api/tools/compose_draft` 직접 호출, 저장은 `POST /api/posts` ([ADR-0039](adr/0039-compose-draft-tool.md))
 - write AI 점검: `/api/agent/run` + `intent=writing_check`, workflow가 duplicate/title/tags 실행 ([ADR-0036](adr/0036-day5-write-check.md))
   - 구현: `write.html` "AI로 점검" → API 1회, 중복 후보·제목·태그 버튼 렌더. 저장은 `POST /api/posts` 분리
 - 제목 없는 글 요약: `intent=post_summary` → `search_posts` 후보 → `needs_choice` → 선택 `post_id` → `summarize_thread`

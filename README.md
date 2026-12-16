@@ -25,8 +25,8 @@
 | LLM | Ollama `qwen3:8b` (개발) / Gemini (전환 가능) |
 | Embedding | `bge-m3` (1024차원) |
 | 검색 | Dense (코사인) |
-| Tool | in-process registry + MCP adapter (7개) |
-| Test | pytest (352개) |
+| Tool | in-process registry + MCP adapter (8개) |
+| Test | pytest (363개) |
 
 ## 실행
 
@@ -61,7 +61,7 @@ ollama pull bge-m3
 ## 테스트
 
 ```bash
-.venv/bin/pytest -q     # 352 passed
+.venv/bin/pytest -q     # 363 passed
 ```
 
 테스트마다 임시 SQLite 파일을 쓰고 끝나면 사라진다. 실제 `board.db`는 바뀌지 않는다.
@@ -133,7 +133,7 @@ ai-board-helper/
 │   ├── load.py            날짜 shift + DB 적재
 │   └── posts.json         seed 57개 (3,000자 이상 긴 글 5개 포함)
 ├── static/                목록·상세·작성·도우미 (common.js 공용)
-├── tests/                 352개
+├── tests/                 363개
 └── docs/                  설계 · 함수 흐름 · 아키텍처 · ADR · 검증 · 백로그
 ```
 
@@ -218,13 +218,14 @@ seed 57개는 **LLM 생성 + 수동 보강 후 검수**했고(긴 다주제 글 
 9. `partial`은 "게시판에는 직접 답이 없습니다" + 관련 내용, `answer`는 직접 답
 10. 1인칭 계획은 프롬프트 규칙으로 "~라고 합니다"에 귀속
 
-## Tool 구현 (Day 4)
+## Tool 구현
 
 `tools/definitions.py`가 tool 스키마를, `tools/registry.py`가 검증·실행·로그를 맡는다. Agent는 registry를 직접 호출한다. `tools/mcp.py`는 core를 바꾸지 않고 MCP 경계만 제공한다.
 
 | Tool | 입력 | 출력 |
 |---|---|---|
 | `search_posts` | `query`(선택), `keyword`, `tag`, `days`, `include_ai_tags`, `limit` | `mode`, 결과 (post_id, title, score, snippet, created_at, tags) |
+| `compose_draft` | `topic`, `title`(힌트), `body`(힌트) | `title`, `body`, `tags` (저장 안 함) |
 | `get_post` | `post_id` | 글 + 댓글 (full) |
 | `detect_duplicate` | `title`, `body`, `limit` | `level`, `is_duplicate`, `max_score`, 후보 |
 | `suggest_title` | `body`, `title`, `limit` | 제목 후보 |
@@ -240,6 +241,7 @@ seed 57개는 **LLM 생성 + 수동 보강 후 검수**했고(긴 다주제 글 
 - `get_post`는 full을 반환하고, Agent context 제한은 `agent/context.py`가 LLM messages에 넣기 전에 적용한다 ([ADR-0022](docs/adr/0022-agent-context-limit.md)).
 - `detect_duplicate`는 `duplicate`(>=0.80)·`similar`(0.70~0.80)·`none`(<0.70) 3단계다. `candidates`는 항상 반환하고, duplicate/similar일 때 보여준다 ([ADR-0023](docs/adr/0023-duplicate-levels.md)).
 - `suggest_tags`는 LLM 우선, 실패/빈 결과면 기존 태그 빈도 fallback. `source`로 구분한다 ([ADR-0024](docs/adr/0024-suggest-tags-fallback.md)).
+- `compose_draft`는 `search_posts` → top 글 `get_post` → LLM 초안 → `suggest_tags`로 `{title, body, tags}`만 반환한다. 저장·발행하지 않는다 ([ADR-0039](docs/adr/0039-compose-draft-tool.md)).
 - 태그 정규화는 `normalize_tags`(trim·#·공백·소문자·중복·5개)만 쓴다. 한영 alias map은 보류한다 ([ADR-0025](docs/adr/0025-tag-normalization-alias.md)).
 - `search_posts`와 `detect_duplicate`는 분리 유지. 설명에 서로의 용도가 아님을 명시한다.
 - 게시글 상세의 **AI 요약** 버튼은 `summarize_thread(post_id, scope="all")`을 호출한다.
@@ -324,6 +326,7 @@ curl -X POST http://localhost:5001/api/agent/run \
 - `intent=auto`: native function calling으로 tool 선택. `MAX_STEPS=8`, route별 `max_steps`
 - 일반 답변 근거: tool 결과를 `sources`/`related`/`max_score`로 채우고, 근거가 없으면 LLM 답변을 버리고 `insufficient` 반환
 - 검색 결과: top1보다 `AGENT_SEARCH_MARGIN`(기본 0.15) 이상 낮은 결과는 제외. `snippet`은 미리보기이며, 요약은 `summarize_thread` 결과만 사용
+- write 화면 "AI 초안 채우기": `POST /api/tools/compose_draft`로 제목·본문·태그를 입력칸에 채우고 저장은 기존 `POST /api/posts`가 담당
 - write 화면 "AI로 점검": 중복 후보·제목·태그를 한 번에 표시하고, 저장은 기존 `POST /api/posts`가 담당
 - 반복: run-level `CallLedger`가 `(tool, canonical args)`를 비교. 성공 반복은 skip/finalize, 오류는 1회 재시도
 - context: tool 결과 8000자 + messages 전체 24000자. 초과 시 오래된 tool 결과를 `post_ids`/`summary` stub으로 교체
@@ -486,7 +489,7 @@ source fail: 0 | refusal fail: 0 | must_not fail: 0
 | [설계](docs/design.md) | 현재 기준 요약 (범위·구조·API·계획) |
 | [함수 흐름](docs/function_flow.md) | 요청·배치별 호출 순서와 함수 카탈로그 |
 | [아키텍처](docs/architecture.md) | Mermaid 다이어그램 |
-| [ADR](docs/adr/) | 결정의 정본 38개 (대체 포함, 대안·트레이드오프) |
+| [ADR](docs/adr/) | 결정의 정본 39개 (대체 포함, 대안·트레이드오프) |
 | [용어집](GLOSSARY.md) | 같은 것을 같은 단어로 |
 | [검증 기록](docs/verification.md) | 날짜별 테스트·수치 |
 | [Day 5 설계 메모](docs/plans/day5-agent-design.md) | Agent 설계 결정과 남은 작업 |
@@ -494,8 +497,8 @@ source fail: 0 | refusal fail: 0 | must_not fail: 0
 
 ## 검증 요약
 
-- 테스트 **352개** 통과
-- Tool 7개: 스키마 검증·구조화 에러·호출 로그·schema contract 테스트 78개
+- 테스트 **363개** 통과
+- Tool 8개: 스키마 검증·구조화 에러·호출 로그·schema contract 테스트
 - Agent: native function calling selector, intent 기반 `RequestRouter`, `writing_check`·`post_summary` workflow, 공통 envelope
 - Agent 안전장치: run-level `CallLedger`(성공 반복 skip, 오류 1회 재시도), tool별 8000자 + global 24000자 context 예산
 - Agent 근거: tool 결과 → `sources`/`related`/`max_score`, 근거 없음 → `insufficient` 고정 문구
@@ -504,6 +507,7 @@ source fail: 0 | refusal fail: 0 | must_not fail: 0
 - Agent eval 5/5: listing/도메인 질문은 `search_posts` + sources, 주간 활동은 `weekly_report`, 무관 질문은 `insufficient`, 요약은 `needs_choice`
 - 청킹 실험: 긴 글 20문항에서 현재 문장 청킹 20/20, hierarchical 20/20(청크 48%↑), semantic 17~18/20(2.7배 느림), fixed 19/20(문장 절단 32%)
 - write AI 점검: 중복 후보·제목 후보·태그 후보 렌더, 후보 클릭 반영, 점검/저장 중복 요청 차단
+- write AI 초안: `compose_draft`가 `search_posts`→`get_post`→LLM→`suggest_tags`로 `{title, body, tags}`만 반환, 저장 없음
 - AI 태그 6개: 생성·저장·표시 분리·AI 태그 필터·실패 허용
 - `search_posts`: `tag` 필터 (`#OS` → `os`), `days=7` 기간 필터, `include_ai_tags`
 - `weekly_report`: 최근 7일 글·댓글 수 + 상위 태그
@@ -513,7 +517,7 @@ source fail: 0 | refusal fail: 0 | must_not fail: 0
 - 제목 명시 요약: `scope=post/comments/all`로 본문·댓글·전체 요약, `sources`는 해당 글
 - 요약 범위 밖 섹션 제거: 댓글 요약 요청에 `[글 요약]`이 섞여도 댓글만 반환
 - 모듈 경계 테스트: `flask`→`app.py`, `sqlite3`→`repo.py`, `openai`→`llm.py`
-- `scripts/check_docs.py`: 깨진 링크 0, 함수 카탈로그 185개 일치
+- `scripts/check_docs.py`: 깨진 링크 0, 함수 카탈로그 187개 일치
 - seed 57개 / 댓글 75개 / 청크 195개
 - 도메인 질문: "문맥 교환 비용" → `mode=answer`, 출처 2개
 - 관련 질문: "O(nlogn) 알고리즘 알려줘" → `mode=partial`, 출처 2개, related 3개

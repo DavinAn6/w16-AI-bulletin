@@ -138,9 +138,15 @@ app.api_create_post()
      AI 태그 실패 시: 로그만 남기고 201 유지
 ```
 
-### 글쓰기 화면 AI 점검 (Day 5)
+### 글쓰기 화면 AI 초안·점검
 
 ```text
+write.html #draft
+├─ topic = 제목 || 본문, title/body 힌트
+├─ fetch POST /api/tools/compose_draft {arguments:{topic,title,body}}
+├─ result.title/body/tags를 입력칸에 채움
+└─ 저장은 별도 form submit → POST /api/posts
+
 write.html #check
 ├─ 제목/본문 확인
 ├─ fetch POST /api/agent/run {intent:"writing_check", draft}
@@ -152,6 +158,7 @@ write.html #check
 └─ 저장은 별도 form submit → POST /api/posts
 ```
 
+- 초안 중 `draftInFlight`로 중복 요청 차단 + 버튼 비활성화
 - 점검 중 `checkInFlight`로 중복 요청 차단 + 버튼 비활성화
 - 저장 중 `saveInFlight`로 중복 제출 차단
 
@@ -632,6 +639,8 @@ python scripts/check_docs.py
 | `handlers.detect_duplicate(args)` | 제목·본문 | level·후보 | 0.80/0.70 3단계 |
 | `handlers._parse_tags(raw)` | LLM 출력 | 태그 목록 | JSON/배열 |
 | `handlers.suggest_tags(args)` | 제목·본문 | `tags`, `source` | LLM 실패 시 기존 태그 fallback |
+| `handlers._parse_draft(raw)` | LLM 출력 | `(title, body)` | JSON 검증, 200/5000자 상한 |
+| `handlers.compose_draft(args)` | topic·title·body | `{title, body, tags}` | search→get→LLM→suggest_tags, 저장 안 함 |
 | `handlers._parse_titles(raw)` | LLM 출력 | 제목 목록 | JSON/배열, 중복 제거 |
 | `handlers.suggest_title(args)` | 본문·제목 | 제목 후보 | `llm.chat` |
 | `handlers.weekly_report(args)` | 기간 | 주간 집계 | `repo.weekly_stats` |

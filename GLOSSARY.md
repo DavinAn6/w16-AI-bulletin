@@ -95,5 +95,8 @@ _Avoid_: 파이프라인, 체인
 **writing_check** — write 화면의 AI 점검 workflow. `detect_duplicate` → `suggest_title` → `suggest_tags`를 한 trace로 실행한다.
 _Avoid_: 글 검사, 첨삭
 
+**compose_draft** — write 화면의 AI 초안 tool. 관련 글 검색·열람·태그 제안을 바탕으로 `{title, body, tags}`만 반환하고 저장하지 않는다.
+_Avoid_: 자동 저장, 글 생성기
+
 **Source (출처)** — 답변이 근거로 사용한 Post 또는 Comment.
 _Avoid_: 참고자료, 레퍼런스

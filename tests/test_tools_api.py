@@ -13,6 +13,7 @@ def test_list_tools_api(client):
         "suggest_tags",
         "weekly_report",
         "summarize_thread",
+        "compose_draft",
     }
 
 
@@ -121,3 +122,38 @@ def test_tool_api_exposes_call_log(client):
 
     assert data["calls"][-1]["tool"] == "get_post"
     assert data["calls"][-1]["ok"] is True
+
+
+def test_tool_api_compose_draft_does_not_save(client, monkeypatch):
+    import llm
+    from tools import handlers
+
+    monkeypatch.setattr(
+        handlers,
+        "search_posts",
+        lambda args: {"mode": "search", "count": 0, "results": []},
+    )
+    monkeypatch.setattr(
+        handlers,
+        "suggest_tags",
+        lambda args: {"tags": ["rag"], "source": "llm"},
+    )
+    monkeypatch.setattr(
+        llm,
+        "chat",
+        lambda messages, **kwargs: '{"title": "초안", "body": "본문"}',
+    )
+    before = client.get("/api/posts").get_json()["total"]
+
+    res = client.post(
+        "/api/tools/compose_draft",
+        json={"arguments": {"topic": "RAG"}},
+    )
+
+    assert res.status_code == 200
+    assert res.get_json()["result"] == {
+        "title": "초안",
+        "body": "본문",
+        "tags": ["rag"],
+    }
+    assert client.get("/api/posts").get_json()["total"] == before

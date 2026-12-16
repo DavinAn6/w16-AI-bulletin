@@ -17,6 +17,14 @@ TAG_SYSTEM = """너는 학습 게시판의 태그 추천기다.
 - 본문에 실제로 등장하는 주제만
 - JSON만 출력: {"tags": ["rag", "embedding"]}"""
 
+COMPOSE_SYSTEM = """너는 학습 게시판의 글쓰기 도우미다.
+- 주제와 참고 글을 바탕으로 새 글 초안을 만든다.
+- 참고 글의 문장을 그대로 복사하지 말고 새 글로 재구성한다.
+- 참고 글에 없는 내용은 사실처럼 단정하지 않는다.
+- 현재 제목/본문 힌트가 있으면 의도와 내용을 유지하며 다듬는다.
+- 제목과 본문만 JSON 하나로 출력한다: {"title": "...", "body": "..."}
+- 제목은 40자 이내, 본문은 3~6문단으로 쓴다."""
+
 TITLE_SYSTEM = """너는 학습 게시판의 제목 추천기다.
 본문을 읽고 제목 후보를 1~3개 제안한다.
 - 한국어, 40자 이내
@@ -193,6 +201,77 @@ def suggest_tags(args):
         "tags": _fallback_tags(args["title"], args["body"], args["limit"]),
         "source": "fallback",
     }
+
+
+def _parse_draft(raw):
+    text = strip_fences(raw)
+    try:
+        data = json.loads(text, strict=False)
+    except (json.JSONDecodeError, TypeError):
+        raise ToolError("LLM_BAD_OUTPUT", "초안 응답을 해석하지 못했습니다.")
+    if not isinstance(data, dict):
+        raise ToolError("LLM_BAD_OUTPUT", "초안 응답이 객체가 아닙니다.")
+    title = data.get("title")
+    body = data.get("body")
+    if not isinstance(title, str) or not isinstance(body, str):
+        raise ToolError("LLM_BAD_OUTPUT", "초안에 title/body 문자열이 필요합니다.")
+    title = title.strip()
+    body = body.strip()
+    if not title or not body:
+        raise ToolError("LLM_BAD_OUTPUT", "초안 제목과 본문이 비어 있습니다.")
+    return title[:200], body[:5000]
+
+
+def compose_draft(args):
+    topic = args["topic"].strip()
+    title_hint = (args.get("title") or "").strip()
+    body_hint = (args.get("body") or "").strip()
+
+    search = search_posts({"query": topic, "limit": 3})
+    results = search.get("results") or []
+    references = []
+    if results:
+        top = results[0]
+        post = None
+        try:
+            post = get_post({"post_id": top["post_id"]}).get("post")
+        except ToolError:
+            post = None
+        if post is not None:
+            references.append(
+                f"[참고 글 1] {post.get('title', '')}\n"
+                f"{(post.get('body') or '')[:2000]}"
+            )
+        else:
+            references.append(
+                f"[참고 글 1] {top.get('title', '')}\n{top.get('snippet', '')}"
+            )
+        for candidate in results[1:3]:
+            references.append(
+                f"[참고 글] {candidate.get('title', '')}\n"
+                f"{candidate.get('snippet', '')}"
+            )
+
+    reference_text = "\n\n".join(references) if references else "(관련 게시글 없음)"
+    prompt = "\n\n".join(
+        [
+            f"[주제] {topic}",
+            f"[현재 제목 힌트] {title_hint or '(없음)'}",
+            f"[현재 본문 힌트] {body_hint[:2000] or '(없음)'}",
+            f"[참고 글]\n{reference_text}",
+        ]
+    )
+    raw = llm.chat(
+        [
+            {"role": "system", "content": COMPOSE_SYSTEM},
+            {"role": "user", "content": prompt},
+        ],
+        max_tokens=800,
+    )
+    title, body = _parse_draft(raw)
+    tags_result = suggest_tags({"title": title, "body": body, "limit": 5})
+    tags = list(tags_result.get("tags") or [])[:5]
+    return {"title": title, "body": body, "tags": tags}
 
 
 def weekly_report(args):

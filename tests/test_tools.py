@@ -67,6 +67,7 @@ def test_list_tools_exposes_schema():
         "suggest_tags",
         "weekly_report",
         "summarize_thread",
+        "compose_draft",
     }
     assert "required" not in tools["search_posts"]["inputSchema"]
     assert "tag" in tools["search_posts"]["inputSchema"]["properties"]
@@ -733,3 +734,146 @@ def test_search_posts_drops_results_far_below_top(monkeypatch):
         "close",
     ]
     assert result["result"]["count"] == 2
+
+
+def test_compose_draft_returns_only_draft_fields(monkeypatch, db):
+    calls = []
+
+    def fake_search(args):
+        calls.append(("search", args))
+        return {
+            "mode": "search",
+            "count": 2,
+            "results": [
+                {
+                    "post_id": "p1",
+                    "title": "RAG 청킹",
+                    "score": 0.9,
+                    "source_type": "post",
+                    "snippet": "청킹 요약",
+                },
+                {
+                    "post_id": "p2",
+                    "title": "RAG 평가",
+                    "score": 0.7,
+                    "source_type": "post",
+                    "snippet": "평가 요약",
+                },
+            ],
+        }
+
+    def fake_get(args):
+        calls.append(("get", args))
+        return {
+            "post": {
+                "id": "p1",
+                "title": "RAG 청킹",
+                "body": "참고 본문입니다.",
+                "comments": [],
+                "tags": ["rag"],
+            }
+        }
+
+    def fake_suggest(args):
+        calls.append(("tags", args))
+        return {"tags": ["rag", "chunking"], "source": "llm"}
+
+    prompts = []
+
+    def fake_chat(messages, **kwargs):
+        prompts.append(messages)
+        return '{"title": "RAG 청킹 정리", "body": "초안 본문입니다."}'
+
+    monkeypatch.setattr(handlers, "search_posts", fake_search)
+    monkeypatch.setattr(handlers, "get_post", fake_get)
+    monkeypatch.setattr(handlers, "suggest_tags", fake_suggest)
+    monkeypatch.setattr(llm, "chat", fake_chat)
+    before = repo.count_posts()
+
+    result = registry.run(
+        "compose_draft",
+        {
+            "topic": "RAG 청킹",
+            "title": "초안 제목",
+            "body": "초안 힌트",
+        },
+    )
+
+    assert result["ok"] is True
+    assert result["result"] == {
+        "title": "RAG 청킹 정리",
+        "body": "초안 본문입니다.",
+        "tags": ["rag", "chunking"],
+    }
+    assert repo.count_posts() == before
+    assert calls[0] == ("search", {"query": "RAG 청킹", "limit": 3})
+    assert ("get", {"post_id": "p1"}) in calls
+    assert (
+        "tags",
+        {"title": "RAG 청킹 정리", "body": "초안 본문입니다.", "limit": 5},
+    ) in calls
+    prompt = "\n".join(message["content"] for message in prompts[0])
+    assert "RAG 청킹" in prompt
+    assert "참고 본문입니다." in prompt
+    assert "초안 힌트" in prompt
+
+
+def test_compose_draft_without_related_posts_uses_topic(monkeypatch):
+    monkeypatch.setattr(
+        handlers,
+        "search_posts",
+        lambda args: {"mode": "search", "count": 0, "results": []},
+    )
+    monkeypatch.setattr(
+        handlers,
+        "get_post",
+        lambda args: pytest.fail("get_post should not be called"),
+    )
+    monkeypatch.setattr(
+        handlers,
+        "suggest_tags",
+        lambda args: {"tags": ["rag"], "source": "fallback"},
+    )
+    prompts = []
+
+    def fake_chat(messages, **kwargs):
+        prompts.append(messages)
+        return '{"title": "새 초안", "body": "새 본문"}'
+
+    monkeypatch.setattr(llm, "chat", fake_chat)
+
+    result = registry.run("compose_draft", {"topic": "새 주제"})
+
+    assert result["ok"] is True
+    assert result["result"] == {
+        "title": "새 초안",
+        "body": "새 본문",
+        "tags": ["rag"],
+    }
+    assert "새 주제" in "\n".join(message["content"] for message in prompts[0])
+
+
+def test_compose_draft_rejects_bad_llm_output(monkeypatch):
+    monkeypatch.setattr(
+        handlers,
+        "search_posts",
+        lambda args: {"mode": "search", "count": 0, "results": []},
+    )
+    monkeypatch.setattr(llm, "chat", lambda messages, **kwargs: "not json")
+
+    result = registry.run("compose_draft", {"topic": "주제"})
+
+    assert result["ok"] is False
+    assert result["error"]["code"] == "LLM_BAD_OUTPUT"
+
+
+def test_compose_draft_schema_requires_topic():
+    tools = {tool["name"]: tool for tool in registry.list_tools()}
+    schema = tools["compose_draft"]["inputSchema"]
+
+    assert schema["required"] == ["topic"]
+    assert schema["properties"]["topic"]["minLength"] == 1
+    assert schema["properties"]["title"]["default"] == ""
+    assert schema["properties"]["body"]["default"] == ""
+    assert "저장" in tools["compose_draft"]["description"]
+    assert "발행하지 않는다" in tools["compose_draft"]["description"]
