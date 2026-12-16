@@ -56,11 +56,16 @@ def get_tags_by_post(db, post_ids):
     return tags
 
 
-def get_post(db, post_id):
+def get_post_record(db, post_id):
+    """내부 처리용 원본 문서. 외부 응답에는 get_post()를 사용한다."""
     post = db.posts.find_one({'_id': object_id(post_id)})
     if post is None:
         raise PostNotFoundError('게시글을 찾을 수 없습니다.')
-    return serialize(post)
+    return post
+
+
+def get_post(db, post_id):
+    return serialize(get_post_record(db, post_id))
 
 
 def create_post(db, data):

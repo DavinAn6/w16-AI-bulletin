@@ -49,14 +49,17 @@ def add_comment(db, post_id, data, ai_provider=None):
 
 def summarize_thread(db, post_id, ai_provider):
     """글 조회·요약 캐시·AI 실행을 담당한다. provider는 인자 없는 AI 공급 함수다."""
-    post = posts.get_post(db, post_id)
+    post = posts.get_post_record(db, post_id)
     ai = ai_provider()
     document = to_document(post)
     version = hashlib.sha256((getattr(ai, 'model', 'test') + document).encode()).hexdigest()
-    stored = db.posts.find_one({'_id': posts.object_id(post_id)})
-    cached = stored.get('summary_cache', {})
+    cached = post.get('summary_cache', {})
     if cached.get('version') == version:
         return dict(cached['result'], cached=True)
     result = summarize_document(ai, document)
-    db.posts.update_one({'_id': stored['_id']}, {'$set': {'summary_cache': {'version': version, 'result': result}}})
+    # 이전 seed에는 revision이 없다. 첫 댓글이 달리면 이 조건도 더 이상 일치하지 않는다.
+    db.posts.update_one(
+        {'_id': post['_id'], 'content_revision': post.get('content_revision', {'$exists': False})},
+        {'$set': {'summary_cache': {'version': version, 'result': result}}},
+    )
     return dict(result, cached=False)

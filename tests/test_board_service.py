@@ -1,3 +1,5 @@
+from unittest.mock import Mock
+
 import mongomock
 import pytest
 
@@ -70,6 +72,39 @@ def test_summary_cache_and_invalidation_without_flask_context(db):
     updated = board_service.summarize_thread(db, post['id'], lambda: ai)
     assert updated['cached'] is False and '새 댓글' in updated['summary']
     assert ai.summaries == 2
+
+
+def test_summary_reads_once_per_request(db, monkeypatch):
+    ai = FakeAI()
+    post = board_service.create_post(db, data())
+    read = Mock(wraps=db.posts.find_one)
+    monkeypatch.setattr(db.posts, 'find_one', read)
+    for cached in (False, True):
+        result = board_service.summarize_thread(db, post['id'], lambda: ai)
+        assert result['cached'] is cached
+        assert read.call_count == 1
+        read.reset_mock()
+
+
+@pytest.mark.parametrize('legacy', [False, True])
+def test_slow_summary_cannot_replace_newer_comment_summary(db, legacy):
+    post_id = board_service.create_post(db, data())['id']
+    if legacy:
+        db.posts.update_one({}, {'$unset': {'content_revision': ''}})
+    ai = FakeAI()
+
+    class SlowAI(FakeAI):
+        def generate_text(self, instructions, text, *, max_output_tokens):
+            # 첫 요청이 생성 중인 동안 새 댓글과 두 번째 요약이 먼저 저장된다.
+            board_service.add_comment(db, post_id, {'author': '이웃', 'body': '새 댓글'})
+            board_service.summarize_thread(db, post_id, lambda: ai)
+            return text
+
+    first = board_service.summarize_thread(db, post_id, SlowAI)
+    assert '새 댓글' not in first['summary']
+    latest = board_service.summarize_thread(db, post_id, lambda: ai)
+    assert latest['cached'] and '새 댓글' in latest['summary']
+    assert ai.summaries == 1
 
 
 def test_invalid_summary_id_is_checked_before_ai_configuration(db):
