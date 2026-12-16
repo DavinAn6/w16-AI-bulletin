@@ -27,6 +27,7 @@
     <p class="meta">글 요약은 제목이 불확실하면 후보를 먼저 보여줍니다.</p>
 
     <div id="out"></div>
+    <div id="tools" class="meta"></div>
 
     <h3>답변 근거</h3>
     <div id="sources" class="sources empty">아직 없음</div>
@@ -72,8 +73,10 @@
       document.getElementById('summarize').disabled = true;
 
       const out = document.getElementById('out');
+      const toolsEl = document.getElementById('tools');
       const sourcesEl = document.getElementById('sources');
       const relatedEl = document.getElementById('related');
+      toolsEl.textContent = '';
       out.innerHTML = `<p class="empty">${message}</p>`;
       sourcesEl.className = 'sources empty';
       sourcesEl.textContent = '아직 없음';
@@ -89,12 +92,26 @@
       document.getElementById('summarize').disabled = false;
     }
 
+    function renderTools(data) {
+      const toolsEl = document.getElementById('tools');
+      const used = [...new Set(data.tools_used || [])];
+      const failed = data.tools_failed || [];
+      const parts = [];
+      if (used.length) parts.push(`사용한 tool: ${used.join(', ')}`);
+      if (failed.length) {
+        const labels = failed.map((item) => `${item.tool}(${item.code})`);
+        parts.push(`실패한 tool: ${labels.join(', ')}`);
+      }
+      toolsEl.textContent = parts.length ? parts.join(' · ') : '사용한 tool 없음';
+    }
+
     function renderAgentResult(data) {
       const result = data.result || {};
       const out = document.getElementById('out');
       const sourcesEl = document.getElementById('sources');
       const relatedEl = document.getElementById('related');
       const answer = result.answer || '답변 결과가 없습니다.';
+      renderTools(data);
 
       out.innerHTML = `<div class="answer">${esc(answer)}</div>`;
 

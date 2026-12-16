@@ -26,7 +26,7 @@
 | Embedding | `bge-m3` (1024차원) |
 | 검색 | Dense (코사인) |
 | Tool | in-process registry + MCP adapter (8개) |
-| Test | pytest (363개) |
+| Test | pytest (364개) |
 
 ## 실행
 
@@ -61,7 +61,7 @@ ollama pull bge-m3
 ## 테스트
 
 ```bash
-.venv/bin/pytest -q     # 363 passed
+.venv/bin/pytest -q     # 364 passed
 ```
 
 테스트마다 임시 SQLite 파일을 쓰고 끝나면 사라진다. 실제 `board.db`는 바뀌지 않는다.
@@ -133,7 +133,7 @@ ai-board-helper/
 │   ├── load.py            날짜 shift + DB 적재
 │   └── posts.json         seed 57개 (3,000자 이상 긴 글 5개 포함)
 ├── static/                목록·상세·작성·도우미 (common.js 공용)
-├── tests/                 363개
+├── tests/                 364개
 └── docs/                  설계 · 함수 흐름 · 아키텍처 · ADR · 검증 · 백로그
 ```
 
@@ -321,6 +321,7 @@ curl -X POST http://localhost:5001/api/agent/run \
 ```
 
 - AI 도우미 **"질문"(자유 채팅)** → `/api/agent/run` `intent=auto`. Agent가 tool을 골라 답하고 근거를 반환
+  - 답변 아래에 `사용한 tool` / `실패한 tool` 표시
 - `intent=writing_check` + `draft`: `detect_duplicate` → `suggest_title` → `suggest_tags` 고정 workflow
 - `intent=post_summary` + `question`: 후보 검색 → `needs_choice` → 선택한 `post_id` 요약. AI 도우미의 "글 요약" 버튼이 사용
 - `intent=auto`: native function calling으로 tool 선택. `MAX_STEPS=8`, route별 `max_steps`
@@ -497,7 +498,7 @@ source fail: 0 | refusal fail: 0 | must_not fail: 0
 
 ## 검증 요약
 
-- 테스트 **363개** 통과
+- 테스트 **364개** 통과
 - Tool 8개: 스키마 검증·구조화 에러·호출 로그·schema contract 테스트
 - Agent: native function calling selector, intent 기반 `RequestRouter`, `writing_check`·`post_summary` workflow, 공통 envelope
 - Agent 안전장치: run-level `CallLedger`(성공 반복 skip, 오류 1회 재시도), tool별 8000자 + global 24000자 context 예산
@@ -508,6 +509,7 @@ source fail: 0 | refusal fail: 0 | must_not fail: 0
 - 청킹 실험: 긴 글 20문항에서 현재 문장 청킹 20/20, hierarchical 20/20(청크 48%↑), semantic 17~18/20(2.7배 느림), fixed 19/20(문장 절단 32%)
 - write AI 점검: 중복 후보·제목 후보·태그 후보 렌더, 후보 클릭 반영, 점검/저장 중복 요청 차단
 - write AI 초안: `compose_draft`가 `search_posts`→`get_post`→LLM→`suggest_tags`로 `{title, body, tags}`만 반환, 저장 없음
+- AI 도우미 답변: `tools_used`/`tools_failed`를 답변 아래 meta line으로 표시
 - AI 태그 6개: 생성·저장·표시 분리·AI 태그 필터·실패 허용
 - `search_posts`: `tag` 필터 (`#OS` → `os`), `days=7` 기간 필터, `include_ai_tags`
 - `weekly_report`: 최근 7일 글·댓글 수 + 상위 태그

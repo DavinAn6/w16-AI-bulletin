@@ -26,7 +26,7 @@
 - [x] write 화면 "AI로 점검" 연결
 - [x] compose_draft tool + write 화면 "AI 초안 채우기" (저장 분리)
 - [x] "이번 주 RAG 관련 글" 질문에서 `search_posts(days=7, query/tag)` 선택 유도
-- [ ] 최종 답변에 사용한 tool 목록 표시
+- [x] 최종 답변에 사용한 tool 목록 표시
 - [x] 제목 없는 글 요약: `search_posts` 후보 → `needs_choice` → 사용자 선택 → `summarize_thread`
 - [ ] 후보에 `comment_count` 포함
 - [x] 통합 시나리오: 글 작성 → "AI로 점검" → 중복/제목/태그 제안

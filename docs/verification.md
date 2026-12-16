@@ -595,6 +595,16 @@
   - DB 글 수 57 → 57 (저장 없음)
 - 전체 **363개 통과**, 문서 **187개 OK**
 
+### AI 도우미 답변에 tool 목록 표시 (2026-12-16)
+
+- `assistant.html`에 `#tools` 영역 추가
+  - `renderAgentResult()`에서 `tools_used`(중복 제거)와 `tools_failed`(tool/코드)를 답변 아래 meta line으로 표시
+  - tool이 없으면 `사용한 tool 없음` 표시
+  - 새 요청 시작 시 `begin()`에서 이전 tool 표시 초기화
+- 기존 Agent run/자유 질문·글 요약 응답에 추가 API 변경 없이 envelope의 `tools_used`/`tools_failed`를 그대로 사용
+- 정적 프론트 테스트 1개 추가, JS 문법 검사 통과
+- 전체 **364개 통과**, 문서 **187개 OK**
+
 ### AI 태그 파생 데이터 (2026-12-12)
 
 - `posts.tags`는 작성자 표시용으로 그대로 유지

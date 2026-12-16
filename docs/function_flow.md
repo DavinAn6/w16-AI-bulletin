@@ -209,7 +209,7 @@ assistant.html #ask
 ├─ router.RequestRouter: auto → agent
 ├─ AgentLoop: system prompt → tool 선택·실행 반복
 ├─ Evidence: tool 결과 → sources/related/max_score
-└─ renderAgentResult(): answer + sources + related
+└─ renderAgentResult(): answer + tools_used/tools_failed + sources + related
 
 assistant.html #summarize
 └─ POST /api/agent/run {intent:"post_summary", question [, post_id]}

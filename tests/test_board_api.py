@@ -182,3 +182,13 @@ def test_write_page_connects_compose_draft(client):
     assert "draftInFlight = false;" in html
     assert "topic" in html
     assert "/api/posts" in html
+
+
+def test_assistant_page_shows_tool_usage(client):
+    html = client.get("/assistant.html").get_data(as_text=True)
+
+    assert 'id="tools"' in html
+    assert "tools_used" in html
+    assert "tools_failed" in html
+    assert "사용한 tool" in html
+    assert "실패한 tool" in html

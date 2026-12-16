@@ -93,7 +93,7 @@ scripts/backfill_ai_tags.py  AI 태그 재생성
 seed/generate.py       LLM으로 seed 생성
 seed/load.py           날짜 shift + 적재
 static/                목록·상세·작성·도우미 (common.js 공용)
-tests/                 363개
+tests/                 364개
 docs/                  설계 · 함수 흐름 · 아키텍처 · ADR · 검증 · 백로그
 ```
 
@@ -225,6 +225,7 @@ post_ai_tags(post_id, tag, model, created_at)
 - 검토용 설계 메모: [day5-agent-design.md](plans/day5-agent-design.md)
 - 구현: `RequestRouter`(intent→workflow/agent), `AgentLoop`, `LlmToolSelector`, `writing_check`·`post_summary` workflow, `Evidence`, `CallLedger`, global context 예산, run 로그, `/api/agent/run`·`/api/agent/runs`
 - UI 역할: AI 도우미 "질문"은 자유 채팅 `auto`, "글 요약"은 `post_summary`, 글쓰기 "AI로 점검"은 `writing_check`. `/api/rag/ask`는 RAG 단독 호출/eval용으로 유지
+- AI 도우미 결과: 답변 아래에 `tools_used`(성공 tool)와 `tools_failed`(tool/코드)를 meta line으로 표시
 - `writing_check`는 LLM loop 없이 고정 tool 3단계. 응답 `steps=3`은 LLM 호출이 아니라 tool 단계 수
 - 요청 유형: UI/API intent + LLM tool 선택, classifier/router는 보류 ([ADR-0030](adr/0030-day5-request-intent.md))
 - Tool 선택: native function calling + tool 8개, prefilter 없음 ([ADR-0031](adr/0031-day5-default-model-seam.md))
