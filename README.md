@@ -41,6 +41,7 @@ MONGODB_DB=living_qa
 | 파일 | 책임 |
 | --- | --- |
 | `app/config.py` | 프로젝트 루트의 `.env`와 프로세스 환경 변수 병합(환경 변수 우선), DB·모델·벡터 인덱스 기본값 관리 |
+| `app/services.py` | Flask 앱과 MCP 서버가 각각 DB·AI 객체를 생성하고 재사용하는 공통 코드. 직접 생성한 MongoDB 연결만 정리 |
 | `app/db.py` | MongoDB URI의 자격 증명 인코딩·치환과 DB 연결 |
 | `app/routes.py` | HTTP 요청·JSON 해석, 서비스 호출, 응답 상태와 헤더 구성 |
 | `app/board_service.py` | 글·댓글 저장 후 색인 갱신, 요약 캐시 조회·저장 등 게시판 작업 흐름 |
@@ -58,10 +59,12 @@ MONGODB_DB=living_qa
 | `app/mcp/validation.py` | 입력 검증·정규화와 출력 검증 |
 | `app/mcp/errors.py` | 예외를 MCP 오류 응답으로 변환 |
 | `app/mcp/call_log.py` | 검증된 인자, 실행 결과와 소요 시간 기록 |
-| `app/mcp/server.py` | 공식 SDK 기반 stdio MCP 서버와 DB·AI 수명 관리 |
+| `app/mcp/server.py` | 공식 SDK 기반 stdio MCP 서버 실행과 도구 연결 |
 | `app/mcp/client.py` | MCP 서버 실행, 초기화와 클라이언트 세션 관리 |
 
 `board_service`는 Flask 요청 문맥에 의존하지 않고 DB와 AI 제공 함수를 전달받습니다. 글·댓글은 먼저 저장하고 AI를 준비하므로 AI 설정 오류가 저장 성공을 취소하지 않습니다. MCP의 `summarize_thread`도 이 서비스의 요약·캐시 처리를 재사용합니다.
+
+Flask는 앱을 생성할 때 DB를 준비하고 Agent에 같은 DB와 AI 객체를 전달합니다. MCP 서버는 별도 프로세스에서 DB를 처음 사용할 때 연결합니다. 두 환경 모두 AI 객체는 처음 필요할 때 생성합니다.
 
 `ValidationError`와 `PostNotFoundError`는 Flask 경계에서 각각 400·404로 변환합니다. 잘못된 JSON은 HTTP 요청 처리 단계에서 거절합니다. 재색인 CLI의 잘못된 `--post-id`도 DB·AI 연결 전에 검사합니다.
 

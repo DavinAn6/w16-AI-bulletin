@@ -7,8 +7,7 @@ from mcp.server import Server
 from mcp.server.stdio import stdio_server
 from mcp.types import Tool, CallToolResult, TextContent, ToolAnnotations
 
-from app.db import connect_database
-from app.llm import AIService
+from app.services import Services
 from app.mcp.schemas import DESCRIPTIONS, INPUTS, output_schema
 from app.mcp.tools import TOOLS, ToolService
 
@@ -41,25 +40,11 @@ async def run(service):
 
 def main():
     logging.basicConfig(level=logging.INFO)
-    client = db = ai = None
-
-    def database():
-        nonlocal client, db
-        if db is None:
-            client, db = connect_database()
-        return db
-
-    def provider():
-        nonlocal ai
-        if ai is None:
-            ai = AIService()
-        return ai
-
+    services = Services()
     try:
-        asyncio.run(run(ToolService(database, provider)))
+        asyncio.run(run(ToolService(services.database, services.ai)))
     finally:
-        if client is not None:
-            client.close()
+        services.close()
 
 
 if __name__ == '__main__':

@@ -1,22 +1,24 @@
+from weakref import finalize
+
 from flask import Flask, jsonify, render_template
 from pymongo.errors import PyMongoError
 from werkzeug.exceptions import HTTPException
 
-from app.db import connect_database
 from app.errors import ValidationError, PostNotFoundError
 
 
 def create_app(config=None, *, database=None, ai=None):
+    from app.services import Services
+
     app = Flask(__name__)
     app.config['MAX_CONTENT_LENGTH'] = 128 * 1024
     if config:
         app.config.update(config)
     app.config.setdefault('AI_ENABLED', not app.testing or ai is not None)
-    app.extensions['ai'] = ai
-    if database is None:
-        mongo_client, database = connect_database()
-        app.extensions['mongo_client'] = mongo_client
-    app.extensions['database'] = database
+    services = Services(database=database, ai=ai)
+    services.database()  # Flask는 앱 시작 시 DB 설정을 확인한다.
+    app.extensions['services'] = services
+    finalize(app, services.close)
 
     from app.llm import AIError
 
