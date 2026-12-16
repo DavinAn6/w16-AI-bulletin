@@ -1,10 +1,13 @@
 import asyncio
 import json
 import time
+from dataclasses import dataclass
+from typing import Any
 
 from anyio.to_thread import run_sync
 
 from app import rag, retrieval
+from app.agent.state import AgentState, ToolStep
 from app.llm import AIError
 
 MAX_TOOLS = 5
@@ -22,30 +25,27 @@ class StopRun(Exception):
         super().__init__(message)
 
 
+@dataclass
 class Toolbox:
-    def __init__(self, db, ai):
-        self.db, self.ai = db, ai
-        self.session = None
-        self.steps = []
-        self.seen = set()
-        self.candidates = {}
-        self.details = []
-        self.tags = []
+    """실행 컨텍스트에만 존재하는 외부 의존성."""
+    db: Any
+    ai: Any
+    session: Any = None
 
-    async def call(self, name, **args):
+    async def call(self, state: AgentState, name, **args):
         if name not in ('rag_search', 'rag_answer', 'get_post', 'search_posts', 'summarize_thread', 'suggest_tags'):
             raise StopRun('forbidden', '허용되지 않은 도구 요청을 중단했어요.')
-        if name == 'get_post' and args.get('post_id') not in self.candidates:
+        if name == 'get_post' and args.get('post_id') not in state['candidates']:
             raise StopRun('forbidden', '검색 결과에 없는 게시글은 조회할 수 없어요.')
         key = (name, ' '.join(json.dumps(args, ensure_ascii=False, sort_keys=True).casefold().split()))
-        if key in self.seen:
+        if key in state['seen']:
             raise StopRun('repeat', '같은 도구 요청이 반복돼 중단했어요.')
-        if len(self.steps) >= MAX_TOOLS or (name == 'get_post' and len(self.details) >= MAX_DETAILS):
+        if len(state['steps']) >= MAX_TOOLS or (name == 'get_post' and len(state['details']) >= MAX_DETAILS):
             raise StopRun('limit', '도구 호출 한도에 도달했어요.')
-        self.seen.add(key)
+        state['seen'].add(key)
         started = time.monotonic()
-        step = dict(tool=name, arguments=args, success=False)
-        self.steps.append(step)
+        step = ToolStep(tool=name, arguments=args, success=False)
+        state['steps'].append(step)
         try:
             if name == 'rag_answer':
                 data = await blocking(rag.ask, self.db, args['question'], self.ai)
@@ -54,7 +54,7 @@ class Toolbox:
                 chunks = await blocking(retrieval.search_chunks, self.db, args['question'], self.ai)
                 data = [c for c in chunks if c['score'] >= retrieval.MIN_SCORE]
                 for chunk in data:
-                    self.candidates.setdefault(chunk['post_id'], chunk['title'])
+                    state['candidates'].setdefault(chunk['post_id'], chunk['title'])
                 step['result'] = [c['post_id'] for c in data]
             else:
                 response = await self.session.call_tool(name, args)
@@ -66,14 +66,14 @@ class Toolbox:
                 if name == 'search_posts':
                     step['result'] = [p['id'] for p in data['posts']]
                     for post in data['posts']:
-                        self.candidates.setdefault(post['id'], post['title'])
+                        state['candidates'].setdefault(post['id'], post['title'])
                 elif name == 'get_post':
-                    self.details.append(dict(id=data['id'], title=data['title'], body=data['body'][:2500],
+                    state['details'].append(dict(id=data['id'], title=data['title'], body=data['body'][:2500],
                                              comments=[c['body'][:300] for c in data['comments'][:3]]))
                     step['result'] = data['id']
                 elif name == 'suggest_tags':
-                    self.tags = data['tags'][:5]
-                    step['result'] = self.tags
+                    state['tags'] = data['tags'][:5]
+                    step['result'] = state['tags']
                 else:
                     step['result'] = {'cached': data['cached'], 'truncated': data['truncated']}
             step['success'] = True

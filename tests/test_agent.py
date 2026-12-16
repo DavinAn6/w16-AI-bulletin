@@ -119,6 +119,21 @@ def test_summary(setup):
     assert invoke(web, message='댓글 요약', post_id=ID)['answer'] == '댓글 요약 결과'
     result = invoke(web, message='댓글 요약', post_id='0' * 24)
     assert result['errors'] and '찾을 수 없' in result['answer']
+    assert result['used_tools'] == ['summarize_thread']
+    log = db.ai_runs.find_one({'run_id': result['run_id']})
+    assert not log['steps'][0]['success']
+    assert log['steps'][0]['error'] == result['answer']
+
+
+def test_review_state_is_isolated_between_runs(setup, monkeypatch):
+    web, ai, db = setup
+    first = invoke(web, **DRAFT)
+    assert first['references'] and first['suggestion']['tags']
+    monkeypatch.setattr(retrieval, 'search_chunks', lambda *args: [])
+    second = invoke(web, **DRAFT)
+    assert second['references'] == [] and second['suggestion']['tags'] == []
+    assert second['used_tools'] == ['rag_search', 'suggest_tags']
+    assert second['suggestion']['duplicate'] == 'unknown'
 
 
 def test_repeat_and_limit(setup):

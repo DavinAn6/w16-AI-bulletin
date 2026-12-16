@@ -289,6 +289,8 @@ AI 응답은 JSON schema로 `answer`, `insufficient_evidence`, `citations`를 �
 
 `app/agent/policy.py`가 입력과 구조화된 모델 응답 규격을 관리합니다. 작성 화면은 중복 확인으로 바로 진입하고 생활 도우미는 모델이 분류합니다. `runner.py`의 단일 LangGraph에서 필수 작업을 실행하고 중복 확인과 글쓰기 보조는 모델이 추가 검색·후보 상세 조회 또는 종료를 선택합니다. `tools.py`는 허용 도구, 조회 대상, 동일 인자 반복과 호출 수를 검사합니다. 상세 비교에는 글당 본문 앞 2500자와 첫 댓글 3개에서 각각 최대 300자를 사용합니다.
 
+LangGraph는 요청마다 `app/agent/state.py`의 `AgentState`를 새로 구성합니다. 입력·요청 유형, 남은 모델 호출 한도, 실행 단계와 중복 검사 기록, 검색 후보·상세 글·태그, 모델 판단과 최종 응답을 관리합니다. DB·AI 객체와 MCP 세션은 실행 컨텍스트(`Toolbox`)로 전달합니다. 실행 중단 시에도 이미 시도한 도구의 기록은 유지합니다.
+
 요청당 도구 5회, 상세 조회 2회, 생성 모델 최대 4회, 실행 시간 60초로 제한합니다. 자동 재시도는 없습니다. 제한에 도달하면 추가 호출을 막고 실패 사유를 전달합니다. 이미 전달된 외부 요청은 시간 초과 이후에도 처리될 수 있습니다. 실행 상태는 메모리에만 유지합니다.
 
 응답은 `run_id`, `request_type`, `answer`, `references`, `suggestion`, `used_tools`, `errors`, `termination_reason`, `insufficient_evidence`를 포함합니다. 입력 부족은 `needs_input`으로 구분합니다. 추천 제목과 태그는 직접 선택해야 적용되며 저장은 사용자가 실행합니다.
