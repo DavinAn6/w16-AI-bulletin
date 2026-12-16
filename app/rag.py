@@ -124,11 +124,13 @@ def build_index(conn: sqlite3.Connection) -> int:
     return len(rows)
 
 
-def search(conn: sqlite3.Connection, question: str, k: int = TOP_K) -> list[dict]:
-    """질문과 가장 가까운 Chunk를 Score 높은 순으로 최대 k개 돌려준다.
+def search(
+    conn: sqlite3.Connection, question: str, k: int | None = TOP_K
+) -> list[dict]:
+    """질문과 가장 가까운 Chunk를 Score 높은 순으로 최대 k개 돌려준다. k=None이면 전체.
 
     Threshold는 여기서 적용하지 않는다. 관련 있다고 볼 기준은 호출하는 쪽이 정한다.
-    (answer()는 MIN_SCORE, 이후 중복 탐지는 다른 기준을 쓸 수 있다.)
+    (answer()는 MIN_SCORE, MCP의 유사 Post 검색은 전체를 받아 Post별로 묶는다.)
     """
     rows = db.list_chunks(conn)
     if not rows:
@@ -158,7 +160,7 @@ def search(conn: sqlite3.Connection, question: str, k: int = TOP_K) -> list[dict
 
     # 두 Vector 모두 길이 1로 정규화돼 있어서 내적이 곧 cosine similarity다. (N,)
     scores = matrix @ query
-    # stable: Score가 같으면 chunks.id 순서를 유지한다.
+    # stable: Score가 같으면 chunks.id 순서를 유지한다. [:None]은 전체다.
     top = np.argsort(-scores, kind="stable")[:k]
     results = [
         {
@@ -170,11 +172,13 @@ def search(conn: sqlite3.Connection, question: str, k: int = TOP_K) -> list[dict
         }
         for i in top
     ]
+    # 질문 원문은 남기지 않는다. k=None이면 결과가 전체 Chunk라 상위 5개만 남긴다.
     logger.info(
-        "검색 %r → %s",
-        question,
+        "검색 query_chars=%d results=%d top=[%s]",
+        len(question),
+        len(results),
         ", ".join(
-            f"#{r['post_id']}-{r['chunk_index']} {r['score']:.3f}" for r in results
+            f"#{r['post_id']}-{r['chunk_index']} {r['score']:.3f}" for r in results[:5]
         ),
     )
     return results
